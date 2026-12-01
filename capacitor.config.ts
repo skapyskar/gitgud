@@ -1,13 +1,9 @@
-const config = {
+import type { CapacitorConfig } from "@capacitor/cli";
+
+const config: CapacitorConfig = {
   appId: "com.gitgud.app",
   appName: "GitGud",
-  webDir: "out",
-  server: {
-    // In production, point to your deployed GitGud origin or bundle static shell + API base URL
-    url: process.env.CAPACITOR_SERVER_URL || undefined,
-    cleartext: process.env.NODE_ENV !== "production",
-    androidScheme: "https",
-  },
+  webDir: "android-web",
   android: {
     allowMixedContent: false,
     backgroundColor: "#0a0a0f",

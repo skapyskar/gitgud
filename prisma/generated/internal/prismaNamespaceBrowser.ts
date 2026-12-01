@@ -69,7 +69,8 @@ export const ModelName = {
   Session: 'Session',
   VerificationToken: 'VerificationToken',
   SyncMutation: 'SyncMutation',
-  AssistantActionLog: 'AssistantActionLog'
+  AssistantActionLog: 'AssistantActionLog',
+  TaskTombstone: 'TaskTombstone'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -367,6 +368,16 @@ export const AssistantActionLogScalarFieldEnum = {
 } as const
 
 export type AssistantActionLogScalarFieldEnum = (typeof AssistantActionLogScalarFieldEnum)[keyof typeof AssistantActionLogScalarFieldEnum]
+
+
+export const TaskTombstoneScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  taskId: 'taskId',
+  deletedAt: 'deletedAt'
+} as const
+
+export type TaskTombstoneScalarFieldEnum = (typeof TaskTombstoneScalarFieldEnum)[keyof typeof TaskTombstoneScalarFieldEnum]
 
 
 export const SortOrder = {

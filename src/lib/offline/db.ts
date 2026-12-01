@@ -8,6 +8,7 @@ export interface OutboxMutation {
   payload: Record<string, unknown>;
   createdAt: number;
   retries: number;
+  nextRetryAt?: number;
   lastError?: string;
   conflictServerTask?: Record<string, unknown>;
 }
@@ -74,6 +75,7 @@ export async function setMeta<T = unknown>(userId: string, key: string, value: T
 }
 
 export async function putTasks(userId: string, tasks: Array<Record<string, unknown>>): Promise<void> {
+  if (tasks.length === 0) return;
   const db = await openUserDb(userId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("tasks", "readwrite");
@@ -87,8 +89,42 @@ export async function putTasks(userId: string, tasks: Array<Record<string, unkno
   });
 }
 
+export async function deleteLocalTasks(userId: string, taskIds: string[]): Promise<void> {
+  if (taskIds.length === 0) return;
+  const db = await openUserDb(userId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("tasks", "readwrite");
+    const store = tx.objectStore("tasks");
+    for (const id of taskIds) store.delete(id);
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function getLocalTasks(userId: string): Promise<Array<Record<string, unknown>>> {
   return (await withStore<Array<Record<string, unknown>>>(userId, "tasks", "readonly", (s) => s.getAll())) ?? [];
+}
+
+export async function putDayLogs(userId: string, dayLogs: Array<Record<string, unknown>>): Promise<void> {
+  if (dayLogs.length === 0) return;
+  const db = await openUserDb(userId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("dayLogs", "readwrite");
+    const store = tx.objectStore("dayLogs");
+    for (const d of dayLogs) store.put(d);
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function getLocalDayLogs(userId: string): Promise<Array<Record<string, unknown>>> {
+  return (await withStore<Array<Record<string, unknown>>>(userId, "dayLogs", "readonly", (s) => s.getAll())) ?? [];
 }
 
 export async function clearAccountData(userId: string): Promise<void> {

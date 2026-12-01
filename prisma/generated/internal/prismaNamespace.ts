@@ -402,7 +402,8 @@ export const ModelName = {
   Session: 'Session',
   VerificationToken: 'VerificationToken',
   SyncMutation: 'SyncMutation',
-  AssistantActionLog: 'AssistantActionLog'
+  AssistantActionLog: 'AssistantActionLog',
+  TaskTombstone: 'TaskTombstone'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -418,7 +419,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "task" | "dayLog" | "inventoryItem" | "fam" | "famMembership" | "famInvite" | "famGoal" | "famGoalVote" | "famAchievement" | "famActivity" | "famChallenge" | "famSeason" | "famDailyStat" | "account" | "session" | "verificationToken" | "syncMutation" | "assistantActionLog"
+    modelProps: "user" | "task" | "dayLog" | "inventoryItem" | "fam" | "famMembership" | "famInvite" | "famGoal" | "famGoalVote" | "famAchievement" | "famActivity" | "famChallenge" | "famSeason" | "famDailyStat" | "account" | "session" | "verificationToken" | "syncMutation" | "assistantActionLog" | "taskTombstone"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1828,6 +1829,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    TaskTombstone: {
+      payload: Prisma.$TaskTombstonePayload<ExtArgs>
+      fields: Prisma.TaskTombstoneFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TaskTombstoneFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TaskTombstoneFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>
+        }
+        findFirst: {
+          args: Prisma.TaskTombstoneFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TaskTombstoneFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>
+        }
+        findMany: {
+          args: Prisma.TaskTombstoneFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>[]
+        }
+        create: {
+          args: Prisma.TaskTombstoneCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>
+        }
+        createMany: {
+          args: Prisma.TaskTombstoneCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TaskTombstoneCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>[]
+        }
+        delete: {
+          args: Prisma.TaskTombstoneDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>
+        }
+        update: {
+          args: Prisma.TaskTombstoneUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>
+        }
+        deleteMany: {
+          args: Prisma.TaskTombstoneDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TaskTombstoneUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TaskTombstoneUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>[]
+        }
+        upsert: {
+          args: Prisma.TaskTombstoneUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTombstonePayload>
+        }
+        aggregate: {
+          args: Prisma.TaskTombstoneAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTaskTombstone>
+        }
+        groupBy: {
+          args: Prisma.TaskTombstoneGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskTombstoneGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TaskTombstoneCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskTombstoneCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2146,6 +2221,16 @@ export const AssistantActionLogScalarFieldEnum = {
 } as const
 
 export type AssistantActionLogScalarFieldEnum = (typeof AssistantActionLogScalarFieldEnum)[keyof typeof AssistantActionLogScalarFieldEnum]
+
+
+export const TaskTombstoneScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  taskId: 'taskId',
+  deletedAt: 'deletedAt'
+} as const
+
+export type TaskTombstoneScalarFieldEnum = (typeof TaskTombstoneScalarFieldEnum)[keyof typeof TaskTombstoneScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2504,6 +2589,7 @@ export type GlobalOmitConfig = {
   verificationToken?: Prisma.VerificationTokenOmit
   syncMutation?: Prisma.SyncMutationOmit
   assistantActionLog?: Prisma.AssistantActionLogOmit
+  taskTombstone?: Prisma.TaskTombstoneOmit
 }
 
 /* Types for Logging */

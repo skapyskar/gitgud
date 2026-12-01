@@ -14,6 +14,7 @@ import type { FamSummaryData } from "../../fam/components/FamSummaryCard";
 import FamPageClient from "../../fam/components/FamPageClient";
 import SyncStatusBadge from "./SyncStatusBadge";
 import VoiceAssistantDock from "./VoiceAssistantDock";
+import { getOfflineSnapshot, hydrateLocalSnapshot } from "@/lib/offline/syncEngine";
 
 interface DashboardShellProps {
   user: { id: string; name: string | null; username: string | null; email: string; xp: number; streakDays: number; coins: number };
@@ -34,6 +35,44 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
   const searchParams = useSearchParams();
   const { skin, customBg } = useTheme();
   const [activePage, setActivePage] = useState<0 | 1 | 2>(0);
+  const [hydratedDaily, setHydratedDaily] = useState<Task[]>(dailyTasks);
+  const [hydratedBacklog, setHydratedBacklog] = useState<Task[]>(backlogTasks);
+  const [hydratedWeekly, setHydratedWeekly] = useState<Task[]>(weeklyTemplates);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const snap = await getOfflineSnapshot(user.id);
+        const pendingLocal = (snap.tasks as unknown as Array<Task & { _pendingLocal?: boolean }>).filter(
+          (t) => t._pendingLocal
+        );
+        if (!cancelled && pendingLocal.length > 0) {
+          const mergeList = (serverList: Task[], type: Task["type"]) => {
+            const byId = new Map(serverList.map((t) => [t.id, t]));
+            for (const p of pendingLocal) {
+              if (p.type === type) byId.set(p.id, p);
+            }
+            return Array.from(byId.values());
+          };
+          setHydratedDaily(mergeList(dailyTasks, "DAILY"));
+          setHydratedBacklog(mergeList(backlogTasks, "BACKLOG"));
+          setHydratedWeekly(mergeList(weeklyTemplates, "WEEKLY"));
+        }
+        await hydrateLocalSnapshot(user.id, {
+          tasks: [...dailyTasks, ...backlogTasks, ...weeklyTemplates] as unknown as Array<Record<string, unknown>>,
+          dayLogs: dayLogs as unknown as Array<Record<string, unknown>>,
+          userProfile: user as unknown as Record<string, unknown>,
+          famSummary: famSummary as unknown as Record<string, unknown> | null,
+        });
+      } catch {
+        // ignore if IndexedDB unavailable
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, dailyTasks, backlogTasks, weeklyTemplates, dayLogs, famSummary]);
 
   const dashRef = useRef<HTMLDivElement>(null);
   const grindRef = useRef<HTMLDivElement>(null);
@@ -111,9 +150,9 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
           <Overview
             user={{ name: user.name, username: user.username, email: user.email, xp: user.xp, streakDays: user.streakDays }}
             dayLogs={dayLogs}
-            dailyTasks={dailyTasks}
-            weeklyTemplates={weeklyTemplates}
-            backlogTasks={backlogTasks}
+            dailyTasks={hydratedDaily}
+            weeklyTemplates={hydratedWeekly}
+            backlogTasks={hydratedBacklog}
             famSummary={famSummary}
             onNavGrind={() => scrollToRef(grindRef)}
             onNavDump={() => scrollToRef(dumpRef)}
@@ -124,9 +163,9 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
         <div ref={grindRef}>
           <TheGrind
             level={level}
-            weeklyTemplates={weeklyTemplates}
-            backlogTasks={backlogTasks}
-            dailyTasks={dailyTasks}
+            weeklyTemplates={hydratedWeekly}
+            backlogTasks={hydratedBacklog}
+            dailyTasks={hydratedDaily}
             onNavDash={() => scrollToRef(dashRef)}
             dumpRef={dumpRef}
           />

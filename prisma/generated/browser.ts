@@ -112,3 +112,8 @@ export type SyncMutation = Prisma.SyncMutationModel
  * 
  */
 export type AssistantActionLog = Prisma.AssistantActionLogModel
+/**
+ * Model TaskTombstone
+ * 
+ */
+export type TaskTombstone = Prisma.TaskTombstoneModel

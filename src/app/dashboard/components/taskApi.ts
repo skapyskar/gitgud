@@ -7,6 +7,9 @@ let activeOfflineUserId: string | null = null;
 export function setActiveOfflineUserId(userId: string | null) {
   activeOfflineUserId = userId;
 }
+export function getActiveOfflineUserId(): string | null {
+  return activeOfflineUserId;
+}
 
 /** Thin client for the /api/tasks endpoints — one place for fetch plumbing + offline outbox fallback. */
 

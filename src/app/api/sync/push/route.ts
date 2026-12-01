@@ -5,6 +5,8 @@ import {
   completeTaskForUser,
   createTaskForUser,
   deleteTaskForUser,
+  TaskDomainError,
+  TaskNotFoundError,
   uncompleteTaskForUser,
   updateTaskForUser,
   VersionConflictError,
@@ -12,7 +14,7 @@ import {
   type UpdateTaskInput,
 } from "@/lib/services/taskService";
 
-interface PushMutation {
+export interface PushMutation {
   clientMutationId: string;
   operation: "CREATE_TASK" | "UPDATE_TASK" | "DELETE_TASK" | "COMPLETE_TASK" | "UNCOMPLETE_TASK";
   entityType: "TASK";
@@ -47,17 +49,35 @@ export async function POST(req: NextRequest) {
       continue;
     }
 
-    // Idempotency check
-    const existingReceipt = await prisma.syncMutation.findUnique({
-      where: { userId_clientMutationId: { userId, clientMutationId: mut.clientMutationId } },
-    });
-    if (existingReceipt) {
-      results.push({
-        clientMutationId: mut.clientMutationId,
-        status: "DUPLICATE",
-        data: existingReceipt.responseJson,
+    // Atomically claim the mutation ID before executing domain logic so simultaneous
+    // identical requests cannot both execute the mutation.
+    let claimedId: string | null = null;
+    try {
+      const claim = await prisma.syncMutation.create({
+        data: {
+          userId,
+          clientMutationId: mut.clientMutationId,
+          operation: mut.operation,
+          entityType: mut.entityType ?? "TASK",
+          entityId: mut.entityId ?? null,
+          status: "IN_PROGRESS",
+        },
       });
-      continue;
+      claimedId = claim.id;
+    } catch (e: unknown) {
+      const code = typeof e === "object" && e !== null && "code" in e ? (e as { code?: string }).code : undefined;
+      if (code === "P2002") {
+        const existingReceipt = await prisma.syncMutation.findUnique({
+          where: { userId_clientMutationId: { userId, clientMutationId: mut.clientMutationId } },
+        });
+        results.push({
+          clientMutationId: mut.clientMutationId,
+          status: "DUPLICATE",
+          data: existingReceipt?.responseJson ?? null,
+        });
+        continue;
+      }
+      throw e;
     }
 
     try {
@@ -94,16 +114,12 @@ export async function POST(req: NextRequest) {
           break;
         }
         default:
-          throw new Error(`Unsupported operation: ${mut.operation}`);
+          throw new TaskDomainError(`Unsupported operation: ${mut.operation}`, 400);
       }
 
-      await prisma.syncMutation.create({
+      await prisma.syncMutation.update({
+        where: { id: claimedId },
         data: {
-          userId,
-          clientMutationId: mut.clientMutationId,
-          operation: mut.operation,
-          entityType: mut.entityType ?? "TASK",
-          entityId: mut.entityId ?? null,
           status: "APPLIED",
           responseJson: JSON.parse(JSON.stringify(data ?? {})),
         },
@@ -116,15 +132,12 @@ export async function POST(req: NextRequest) {
       });
     } catch (err) {
       if (err instanceof VersionConflictError) {
-        await prisma.syncMutation.create({
+        const conflictData = JSON.parse(JSON.stringify({ serverTask: err.serverTask }));
+        await prisma.syncMutation.update({
+          where: { id: claimedId },
           data: {
-            userId,
-            clientMutationId: mut.clientMutationId,
-            operation: mut.operation,
-            entityType: mut.entityType ?? "TASK",
-            entityId: mut.entityId ?? null,
             status: "CONFLICT",
-            responseJson: JSON.parse(JSON.stringify({ serverTask: err.serverTask })),
+            responseJson: conflictData,
           },
         });
         results.push({
@@ -134,6 +147,17 @@ export async function POST(req: NextRequest) {
           error: err.message,
         });
       } else {
+        // Release claim on transient/validation rejection so a corrected retry can proceed,
+        // or if ALREADY_COMPLETED / TaskNotFoundError, record as REJECTED.
+        const isDomainRejection = err instanceof TaskDomainError || err instanceof TaskNotFoundError;
+        if (isDomainRejection) {
+          await prisma.syncMutation.update({
+            where: { id: claimedId },
+            data: { status: "REJECTED", responseJson: { error: err.message } },
+          });
+        } else {
+          await prisma.syncMutation.delete({ where: { id: claimedId } }).catch(() => {});
+        }
         const message = err instanceof Error ? err.message : "Unknown sync error";
         results.push({
           clientMutationId: mut.clientMutationId,

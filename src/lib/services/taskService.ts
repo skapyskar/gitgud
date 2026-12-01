@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/db";
-import { dayStart } from "@/lib/dates";
+import { dayStart, daysBetween, todayAt, todayDayIndex } from "@/lib/dates";
 import {
+  coinsForXP,
   computeTaskReward,
   levelFromXP,
   possibleXPForTask,
+  rankForLevel,
   streakMultiplier,
   tierBaseXP,
 } from "@/lib/gamification";
@@ -21,6 +23,7 @@ export interface CreateTaskInput {
   plannedEndTime?: string | Date | null;
   deadline?: string | Date | null;
   scheduledDate?: string | Date | null;
+  deadlineTime?: string | Date | null;
   repeatDays?: string | null;
   templateId?: string | null;
   allocatedDuration?: number | null;
@@ -35,11 +38,12 @@ export interface UpdateTaskInput {
   type?: TaskType;
   tier?: TaskTier;
   category?: Category;
-  plannedDate?: string | Date;
+  plannedDate?: string | Date | null;
   plannedStartTime?: string | Date | null;
   plannedEndTime?: string | Date | null;
   deadline?: string | Date | null;
   scheduledDate?: string | Date | null;
+  deadlineTime?: string | Date | null;
   repeatDays?: string | null;
   allocatedDuration?: number | null;
   frequency?: number;
@@ -54,85 +58,271 @@ export class VersionConflictError extends Error {
   }
 }
 
+export class TaskNotFoundError extends Error {
+  constructor(taskId: string) {
+    super(`Task not found: ${taskId}`);
+    this.name = "TaskNotFoundError";
+  }
+}
+
+export class TaskDomainError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status = 400, code?: string) {
+    super(message);
+    this.name = "TaskDomainError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export async function createTaskForUser(userId: string, input: CreateTaskInput): Promise<Task> {
+  const title = input.title?.trim().slice(0, 200);
+  if (!title) {
+    throw new TaskDomainError("Title is required", 400);
+  }
   const tier: TaskTier = input.tier ?? "C";
   const type: TaskType = input.type ?? "DAILY";
-  const plannedDate = input.plannedDate ? new Date(input.plannedDate) : dayStart();
+  const category: Category = input.category ?? "LIFE";
+  const frequency = Math.min(50, Math.max(1, Number(input.frequency) || 1));
+  const scheduledDate = input.scheduledDate ? new Date(input.scheduledDate) : null;
+  const plannedDate = input.plannedDate
+    ? new Date(input.plannedDate)
+    : scheduledDate ?? new Date();
   const basePoints = tierBaseXP(tier);
 
-  return prisma.task.create({
-    data: {
-      ...(input.id ? { id: input.id } : {}),
-      userId,
-      title: input.title.trim(),
-      description: input.description ?? null,
-      type,
-      tier,
-      category: input.category ?? "LIFE",
-      plannedDate,
-      plannedStartTime: input.plannedStartTime ? new Date(input.plannedStartTime) : null,
-      plannedEndTime: input.plannedEndTime ? new Date(input.plannedEndTime) : null,
-      deadline: input.deadline ? new Date(input.deadline) : null,
-      scheduledDate: input.scheduledDate ? new Date(input.scheduledDate) : type === "DAILY" ? plannedDate : null,
-      repeatDays: input.repeatDays ?? null,
-      templateId: input.templateId ?? null,
-      allocatedDuration: input.allocatedDuration ?? null,
-      frequency: Math.max(1, input.frequency ?? 1),
-      basePoints,
-      xpWorth: basePoints,
-      version: 1,
-    },
+  return prisma.$transaction(async (tx) => {
+    const task = await tx.task.create({
+      data: {
+        ...(input.id ? { id: input.id } : {}),
+        userId,
+        title,
+        description: input.description ?? null,
+        type,
+        tier,
+        category,
+        plannedDate,
+        plannedStartTime: input.plannedStartTime ? new Date(input.plannedStartTime) : null,
+        plannedEndTime: input.plannedEndTime ? new Date(input.plannedEndTime) : null,
+        deadline: input.deadline ? new Date(input.deadline) : null,
+        scheduledDate,
+        deadlineTime: input.deadlineTime ? new Date(input.deadlineTime) : null,
+        repeatDays: input.repeatDays ?? null,
+        templateId: input.templateId ?? null,
+        allocatedDuration: input.allocatedDuration ?? null,
+        frequency,
+        completedFrequency: 0,
+        basePoints,
+        xpWorth: basePoints,
+        version: 1,
+      },
+    });
+
+    const possible = possibleXPForTask(tier, !!input.allocatedDuration);
+    const isActiveWeeklyToday =
+      type === "WEEKLY" &&
+      !!input.repeatDays &&
+      input.repeatDays.split(",").map(Number).includes(todayDayIndex());
+
+    const logDate =
+      type === "DAILY" && scheduledDate
+        ? dayStart(scheduledDate)
+        : isActiveWeeklyToday
+          ? dayStart()
+          : null;
+
+    if (logDate) {
+      await tx.dayLog.upsert({
+        where: { userId_date: { userId, date: logDate } },
+        update: { possibleXP: { increment: possible } },
+        create: { userId, date: logDate, totalXP: 0, tasksDone: 0, possibleXP: possible },
+      });
+    }
+
+    return task;
   });
 }
 
 export async function updateTaskForUser(userId: string, input: UpdateTaskInput): Promise<Task> {
-  const existing = await prisma.task.findFirst({
-    where: { id: input.taskId, userId },
-  });
-  if (!existing) {
-    throw new Error("Task not found");
-  }
-  if (input.expectedVersion !== undefined && existing.version !== input.expectedVersion) {
-    throw new VersionConflictError(existing);
-  }
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.task.findFirst({
+      where: { id: input.taskId, userId },
+    });
+    if (!existing) {
+      throw new TaskNotFoundError(input.taskId);
+    }
+    if (input.expectedVersion !== undefined && existing.version !== input.expectedVersion) {
+      throw new VersionConflictError(existing);
+    }
 
-  const nextTier = input.tier ?? existing.tier;
-  const basePoints = tierBaseXP(nextTier);
+    const nextTier = input.tier ?? existing.tier;
+    const basePoints = tierBaseXP(nextTier);
 
-  return prisma.task.update({
-    where: { id: existing.id },
-    data: {
-      ...(input.title !== undefined ? { title: input.title.trim() } : {}),
-      ...(input.description !== undefined ? { description: input.description } : {}),
-      ...(input.type !== undefined ? { type: input.type } : {}),
-      ...(input.tier !== undefined ? { tier: input.tier, basePoints, xpWorth: basePoints } : {}),
-      ...(input.category !== undefined ? { category: input.category } : {}),
-      ...(input.plannedDate !== undefined ? { plannedDate: new Date(input.plannedDate) } : {}),
-      ...(input.plannedStartTime !== undefined
-        ? { plannedStartTime: input.plannedStartTime ? new Date(input.plannedStartTime) : null }
-        : {}),
-      ...(input.plannedEndTime !== undefined
-        ? { plannedEndTime: input.plannedEndTime ? new Date(input.plannedEndTime) : null }
-        : {}),
-      ...(input.deadline !== undefined ? { deadline: input.deadline ? new Date(input.deadline) : null } : {}),
-      ...(input.scheduledDate !== undefined
-        ? { scheduledDate: input.scheduledDate ? new Date(input.scheduledDate) : null }
-        : {}),
-      ...(input.repeatDays !== undefined ? { repeatDays: input.repeatDays } : {}),
-      ...(input.allocatedDuration !== undefined ? { allocatedDuration: input.allocatedDuration } : {}),
-      ...(input.frequency !== undefined ? { frequency: Math.max(1, input.frequency) } : {}),
-      version: { increment: 1 },
-    },
+    let nextPlannedDate: Date | undefined;
+    let nextScheduledDate: Date | null | undefined;
+    if (input.plannedDate !== undefined) {
+      const dateValue = input.plannedDate ? new Date(input.plannedDate) : null;
+      nextPlannedDate = dateValue ?? new Date();
+      nextScheduledDate = dateValue;
+    } else if (input.scheduledDate !== undefined) {
+      const dateValue = input.scheduledDate ? new Date(input.scheduledDate) : null;
+      nextScheduledDate = dateValue;
+      nextPlannedDate = dateValue ?? new Date();
+    }
+
+    // Atomic CAS on version to prevent lost updates under concurrent writes
+    const whereClause =
+      input.expectedVersion !== undefined
+        ? { id: existing.id, userId, version: input.expectedVersion }
+        : { id: existing.id, userId };
+
+    const updatedCount = await tx.task.updateMany({
+      where: whereClause,
+      data: {
+        ...(input.title !== undefined && input.title.trim() ? { title: input.title.trim().slice(0, 200) } : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.type !== undefined ? { type: input.type } : {}),
+        ...(input.tier !== undefined ? { tier: input.tier, basePoints, xpWorth: basePoints } : {}),
+        ...(input.category !== undefined ? { category: input.category } : {}),
+        ...(nextPlannedDate !== undefined ? { plannedDate: nextPlannedDate } : {}),
+        ...(nextScheduledDate !== undefined ? { scheduledDate: nextScheduledDate } : {}),
+        ...(input.plannedStartTime !== undefined
+          ? { plannedStartTime: input.plannedStartTime ? new Date(input.plannedStartTime) : null }
+          : {}),
+        ...(input.plannedEndTime !== undefined
+          ? { plannedEndTime: input.plannedEndTime ? new Date(input.plannedEndTime) : null }
+          : {}),
+        ...(input.deadline !== undefined ? { deadline: input.deadline ? new Date(input.deadline) : null } : {}),
+        ...(input.deadlineTime !== undefined
+          ? { deadlineTime: input.deadlineTime ? new Date(input.deadlineTime) : null }
+          : {}),
+        ...(input.repeatDays !== undefined ? { repeatDays: input.repeatDays } : {}),
+        ...(input.allocatedDuration !== undefined ? { allocatedDuration: input.allocatedDuration } : {}),
+        ...(input.frequency !== undefined
+          ? { frequency: Math.min(50, Math.max(1, Number(input.frequency) || 1)) }
+          : {}),
+        version: { increment: 1 },
+      },
+    });
+
+    if (updatedCount.count === 0) {
+      const latest = await tx.task.findFirst({ where: { id: existing.id, userId } });
+      if (!latest) throw new TaskNotFoundError(input.taskId);
+      throw new VersionConflictError(latest);
+    }
+
+    const task = await tx.task.findUniqueOrThrow({ where: { id: existing.id } });
+
+    // Moving into DAILY (e.g. from BACKLOG / Dump) adds to that day's possible XP.
+    if (input.type === "DAILY" && existing.type !== "DAILY" && task.scheduledDate) {
+      const taskDuration =
+        input.allocatedDuration !== undefined ? input.allocatedDuration : task.allocatedDuration;
+      const possible = possibleXPForTask(task.tier, !!taskDuration);
+      const logDate = dayStart(new Date(task.scheduledDate));
+      await tx.dayLog.upsert({
+        where: { userId_date: { userId, date: logDate } },
+        update: { possibleXP: { increment: possible } },
+        create: { userId, date: logDate, totalXP: 0, tasksDone: 0, possibleXP: possible },
+      });
+    }
+
+    return task;
   });
 }
 
-export async function deleteTaskForUser(userId: string, taskId: string): Promise<{ deleted: boolean }> {
-  const existing = await prisma.task.findFirst({
-    where: { id: taskId, userId },
+export async function deleteTaskForUser(
+  userId: string,
+  taskId: string
+): Promise<{ deleted: boolean; taskId: string }> {
+  return prisma.$transaction(async (tx) => {
+    const task = await tx.task.findFirst({
+      where: { id: taskId, userId },
+    });
+    if (!task) {
+      return { deleted: false, taskId };
+    }
+
+    const today = dayStart();
+    const tomorrow = new Date(today.getTime() + 86_400_000);
+    const possible = possibleXPForTask(task.tier, !!task.allocatedDuration);
+
+    // Removing a pending DAILY task removes its potential XP from that day.
+    if (task.type === "DAILY" && !task.isCompleted && task.scheduledDate) {
+      const logDate = dayStart(new Date(task.scheduledDate));
+      const log = await tx.dayLog.findUnique({
+        where: { userId_date: { userId, date: logDate } },
+      });
+      if (log) {
+        await tx.dayLog.update({
+          where: { userId_date: { userId, date: logDate } },
+          data: { possibleXP: Math.max(0, log.possibleXP - possible) },
+        });
+      }
+    }
+
+    // Removing a WEEKLY template active today removes today's potential unless a spawned instance carries it.
+    if (task.type === "WEEKLY" && task.repeatDays) {
+      const activeToday = task.repeatDays.split(",").map(Number).includes(todayDayIndex());
+      if (activeToday) {
+        const instanceToday = await tx.task.findFirst({
+          where: {
+            userId,
+            templateId: task.id,
+            scheduledDate: { gte: today, lt: tomorrow },
+          },
+        });
+        if (!instanceToday) {
+          const log = await tx.dayLog.findUnique({
+            where: { userId_date: { userId, date: today } },
+          });
+          if (log) {
+            await tx.dayLog.update({
+              where: { userId_date: { userId, date: today } },
+              data: { possibleXP: Math.max(0, log.possibleXP - possible) },
+            });
+          }
+        }
+      }
+    }
+
+    // Deleting a task with banked points claws back XP, coins, and DayLog stats.
+    if (task.finalPoints > 0) {
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (user) {
+        const logDate = dayStart(new Date(task.completedAt || task.scheduledDate || new Date()));
+        const log = await tx.dayLog.findUnique({
+          where: { userId_date: { userId, date: logDate } },
+        });
+        const newXP = Math.max(0, user.xp - task.finalPoints);
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            xp: newXP,
+            coins: Math.max(0, user.coins - coinsForXP(task.finalPoints)),
+            level: levelFromXP(newXP),
+          },
+        });
+        if (log) {
+          await tx.dayLog.update({
+            where: { userId_date: { userId, date: logDate } },
+            data: {
+              totalXP: Math.max(0, log.totalXP - task.finalPoints),
+              tasksDone: task.isCompleted ? Math.max(0, log.tasksDone - 1) : log.tasksDone,
+            },
+          });
+        }
+      }
+    }
+
+    await tx.task.delete({ where: { id: taskId } });
+    await tx.taskTombstone.upsert({
+      where: { userId_taskId: { userId, taskId } },
+      update: { deletedAt: new Date() },
+      create: { userId, taskId },
+    });
+
+    return { deleted: true, taskId };
   });
-  if (!existing) return { deleted: false };
-  await prisma.task.delete({ where: { id: taskId } });
-  return { deleted: true };
 }
 
 export async function completeTaskForUser(
@@ -141,98 +331,165 @@ export async function completeTaskForUser(
   opts: { durationMet?: boolean; count?: number } = {}
 ) {
   return prisma.$transaction(async (tx) => {
-    const task = await tx.task.findFirst({ where: { id: taskId, userId } });
-    if (!task) throw new Error("Task not found");
-    if (task.isCompleted) {
-      return {
-        success: true,
-        alreadyCompleted: true,
-        isFullyCompleted: true,
-        newCompletedFrequency: task.completedFrequency,
-        xpGained: 0,
-        coinsGained: 0,
-      };
+    const source = await tx.task.findFirst({ where: { id: taskId, userId } });
+    if (!source) throw new TaskNotFoundError(taskId);
+
+    const today = dayStart();
+    const tomorrow = new Date(today.getTime() + 86_400_000);
+
+    let task: Task | null = source;
+    let spawnFromTemplate = false;
+
+    if (source.type === "WEEKLY") {
+      task = await tx.task.findFirst({
+        where: {
+          userId,
+          templateId: source.id,
+          scheduledDate: { gte: today, lt: tomorrow },
+        },
+      });
+      spawnFromTemplate = !task;
+    }
+
+    if (task?.isCompleted) {
+      throw new TaskDomainError("Task already completed", 400, "ALREADY_COMPLETED");
     }
 
     const user = await tx.user.findUnique({ where: { id: userId } });
-    if (!user) throw new Error("User not found");
+    if (!user) throw new TaskDomainError("User not found", 404);
 
-    const today = dayStart();
-    const dayLog = await tx.dayLog.upsert({
+    const isWeekly = source.type === "WEEKLY" || !!source.templateId;
+    const frequency = (task ?? source).frequency || 1;
+    const completedFrequency = task?.completedFrequency ?? 0;
+    const remaining = Math.max(1, frequency - completedFrequency);
+    const count = Math.min(Math.max(1, opts.count ?? 1), remaining);
+    const newCompletedFrequency = completedFrequency + count;
+    const isFullyCompleted = newCompletedFrequency >= frequency;
+
+    const todayLog = await tx.dayLog.findUnique({
       where: { userId_date: { userId, date: today } },
-      update: {},
-      create: { userId, date: today, totalXP: 0, tasksDone: 0, possibleXP: 0 },
     });
+    const tier = source.tier;
+    const tierCountToday =
+      tier === "C" ? todayLog?.cTierCount ?? 0 : tier === "S" ? todayLog?.sTierCount ?? 0 : 0;
 
-    const count = Math.max(1, opts.count ?? 1);
-    const nextFreq = Math.min(task.frequency, task.completedFrequency + count);
-    const delta = nextFreq - task.completedFrequency;
-    const fraction = delta / Math.max(1, task.frequency);
-    const isFullyCompleted = nextFreq >= task.frequency;
+    // Streak: consecutive days increment, gaps > 1 day reset to 1.
+    let newStreakDays = user.streakDays;
+    if (!user.lastTaskDate) {
+      newStreakDays = 1;
+    } else {
+      const diff = daysBetween(new Date(user.lastTaskDate), today);
+      if (diff === 1) newStreakDays = user.streakDays + 1;
+      else if (diff > 1) newStreakDays = 1;
+    }
 
-    const tierCountToday = task.tier === "C" ? dayLog.cTierCount : task.tier === "S" ? dayLog.sTierCount : 0;
     const reward = computeTaskReward({
-      tier: task.tier,
+      tier,
       tierCountToday,
-      streakDays: user.streakDays,
-      fraction,
-      durationMet: opts.durationMet ?? false,
-      isWeekly: !!task.templateId,
-    });
-
-    const updatedTask = await tx.task.update({
-      where: { id: task.id },
-      data: {
-        completedFrequency: nextFreq,
-        isCompleted: isFullyCompleted,
-        completedAt: isFullyCompleted ? new Date() : null,
-        durationMet: opts.durationMet ?? task.durationMet,
-        finalPoints: task.finalPoints + reward.totalXP,
-        version: { increment: 1 },
-      },
+      streakDays: newStreakDays,
+      fraction: count / frequency,
+      durationMet: !!opts.durationMet,
+      isWeekly,
     });
 
     const newXP = user.xp + reward.totalXP;
-    const newLevel = levelFromXP(newXP);
-    const newStreak =
-      user.lastTaskDate && dayStart(user.lastTaskDate).getTime() === today.getTime()
-        ? user.streakDays
-        : user.streakDays + 1;
+    const levelBefore = levelFromXP(user.xp);
+    const levelAfter = levelFromXP(newXP);
+
+    const savedTask = spawnFromTemplate
+      ? await tx.task.create({
+          data: {
+            userId,
+            templateId: source.id,
+            title: source.title,
+            description: source.description,
+            type: "DAILY",
+            tier: source.tier,
+            category: source.category,
+            plannedDate: today,
+            scheduledDate: today,
+            deadlineTime: source.deadlineTime
+              ? todayAt(
+                  `${new Date(source.deadlineTime).getHours()}:${new Date(
+                    source.deadlineTime
+                  ).getMinutes()}`
+                )
+              : null,
+            allocatedDuration: source.allocatedDuration,
+            frequency,
+            completedFrequency: newCompletedFrequency,
+            isCompleted: isFullyCompleted,
+            completedAt: isFullyCompleted ? new Date() : null,
+            isBonus: true,
+            finalPoints: reward.totalXP,
+            durationMet: !!opts.durationMet,
+            version: 1,
+          },
+        })
+      : await tx.task.update({
+          where: { id: (task ?? source).id },
+          data: {
+            isCompleted: isFullyCompleted,
+            completedFrequency: newCompletedFrequency,
+            completedAt: isFullyCompleted ? new Date() : null,
+            isBonus: isWeekly,
+            finalPoints: { increment: reward.totalXP },
+            durationMet: !!opts.durationMet,
+            version: { increment: 1 },
+          },
+        });
 
     await tx.user.update({
       where: { id: userId },
       data: {
         xp: newXP,
-        level: newLevel,
         coins: { increment: reward.coins },
-        streakDays: newStreak,
-        multiplier: streakMultiplier(newStreak),
-        lastTaskDate: new Date(),
+        level: levelAfter,
+        streakDays: newStreakDays,
+        multiplier: streakMultiplier(newStreakDays),
+        lastTaskDate: today,
       },
     });
 
-    await tx.dayLog.update({
-      where: { id: dayLog.id },
-      data: {
+    await tx.dayLog.upsert({
+      where: { userId_date: { userId, date: today } },
+      update: {
         totalXP: { increment: reward.totalXP },
-        tasksDone: isFullyCompleted ? { increment: 1 } : undefined,
-        possibleXP: { increment: possibleXPForTask(task.tier, !!task.allocatedDuration) },
-        cTierCount: isFullyCompleted && task.tier === "C" ? { increment: 1 } : undefined,
-        sTierCount: isFullyCompleted && task.tier === "S" ? { increment: 1 } : undefined,
-        streakAtEnd: newStreak,
+        tasksDone: { increment: isFullyCompleted ? 1 : 0 },
+        cTierCount: { increment: tier === "C" && isFullyCompleted ? 1 : 0 },
+        sTierCount: { increment: tier === "S" && isFullyCompleted ? 1 : 0 },
+        streakAtEnd: newStreakDays,
+      },
+      create: {
+        userId,
+        date: today,
+        totalXP: reward.totalXP,
+        tasksDone: isFullyCompleted ? 1 : 0,
+        possibleXP: possibleXPForTask(tier, !!source.allocatedDuration),
+        cTierCount: tier === "C" && isFullyCompleted ? 1 : 0,
+        sTierCount: tier === "S" && isFullyCompleted ? 1 : 0,
+        streakAtEnd: newStreakDays,
       },
     });
 
     return {
       success: true,
-      task: updatedTask,
-      isFullyCompleted,
-      newCompletedFrequency: nextFreq,
+      task: savedTask,
       xpGained: reward.totalXP,
       coinsGained: reward.coins,
-      newXP,
-      newLevel,
-      newStreak,
+      breakdown: {
+        baseXP: reward.baseXP,
+        streakBonus: reward.streakBonusXP,
+        durationBonus: reward.durationBonusXP,
+        weeklyBonus: reward.weeklyBonusXP,
+      },
+      newStreak: newStreakDays,
+      levelBefore,
+      levelAfter,
+      leveledUp: levelAfter > levelBefore,
+      rank: rankForLevel(levelAfter).title,
+      isFullyCompleted,
+      newCompletedFrequency,
     };
   });
 }
@@ -240,19 +497,67 @@ export async function completeTaskForUser(
 export async function uncompleteTaskForUser(userId: string, taskId: string, count = 1) {
   return prisma.$transaction(async (tx) => {
     const task = await tx.task.findFirst({ where: { id: taskId, userId } });
-    if (!task) throw new Error("Task not found");
+    if (!task) throw new TaskNotFoundError(taskId);
 
-    const nextFreq = Math.max(0, task.completedFrequency - Math.max(1, count));
+    const completedFrequency = task.completedFrequency || 0;
+    if (completedFrequency === 0) {
+      throw new TaskDomainError("Task has no progress to undo", 400);
+    }
+
+    const user = await tx.user.findUnique({ where: { id: userId } });
+    if (!user) throw new TaskDomainError("User not found", 404);
+
+    const countToRemove = Math.min(Math.max(1, count || 1), completedFrequency);
+    const xpToRemove = Math.round(((task.finalPoints || 0) / completedFrequency) * countToRemove);
+    const coinsToRemove = coinsForXP(xpToRemove);
+    const newCompletedFrequency = completedFrequency - countToRemove;
+    const newXP = Math.max(0, user.xp - xpToRemove);
+    const dayLogDate = dayStart(new Date(task.completedAt || task.scheduledDate || new Date()));
+
+    const log = await tx.dayLog.findUnique({
+      where: { userId_date: { userId, date: dayLogDate } },
+    });
+
     const updatedTask = await tx.task.update({
-      where: { id: task.id },
+      where: { id: taskId },
       data: {
-        completedFrequency: nextFreq,
         isCompleted: false,
+        completedFrequency: newCompletedFrequency,
         completedAt: null,
+        finalPoints: Math.max(0, (task.finalPoints || 0) - xpToRemove),
+        durationMet: false,
         version: { increment: 1 },
       },
     });
 
-    return { success: true, task: updatedTask };
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        xp: newXP,
+        coins: Math.max(0, user.coins - coinsToRemove),
+        level: levelFromXP(newXP),
+      },
+    });
+
+    if (log) {
+      await tx.dayLog.update({
+        where: { userId_date: { userId, date: dayLogDate } },
+        data: {
+          totalXP: Math.max(0, log.totalXP - xpToRemove),
+          tasksDone: task.isCompleted ? Math.max(0, log.tasksDone - 1) : log.tasksDone,
+          cTierCount:
+            task.tier === "C" && task.isCompleted ? Math.max(0, log.cTierCount - 1) : log.cTierCount,
+          sTierCount:
+            task.tier === "S" && task.isCompleted ? Math.max(0, log.sTierCount - 1) : log.sTierCount,
+        },
+      });
+    }
+
+    return {
+      success: true,
+      task: updatedTask,
+      xpRemoved: xpToRemove,
+      coinsRemoved: coinsToRemove,
+    };
   });
 }

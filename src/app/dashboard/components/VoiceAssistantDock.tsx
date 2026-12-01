@@ -19,6 +19,7 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
   const sendMessage = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    const history = messages.slice(-8).map((m) => ({ role: m.role, content: m.text }));
     setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
     setInput("");
     setVoiceState("thinking");
@@ -27,7 +28,7 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
       const res = await fetch("/api/assistant/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen } }),
+        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen }, history }),
       });
       const data = (await res.json()) as { reply?: string; error?: string };
       const reply = data.reply ?? data.error ?? "Unable to reach assistant.";

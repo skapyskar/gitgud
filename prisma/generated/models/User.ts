@@ -340,6 +340,7 @@ export type UserWhereInput = {
   wonChallenges?: Prisma.FamChallengeListRelationFilter
   syncMutations?: Prisma.SyncMutationListRelationFilter
   assistantLogs?: Prisma.AssistantActionLogListRelationFilter
+  taskTombstones?: Prisma.TaskTombstoneListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
@@ -375,6 +376,7 @@ export type UserOrderByWithRelationInput = {
   wonChallenges?: Prisma.FamChallengeOrderByRelationAggregateInput
   syncMutations?: Prisma.SyncMutationOrderByRelationAggregateInput
   assistantLogs?: Prisma.AssistantActionLogOrderByRelationAggregateInput
+  taskTombstones?: Prisma.TaskTombstoneOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -413,6 +415,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   wonChallenges?: Prisma.FamChallengeListRelationFilter
   syncMutations?: Prisma.SyncMutationListRelationFilter
   assistantLogs?: Prisma.AssistantActionLogListRelationFilter
+  taskTombstones?: Prisma.TaskTombstoneListRelationFilter
 }, "id" | "email" | "username">
 
 export type UserOrderByWithAggregationInput = {
@@ -494,6 +497,7 @@ export type UserCreateInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -529,6 +533,7 @@ export type UserUncheckedCreateInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserUpdateInput = {
@@ -564,6 +569,7 @@ export type UserUpdateInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -599,6 +605,7 @@ export type UserUncheckedUpdateInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -1003,6 +1010,20 @@ export type UserUpdateOneRequiredWithoutAssistantLogsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutAssistantLogsInput, Prisma.UserUpdateWithoutAssistantLogsInput>, Prisma.UserUncheckedUpdateWithoutAssistantLogsInput>
 }
 
+export type UserCreateNestedOneWithoutTaskTombstonesInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutTaskTombstonesInput, Prisma.UserUncheckedCreateWithoutTaskTombstonesInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutTaskTombstonesInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutTaskTombstonesNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutTaskTombstonesInput, Prisma.UserUncheckedCreateWithoutTaskTombstonesInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutTaskTombstonesInput
+  upsert?: Prisma.UserUpsertWithoutTaskTombstonesInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutTaskTombstonesInput, Prisma.UserUpdateWithoutTaskTombstonesInput>, Prisma.UserUncheckedUpdateWithoutTaskTombstonesInput>
+}
+
 export type UserCreateWithoutTasksInput = {
   id?: string
   name?: string | null
@@ -1035,6 +1056,7 @@ export type UserCreateWithoutTasksInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutTasksInput = {
@@ -1069,6 +1091,7 @@ export type UserUncheckedCreateWithoutTasksInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutTasksInput = {
@@ -1119,6 +1142,7 @@ export type UserUpdateWithoutTasksInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutTasksInput = {
@@ -1153,6 +1177,7 @@ export type UserUncheckedUpdateWithoutTasksInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutDayLogsInput = {
@@ -1187,6 +1212,7 @@ export type UserCreateWithoutDayLogsInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutDayLogsInput = {
@@ -1221,6 +1247,7 @@ export type UserUncheckedCreateWithoutDayLogsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutDayLogsInput = {
@@ -1271,6 +1298,7 @@ export type UserUpdateWithoutDayLogsInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutDayLogsInput = {
@@ -1305,6 +1333,7 @@ export type UserUncheckedUpdateWithoutDayLogsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutInventoryInput = {
@@ -1339,6 +1368,7 @@ export type UserCreateWithoutInventoryInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutInventoryInput = {
@@ -1373,6 +1403,7 @@ export type UserUncheckedCreateWithoutInventoryInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutInventoryInput = {
@@ -1423,6 +1454,7 @@ export type UserUpdateWithoutInventoryInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutInventoryInput = {
@@ -1457,6 +1489,7 @@ export type UserUncheckedUpdateWithoutInventoryInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutOwnedFamsInput = {
@@ -1491,6 +1524,7 @@ export type UserCreateWithoutOwnedFamsInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutOwnedFamsInput = {
@@ -1525,6 +1559,7 @@ export type UserUncheckedCreateWithoutOwnedFamsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutOwnedFamsInput = {
@@ -1575,6 +1610,7 @@ export type UserUpdateWithoutOwnedFamsInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutOwnedFamsInput = {
@@ -1609,6 +1645,7 @@ export type UserUncheckedUpdateWithoutOwnedFamsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutFamMembershipsInput = {
@@ -1643,6 +1680,7 @@ export type UserCreateWithoutFamMembershipsInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFamMembershipsInput = {
@@ -1677,6 +1715,7 @@ export type UserUncheckedCreateWithoutFamMembershipsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFamMembershipsInput = {
@@ -1727,6 +1766,7 @@ export type UserUpdateWithoutFamMembershipsInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFamMembershipsInput = {
@@ -1761,6 +1801,7 @@ export type UserUncheckedUpdateWithoutFamMembershipsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutSentInvitesInput = {
@@ -1795,6 +1836,7 @@ export type UserCreateWithoutSentInvitesInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutSentInvitesInput = {
@@ -1829,6 +1871,7 @@ export type UserUncheckedCreateWithoutSentInvitesInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutSentInvitesInput = {
@@ -1879,6 +1922,7 @@ export type UserUpdateWithoutSentInvitesInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutSentInvitesInput = {
@@ -1913,6 +1957,7 @@ export type UserUncheckedUpdateWithoutSentInvitesInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutProposedGoalsInput = {
@@ -1947,6 +1992,7 @@ export type UserCreateWithoutProposedGoalsInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutProposedGoalsInput = {
@@ -1981,6 +2027,7 @@ export type UserUncheckedCreateWithoutProposedGoalsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutProposedGoalsInput = {
@@ -2031,6 +2078,7 @@ export type UserUpdateWithoutProposedGoalsInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutProposedGoalsInput = {
@@ -2065,6 +2113,7 @@ export type UserUncheckedUpdateWithoutProposedGoalsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutGoalVotesInput = {
@@ -2099,6 +2148,7 @@ export type UserCreateWithoutGoalVotesInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutGoalVotesInput = {
@@ -2133,6 +2183,7 @@ export type UserUncheckedCreateWithoutGoalVotesInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutGoalVotesInput = {
@@ -2183,6 +2234,7 @@ export type UserUpdateWithoutGoalVotesInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutGoalVotesInput = {
@@ -2217,6 +2269,7 @@ export type UserUncheckedUpdateWithoutGoalVotesInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutFamActivitiesInput = {
@@ -2251,6 +2304,7 @@ export type UserCreateWithoutFamActivitiesInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFamActivitiesInput = {
@@ -2285,6 +2339,7 @@ export type UserUncheckedCreateWithoutFamActivitiesInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFamActivitiesInput = {
@@ -2335,6 +2390,7 @@ export type UserUpdateWithoutFamActivitiesInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFamActivitiesInput = {
@@ -2369,6 +2425,7 @@ export type UserUncheckedUpdateWithoutFamActivitiesInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutChallengesSentInput = {
@@ -2403,6 +2460,7 @@ export type UserCreateWithoutChallengesSentInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutChallengesSentInput = {
@@ -2437,6 +2495,7 @@ export type UserUncheckedCreateWithoutChallengesSentInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutChallengesSentInput = {
@@ -2476,6 +2535,7 @@ export type UserCreateWithoutChallengesReceivedInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutChallengesReceivedInput = {
@@ -2510,6 +2570,7 @@ export type UserUncheckedCreateWithoutChallengesReceivedInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutChallengesReceivedInput = {
@@ -2549,6 +2610,7 @@ export type UserCreateWithoutWonChallengesInput = {
   challengesReceived?: Prisma.FamChallengeCreateNestedManyWithoutOpponentInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutWonChallengesInput = {
@@ -2583,6 +2645,7 @@ export type UserUncheckedCreateWithoutWonChallengesInput = {
   challengesReceived?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutOpponentInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutWonChallengesInput = {
@@ -2633,6 +2696,7 @@ export type UserUpdateWithoutChallengesSentInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutChallengesSentInput = {
@@ -2667,6 +2731,7 @@ export type UserUncheckedUpdateWithoutChallengesSentInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserUpsertWithoutChallengesReceivedInput = {
@@ -2712,6 +2777,7 @@ export type UserUpdateWithoutChallengesReceivedInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutChallengesReceivedInput = {
@@ -2746,6 +2812,7 @@ export type UserUncheckedUpdateWithoutChallengesReceivedInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserUpsertWithoutWonChallengesInput = {
@@ -2791,6 +2858,7 @@ export type UserUpdateWithoutWonChallengesInput = {
   challengesReceived?: Prisma.FamChallengeUpdateManyWithoutOpponentNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutWonChallengesInput = {
@@ -2825,6 +2893,7 @@ export type UserUncheckedUpdateWithoutWonChallengesInput = {
   challengesReceived?: Prisma.FamChallengeUncheckedUpdateManyWithoutOpponentNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutAccountsInput = {
@@ -2859,6 +2928,7 @@ export type UserCreateWithoutAccountsInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutAccountsInput = {
@@ -2893,6 +2963,7 @@ export type UserUncheckedCreateWithoutAccountsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutAccountsInput = {
@@ -2943,6 +3014,7 @@ export type UserUpdateWithoutAccountsInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutAccountsInput = {
@@ -2977,6 +3049,7 @@ export type UserUncheckedUpdateWithoutAccountsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutSessionsInput = {
@@ -3011,6 +3084,7 @@ export type UserCreateWithoutSessionsInput = {
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutSessionsInput = {
@@ -3045,6 +3119,7 @@ export type UserUncheckedCreateWithoutSessionsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutSessionsInput = {
@@ -3095,6 +3170,7 @@ export type UserUpdateWithoutSessionsInput = {
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutSessionsInput = {
@@ -3129,6 +3205,7 @@ export type UserUncheckedUpdateWithoutSessionsInput = {
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutSyncMutationsInput = {
@@ -3163,6 +3240,7 @@ export type UserCreateWithoutSyncMutationsInput = {
   challengesReceived?: Prisma.FamChallengeCreateNestedManyWithoutOpponentInput
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutSyncMutationsInput = {
@@ -3197,6 +3275,7 @@ export type UserUncheckedCreateWithoutSyncMutationsInput = {
   challengesReceived?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutOpponentInput
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutSyncMutationsInput = {
@@ -3247,6 +3326,7 @@ export type UserUpdateWithoutSyncMutationsInput = {
   challengesReceived?: Prisma.FamChallengeUpdateManyWithoutOpponentNestedInput
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutSyncMutationsInput = {
@@ -3281,6 +3361,7 @@ export type UserUncheckedUpdateWithoutSyncMutationsInput = {
   challengesReceived?: Prisma.FamChallengeUncheckedUpdateManyWithoutOpponentNestedInput
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutAssistantLogsInput = {
@@ -3315,6 +3396,7 @@ export type UserCreateWithoutAssistantLogsInput = {
   challengesReceived?: Prisma.FamChallengeCreateNestedManyWithoutOpponentInput
   wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutAssistantLogsInput = {
@@ -3349,6 +3431,7 @@ export type UserUncheckedCreateWithoutAssistantLogsInput = {
   challengesReceived?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutOpponentInput
   wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
   syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutAssistantLogsInput = {
@@ -3399,6 +3482,7 @@ export type UserUpdateWithoutAssistantLogsInput = {
   challengesReceived?: Prisma.FamChallengeUpdateManyWithoutOpponentNestedInput
   wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutAssistantLogsInput = {
@@ -3433,6 +3517,163 @@ export type UserUncheckedUpdateWithoutAssistantLogsInput = {
   challengesReceived?: Prisma.FamChallengeUncheckedUpdateManyWithoutOpponentNestedInput
   wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
   syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
+  taskTombstones?: Prisma.TaskTombstoneUncheckedUpdateManyWithoutUserNestedInput
+}
+
+export type UserCreateWithoutTaskTombstonesInput = {
+  id?: string
+  name?: string | null
+  email: string
+  emailVerified?: Date | string | null
+  image?: string | null
+  username?: string | null
+  password?: string | null
+  xp?: number
+  level?: number
+  coins?: number
+  honestyScore?: number
+  streakDays?: number
+  multiplier?: number
+  lastTaskDate?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  tasks?: Prisma.TaskCreateNestedManyWithoutUserInput
+  dayLogs?: Prisma.DayLogCreateNestedManyWithoutUserInput
+  inventory?: Prisma.InventoryItemCreateNestedManyWithoutUserInput
+  accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  famMemberships?: Prisma.FamMembershipCreateNestedManyWithoutUserInput
+  ownedFams?: Prisma.FamCreateNestedManyWithoutOwnerInput
+  sentInvites?: Prisma.FamInviteCreateNestedManyWithoutInvitedByInput
+  proposedGoals?: Prisma.FamGoalCreateNestedManyWithoutProposedByInput
+  goalVotes?: Prisma.FamGoalVoteCreateNestedManyWithoutUserInput
+  famActivities?: Prisma.FamActivityCreateNestedManyWithoutActorInput
+  challengesSent?: Prisma.FamChallengeCreateNestedManyWithoutChallengerInput
+  challengesReceived?: Prisma.FamChallengeCreateNestedManyWithoutOpponentInput
+  wonChallenges?: Prisma.FamChallengeCreateNestedManyWithoutWinnerInput
+  syncMutations?: Prisma.SyncMutationCreateNestedManyWithoutUserInput
+  assistantLogs?: Prisma.AssistantActionLogCreateNestedManyWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutTaskTombstonesInput = {
+  id?: string
+  name?: string | null
+  email: string
+  emailVerified?: Date | string | null
+  image?: string | null
+  username?: string | null
+  password?: string | null
+  xp?: number
+  level?: number
+  coins?: number
+  honestyScore?: number
+  streakDays?: number
+  multiplier?: number
+  lastTaskDate?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutUserInput
+  dayLogs?: Prisma.DayLogUncheckedCreateNestedManyWithoutUserInput
+  inventory?: Prisma.InventoryItemUncheckedCreateNestedManyWithoutUserInput
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  famMemberships?: Prisma.FamMembershipUncheckedCreateNestedManyWithoutUserInput
+  ownedFams?: Prisma.FamUncheckedCreateNestedManyWithoutOwnerInput
+  sentInvites?: Prisma.FamInviteUncheckedCreateNestedManyWithoutInvitedByInput
+  proposedGoals?: Prisma.FamGoalUncheckedCreateNestedManyWithoutProposedByInput
+  goalVotes?: Prisma.FamGoalVoteUncheckedCreateNestedManyWithoutUserInput
+  famActivities?: Prisma.FamActivityUncheckedCreateNestedManyWithoutActorInput
+  challengesSent?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutChallengerInput
+  challengesReceived?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutOpponentInput
+  wonChallenges?: Prisma.FamChallengeUncheckedCreateNestedManyWithoutWinnerInput
+  syncMutations?: Prisma.SyncMutationUncheckedCreateNestedManyWithoutUserInput
+  assistantLogs?: Prisma.AssistantActionLogUncheckedCreateNestedManyWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutTaskTombstonesInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutTaskTombstonesInput, Prisma.UserUncheckedCreateWithoutTaskTombstonesInput>
+}
+
+export type UserUpsertWithoutTaskTombstonesInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutTaskTombstonesInput, Prisma.UserUncheckedUpdateWithoutTaskTombstonesInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutTaskTombstonesInput, Prisma.UserUncheckedCreateWithoutTaskTombstonesInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutTaskTombstonesInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutTaskTombstonesInput, Prisma.UserUncheckedUpdateWithoutTaskTombstonesInput>
+}
+
+export type UserUpdateWithoutTaskTombstonesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  emailVerified?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  xp?: Prisma.IntFieldUpdateOperationsInput | number
+  level?: Prisma.IntFieldUpdateOperationsInput | number
+  coins?: Prisma.IntFieldUpdateOperationsInput | number
+  honestyScore?: Prisma.IntFieldUpdateOperationsInput | number
+  streakDays?: Prisma.IntFieldUpdateOperationsInput | number
+  multiplier?: Prisma.FloatFieldUpdateOperationsInput | number
+  lastTaskDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  tasks?: Prisma.TaskUpdateManyWithoutUserNestedInput
+  dayLogs?: Prisma.DayLogUpdateManyWithoutUserNestedInput
+  inventory?: Prisma.InventoryItemUpdateManyWithoutUserNestedInput
+  accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  famMemberships?: Prisma.FamMembershipUpdateManyWithoutUserNestedInput
+  ownedFams?: Prisma.FamUpdateManyWithoutOwnerNestedInput
+  sentInvites?: Prisma.FamInviteUpdateManyWithoutInvitedByNestedInput
+  proposedGoals?: Prisma.FamGoalUpdateManyWithoutProposedByNestedInput
+  goalVotes?: Prisma.FamGoalVoteUpdateManyWithoutUserNestedInput
+  famActivities?: Prisma.FamActivityUpdateManyWithoutActorNestedInput
+  challengesSent?: Prisma.FamChallengeUpdateManyWithoutChallengerNestedInput
+  challengesReceived?: Prisma.FamChallengeUpdateManyWithoutOpponentNestedInput
+  wonChallenges?: Prisma.FamChallengeUpdateManyWithoutWinnerNestedInput
+  syncMutations?: Prisma.SyncMutationUpdateManyWithoutUserNestedInput
+  assistantLogs?: Prisma.AssistantActionLogUpdateManyWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutTaskTombstonesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  emailVerified?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  xp?: Prisma.IntFieldUpdateOperationsInput | number
+  level?: Prisma.IntFieldUpdateOperationsInput | number
+  coins?: Prisma.IntFieldUpdateOperationsInput | number
+  honestyScore?: Prisma.IntFieldUpdateOperationsInput | number
+  streakDays?: Prisma.IntFieldUpdateOperationsInput | number
+  multiplier?: Prisma.FloatFieldUpdateOperationsInput | number
+  lastTaskDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutUserNestedInput
+  dayLogs?: Prisma.DayLogUncheckedUpdateManyWithoutUserNestedInput
+  inventory?: Prisma.InventoryItemUncheckedUpdateManyWithoutUserNestedInput
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  famMemberships?: Prisma.FamMembershipUncheckedUpdateManyWithoutUserNestedInput
+  ownedFams?: Prisma.FamUncheckedUpdateManyWithoutOwnerNestedInput
+  sentInvites?: Prisma.FamInviteUncheckedUpdateManyWithoutInvitedByNestedInput
+  proposedGoals?: Prisma.FamGoalUncheckedUpdateManyWithoutProposedByNestedInput
+  goalVotes?: Prisma.FamGoalVoteUncheckedUpdateManyWithoutUserNestedInput
+  famActivities?: Prisma.FamActivityUncheckedUpdateManyWithoutActorNestedInput
+  challengesSent?: Prisma.FamChallengeUncheckedUpdateManyWithoutChallengerNestedInput
+  challengesReceived?: Prisma.FamChallengeUncheckedUpdateManyWithoutOpponentNestedInput
+  wonChallenges?: Prisma.FamChallengeUncheckedUpdateManyWithoutWinnerNestedInput
+  syncMutations?: Prisma.SyncMutationUncheckedUpdateManyWithoutUserNestedInput
+  assistantLogs?: Prisma.AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput
 }
 
 
@@ -3457,6 +3698,7 @@ export type UserCountOutputType = {
   wonChallenges: number
   syncMutations: number
   assistantLogs: number
+  taskTombstones: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -3476,6 +3718,7 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   wonChallenges?: boolean | UserCountOutputTypeCountWonChallengesArgs
   syncMutations?: boolean | UserCountOutputTypeCountSyncMutationsArgs
   assistantLogs?: boolean | UserCountOutputTypeCountAssistantLogsArgs
+  taskTombstones?: boolean | UserCountOutputTypeCountTaskTombstonesArgs
 }
 
 /**
@@ -3600,6 +3843,13 @@ export type UserCountOutputTypeCountAssistantLogsArgs<ExtArgs extends runtime.Ty
   where?: Prisma.AssistantActionLogWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountTaskTombstonesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.TaskTombstoneWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -3634,6 +3884,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   wonChallenges?: boolean | Prisma.User$wonChallengesArgs<ExtArgs>
   syncMutations?: boolean | Prisma.User$syncMutationsArgs<ExtArgs>
   assistantLogs?: boolean | Prisma.User$assistantLogsArgs<ExtArgs>
+  taskTombstones?: boolean | Prisma.User$taskTombstonesArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -3712,6 +3963,7 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   wonChallenges?: boolean | Prisma.User$wonChallengesArgs<ExtArgs>
   syncMutations?: boolean | Prisma.User$syncMutationsArgs<ExtArgs>
   assistantLogs?: boolean | Prisma.User$assistantLogsArgs<ExtArgs>
+  taskTombstones?: boolean | Prisma.User$taskTombstonesArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -3736,6 +3988,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     wonChallenges: Prisma.$FamChallengePayload<ExtArgs>[]
     syncMutations: Prisma.$SyncMutationPayload<ExtArgs>[]
     assistantLogs: Prisma.$AssistantActionLogPayload<ExtArgs>[]
+    taskTombstones: Prisma.$TaskTombstonePayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -4164,6 +4417,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   wonChallenges<T extends Prisma.User$wonChallengesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$wonChallengesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FamChallengePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   syncMutations<T extends Prisma.User$syncMutationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$syncMutationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SyncMutationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   assistantLogs<T extends Prisma.User$assistantLogsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$assistantLogsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AssistantActionLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  taskTombstones<T extends Prisma.User$taskTombstonesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$taskTombstonesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$TaskTombstonePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -4978,6 +5232,30 @@ export type User$assistantLogsArgs<ExtArgs extends runtime.Types.Extensions.Inte
   take?: number
   skip?: number
   distinct?: Prisma.AssistantActionLogScalarFieldEnum | Prisma.AssistantActionLogScalarFieldEnum[]
+}
+
+/**
+ * User.taskTombstones
+ */
+export type User$taskTombstonesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the TaskTombstone
+   */
+  select?: Prisma.TaskTombstoneSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the TaskTombstone
+   */
+  omit?: Prisma.TaskTombstoneOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.TaskTombstoneInclude<ExtArgs> | null
+  where?: Prisma.TaskTombstoneWhereInput
+  orderBy?: Prisma.TaskTombstoneOrderByWithRelationInput | Prisma.TaskTombstoneOrderByWithRelationInput[]
+  cursor?: Prisma.TaskTombstoneWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.TaskTombstoneScalarFieldEnum | Prisma.TaskTombstoneScalarFieldEnum[]
 }
 
 /**
