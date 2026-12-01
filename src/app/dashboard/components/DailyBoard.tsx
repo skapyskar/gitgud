@@ -141,6 +141,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
       templateId: null,
       isCompleted: false,
       completedAt: null,
+      version: 1,
       basePoints: 10,
       xpWorth: 10,
       isBonus: false,

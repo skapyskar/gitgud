@@ -12,6 +12,8 @@ import TheGrind from "./TheGrind";
 import { levelFromXP } from "@/lib/gamification";
 import type { FamSummaryData } from "../../fam/components/FamSummaryCard";
 import FamPageClient from "../../fam/components/FamPageClient";
+import SyncStatusBadge from "./SyncStatusBadge";
+import VoiceAssistantDock from "./VoiceAssistantDock";
 
 interface DashboardShellProps {
   user: { id: string; name: string | null; username: string | null; email: string; xp: number; streakDays: number; coins: number };
@@ -102,6 +104,8 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
         {showAurora && <div ref={auroraRef} className="aurora" />}
         <div className="noise" />
         <CursorFx />
+        <SyncStatusBadge userId={user.id} />
+        <VoiceAssistantDock activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : "fam"} />
 
         <div ref={dashRef}>
           <Overview

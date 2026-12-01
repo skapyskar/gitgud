@@ -67,7 +67,9 @@ export const ModelName = {
   FamDailyStat: 'FamDailyStat',
   Account: 'Account',
   Session: 'Session',
-  VerificationToken: 'VerificationToken'
+  VerificationToken: 'VerificationToken',
+  SyncMutation: 'SyncMutation',
+  AssistantActionLog: 'AssistantActionLog'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -136,6 +138,7 @@ export const TaskScalarFieldEnum = {
   isExpired: 'isExpired',
   frequency: 'frequency',
   completedFrequency: 'completedFrequency',
+  version: 'version',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -337,12 +340,56 @@ export const VerificationTokenScalarFieldEnum = {
 export type VerificationTokenScalarFieldEnum = (typeof VerificationTokenScalarFieldEnum)[keyof typeof VerificationTokenScalarFieldEnum]
 
 
+export const SyncMutationScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  clientMutationId: 'clientMutationId',
+  operation: 'operation',
+  entityType: 'entityType',
+  entityId: 'entityId',
+  status: 'status',
+  responseJson: 'responseJson',
+  createdAt: 'createdAt'
+} as const
+
+export type SyncMutationScalarFieldEnum = (typeof SyncMutationScalarFieldEnum)[keyof typeof SyncMutationScalarFieldEnum]
+
+
+export const AssistantActionLogScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  toolName: 'toolName',
+  argsJson: 'argsJson',
+  resultJson: 'resultJson',
+  undoJson: 'undoJson',
+  undone: 'undone',
+  createdAt: 'createdAt'
+} as const
+
+export type AssistantActionLogScalarFieldEnum = (typeof AssistantActionLogScalarFieldEnum)[keyof typeof AssistantActionLogScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
 } as const
 
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
+
+
+export const NullableJsonNullValueInput = {
+  DbNull: 'DbNull',
+  JsonNull: 'JsonNull'
+} as const
+
+export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
+
+
+export const JsonNullValueInput = {
+  JsonNull: 'JsonNull'
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const QueryMode = {
@@ -359,4 +406,13 @@ export const NullsOrder = {
 } as const
 
 export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
+
+
+export const JsonNullValueFilter = {
+  DbNull: 'DbNull',
+  JsonNull: 'JsonNull',
+  AnyNull: 'AnyNull'
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
 

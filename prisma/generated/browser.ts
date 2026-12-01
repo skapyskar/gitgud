@@ -102,3 +102,13 @@ export type Session = Prisma.SessionModel
  * 
  */
 export type VerificationToken = Prisma.VerificationTokenModel
+/**
+ * Model SyncMutation
+ * 
+ */
+export type SyncMutation = Prisma.SyncMutationModel
+/**
+ * Model AssistantActionLog
+ * 
+ */
+export type AssistantActionLog = Prisma.AssistantActionLogModel

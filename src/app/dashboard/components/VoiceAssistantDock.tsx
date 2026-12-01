@@ -1,0 +1,158 @@
+"use client";
+
+import React, { useRef, useState } from "react";
+import { Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
+import { isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
+
+interface Message {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export default function VoiceAssistantDock({ activeScreen }: { activeScreen: string }) {
+  const [open, setOpen] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const stopListenRef = useRef<(() => void) | null>(null);
+
+  const sendMessage = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
+    setInput("");
+    setVoiceState("thinking");
+
+    try {
+      const res = await fetch("/api/assistant/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen } }),
+      });
+      const data = (await res.json()) as { reply?: string; error?: string };
+      const reply = data.reply ?? data.error ?? "Unable to reach assistant.";
+      setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
+      setVoiceState("speaking");
+      speakText(reply);
+      window.setTimeout(() => setVoiceState("idle"), 2000);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", text: "You appear to be offline. Voice LLM requires connectivity." },
+      ]);
+      setVoiceState("error");
+    }
+  };
+
+  const toggleMic = () => {
+    if (voiceState === "listening") {
+      stopListenRef.current?.();
+      setVoiceState("idle");
+      return;
+    }
+    if (!isSpeechRecognitionSupported()) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", text: "Speech recognition is not supported in this browser; please type below." },
+      ]);
+      return;
+    }
+    stopSpeaking();
+    setVoiceState("listening");
+    stopListenRef.current = startListening(
+      (transcript) => {
+        void sendMessage(transcript);
+      },
+      (err) => {
+        setMessages((prev) => [...prev, { role: "assistant", text: `Mic error: ${err}` }]);
+        setVoiceState("error");
+      }
+    );
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Open GitGud Voice Assistant"
+        className="fixed bottom-20 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-indigo-600/90 text-white shadow-lg backdrop-blur-md transition hover:scale-105 hover:bg-indigo-500 md:bottom-6"
+      >
+        <Sparkles className="h-5 w-5" />
+      </button>
+    );
+  }
+
+  return (
+    <div className="fixed bottom-20 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-white/15 bg-zinc-950/90 text-white shadow-2xl backdrop-blur-xl md:bottom-6">
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
+          <Sparkles className="h-4 w-4 text-indigo-400" />
+          <span>GitGud Operator</span>
+          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/70">{voiceState}</span>
+        </div>
+        <div className="flex items-center gap-1">
+          {voiceState === "speaking" && (
+            <button type="button" onClick={stopSpeaking} className="p-1 text-white/70 hover:text-white" title="Stop speaking">
+              <Volume2 className="h-4 w-4" />
+            </button>
+          )}
+          <button type="button" onClick={() => setOpen(false)} className="p-1 text-white/70 hover:text-white" title="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex max-h-64 min-h-32 flex-col gap-2 overflow-y-auto p-3 text-xs">
+        {messages.length === 0 && (
+          <p className="text-white/50">
+            Ask about your schedule, Dump, Habits, Fams, or say &quot;Add finish DBMS assignment to my dump&quot;.
+          </p>
+        )}
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={`rounded-xl px-3 py-2 ${
+              m.role === "user" ? "ml-6 bg-indigo-600/40 text-white" : "mr-6 bg-white/10 text-white/90"
+            }`}
+          >
+            {m.text}
+          </div>
+        ))}
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void sendMessage(input);
+        }}
+        className="flex items-center gap-1.5 border-t border-white/10 p-2"
+      >
+        <button
+          type="button"
+          onClick={toggleMic}
+          className={`rounded-lg p-2 transition ${
+            voiceState === "listening" ? "bg-rose-500 text-white animate-pulse" : "bg-white/10 text-white/80 hover:bg-white/20"
+          }`}
+          title={voiceState === "listening" ? "Stop listening" : "Speak"}
+        >
+          {voiceState === "listening" ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+        </button>
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask or command..."
+          className="flex-1 bg-transparent px-2 py-1 text-xs text-white placeholder-white/40 outline-none"
+        />
+        <button
+          type="submit"
+          className="rounded-lg bg-indigo-600 p-2 text-white transition hover:bg-indigo-500"
+          title="Send"
+        >
+          <Send className="h-4 w-4" />
+        </button>
+      </form>
+    </div>
+  );
+}

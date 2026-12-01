@@ -34,6 +34,7 @@ export type TaskAvgAggregateOutputType = {
   allocatedDuration: number | null
   frequency: number | null
   completedFrequency: number | null
+  version: number | null
 }
 
 export type TaskSumAggregateOutputType = {
@@ -44,6 +45,7 @@ export type TaskSumAggregateOutputType = {
   allocatedDuration: number | null
   frequency: number | null
   completedFrequency: number | null
+  version: number | null
 }
 
 export type TaskMinAggregateOutputType = {
@@ -74,6 +76,7 @@ export type TaskMinAggregateOutputType = {
   isExpired: boolean | null
   frequency: number | null
   completedFrequency: number | null
+  version: number | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -106,6 +109,7 @@ export type TaskMaxAggregateOutputType = {
   isExpired: boolean | null
   frequency: number | null
   completedFrequency: number | null
+  version: number | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -138,6 +142,7 @@ export type TaskCountAggregateOutputType = {
   isExpired: number
   frequency: number
   completedFrequency: number
+  version: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -152,6 +157,7 @@ export type TaskAvgAggregateInputType = {
   allocatedDuration?: true
   frequency?: true
   completedFrequency?: true
+  version?: true
 }
 
 export type TaskSumAggregateInputType = {
@@ -162,6 +168,7 @@ export type TaskSumAggregateInputType = {
   allocatedDuration?: true
   frequency?: true
   completedFrequency?: true
+  version?: true
 }
 
 export type TaskMinAggregateInputType = {
@@ -192,6 +199,7 @@ export type TaskMinAggregateInputType = {
   isExpired?: true
   frequency?: true
   completedFrequency?: true
+  version?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -224,6 +232,7 @@ export type TaskMaxAggregateInputType = {
   isExpired?: true
   frequency?: true
   completedFrequency?: true
+  version?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -256,6 +265,7 @@ export type TaskCountAggregateInputType = {
   isExpired?: true
   frequency?: true
   completedFrequency?: true
+  version?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -375,6 +385,7 @@ export type TaskGroupByOutputType = {
   isExpired: boolean
   frequency: number
   completedFrequency: number
+  version: number
   createdAt: Date
   updatedAt: Date
   _count: TaskCountAggregateOutputType | null
@@ -430,6 +441,7 @@ export type TaskWhereInput = {
   isExpired?: Prisma.BoolFilter<"Task"> | boolean
   frequency?: Prisma.IntFilter<"Task"> | number
   completedFrequency?: Prisma.IntFilter<"Task"> | number
+  version?: Prisma.IntFilter<"Task"> | number
   createdAt?: Prisma.DateTimeFilter<"Task"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Task"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
@@ -463,6 +475,7 @@ export type TaskOrderByWithRelationInput = {
   isExpired?: Prisma.SortOrder
   frequency?: Prisma.SortOrder
   completedFrequency?: Prisma.SortOrder
+  version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   user?: Prisma.UserOrderByWithRelationInput
@@ -499,6 +512,7 @@ export type TaskWhereUniqueInput = Prisma.AtLeast<{
   isExpired?: Prisma.BoolFilter<"Task"> | boolean
   frequency?: Prisma.IntFilter<"Task"> | number
   completedFrequency?: Prisma.IntFilter<"Task"> | number
+  version?: Prisma.IntFilter<"Task"> | number
   createdAt?: Prisma.DateTimeFilter<"Task"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Task"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
@@ -532,6 +546,7 @@ export type TaskOrderByWithAggregationInput = {
   isExpired?: Prisma.SortOrder
   frequency?: Prisma.SortOrder
   completedFrequency?: Prisma.SortOrder
+  version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.TaskCountOrderByAggregateInput
@@ -572,6 +587,7 @@ export type TaskScalarWhereWithAggregatesInput = {
   isExpired?: Prisma.BoolWithAggregatesFilter<"Task"> | boolean
   frequency?: Prisma.IntWithAggregatesFilter<"Task"> | number
   completedFrequency?: Prisma.IntWithAggregatesFilter<"Task"> | number
+  version?: Prisma.IntWithAggregatesFilter<"Task"> | number
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Task"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Task"> | Date | string
 }
@@ -603,6 +619,7 @@ export type TaskCreateInput = {
   isExpired?: boolean
   frequency?: number
   completedFrequency?: number
+  version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutTasksInput
@@ -636,6 +653,7 @@ export type TaskUncheckedCreateInput = {
   isExpired?: boolean
   frequency?: number
   completedFrequency?: number
+  version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -667,6 +685,7 @@ export type TaskUpdateInput = {
   isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
   frequency?: Prisma.IntFieldUpdateOperationsInput | number
   completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutTasksNestedInput
@@ -700,6 +719,7 @@ export type TaskUncheckedUpdateInput = {
   isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
   frequency?: Prisma.IntFieldUpdateOperationsInput | number
   completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -732,6 +752,7 @@ export type TaskCreateManyInput = {
   isExpired?: boolean
   frequency?: number
   completedFrequency?: number
+  version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -763,6 +784,7 @@ export type TaskUpdateManyMutationInput = {
   isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
   frequency?: Prisma.IntFieldUpdateOperationsInput | number
   completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -795,6 +817,7 @@ export type TaskUncheckedUpdateManyInput = {
   isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
   frequency?: Prisma.IntFieldUpdateOperationsInput | number
   completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -837,6 +860,7 @@ export type TaskCountOrderByAggregateInput = {
   isExpired?: Prisma.SortOrder
   frequency?: Prisma.SortOrder
   completedFrequency?: Prisma.SortOrder
+  version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -849,6 +873,7 @@ export type TaskAvgOrderByAggregateInput = {
   allocatedDuration?: Prisma.SortOrder
   frequency?: Prisma.SortOrder
   completedFrequency?: Prisma.SortOrder
+  version?: Prisma.SortOrder
 }
 
 export type TaskMaxOrderByAggregateInput = {
@@ -879,6 +904,7 @@ export type TaskMaxOrderByAggregateInput = {
   isExpired?: Prisma.SortOrder
   frequency?: Prisma.SortOrder
   completedFrequency?: Prisma.SortOrder
+  version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -911,6 +937,7 @@ export type TaskMinOrderByAggregateInput = {
   isExpired?: Prisma.SortOrder
   frequency?: Prisma.SortOrder
   completedFrequency?: Prisma.SortOrder
+  version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -923,6 +950,7 @@ export type TaskSumOrderByAggregateInput = {
   allocatedDuration?: Prisma.SortOrder
   frequency?: Prisma.SortOrder
   completedFrequency?: Prisma.SortOrder
+  version?: Prisma.SortOrder
 }
 
 export type TaskCreateNestedManyWithoutUserInput = {
@@ -1018,6 +1046,7 @@ export type TaskCreateWithoutUserInput = {
   isExpired?: boolean
   frequency?: number
   completedFrequency?: number
+  version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1049,6 +1078,7 @@ export type TaskUncheckedCreateWithoutUserInput = {
   isExpired?: boolean
   frequency?: number
   completedFrequency?: number
+  version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1110,6 +1140,7 @@ export type TaskScalarWhereInput = {
   isExpired?: Prisma.BoolFilter<"Task"> | boolean
   frequency?: Prisma.IntFilter<"Task"> | number
   completedFrequency?: Prisma.IntFilter<"Task"> | number
+  version?: Prisma.IntFilter<"Task"> | number
   createdAt?: Prisma.DateTimeFilter<"Task"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Task"> | Date | string
 }
@@ -1141,6 +1172,7 @@ export type TaskCreateManyUserInput = {
   isExpired?: boolean
   frequency?: number
   completedFrequency?: number
+  version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1172,6 +1204,7 @@ export type TaskUpdateWithoutUserInput = {
   isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
   frequency?: Prisma.IntFieldUpdateOperationsInput | number
   completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1203,6 +1236,7 @@ export type TaskUncheckedUpdateWithoutUserInput = {
   isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
   frequency?: Prisma.IntFieldUpdateOperationsInput | number
   completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1234,6 +1268,7 @@ export type TaskUncheckedUpdateManyWithoutUserInput = {
   isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
   frequency?: Prisma.IntFieldUpdateOperationsInput | number
   completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1268,6 +1303,7 @@ export type TaskSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   isExpired?: boolean
   frequency?: boolean
   completedFrequency?: boolean
+  version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -1301,6 +1337,7 @@ export type TaskSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   isExpired?: boolean
   frequency?: boolean
   completedFrequency?: boolean
+  version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -1334,6 +1371,7 @@ export type TaskSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   isExpired?: boolean
   frequency?: boolean
   completedFrequency?: boolean
+  version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -1367,11 +1405,12 @@ export type TaskSelectScalar = {
   isExpired?: boolean
   frequency?: boolean
   completedFrequency?: boolean
+  version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type TaskOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "title" | "description" | "type" | "tier" | "category" | "plannedDate" | "plannedStartTime" | "plannedEndTime" | "deadline" | "scheduledDate" | "repeatDays" | "templateId" | "isCompleted" | "completedAt" | "basePoints" | "xpWorth" | "isBonus" | "timeBonus" | "finalPoints" | "deadlineTime" | "allocatedDuration" | "durationMet" | "isExpired" | "frequency" | "completedFrequency" | "createdAt" | "updatedAt", ExtArgs["result"]["task"]>
+export type TaskOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "title" | "description" | "type" | "tier" | "category" | "plannedDate" | "plannedStartTime" | "plannedEndTime" | "deadline" | "scheduledDate" | "repeatDays" | "templateId" | "isCompleted" | "completedAt" | "basePoints" | "xpWorth" | "isBonus" | "timeBonus" | "finalPoints" | "deadlineTime" | "allocatedDuration" | "durationMet" | "isExpired" | "frequency" | "completedFrequency" | "version" | "createdAt" | "updatedAt", ExtArgs["result"]["task"]>
 export type TaskInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }
@@ -1415,6 +1454,7 @@ export type $TaskPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     isExpired: boolean
     frequency: number
     completedFrequency: number
+    version: number
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["task"]>
@@ -1868,6 +1908,7 @@ export interface TaskFieldRefs {
   readonly isExpired: Prisma.FieldRef<"Task", 'Boolean'>
   readonly frequency: Prisma.FieldRef<"Task", 'Int'>
   readonly completedFrequency: Prisma.FieldRef<"Task", 'Int'>
+  readonly version: Prisma.FieldRef<"Task", 'Int'>
   readonly createdAt: Prisma.FieldRef<"Task", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Task", 'DateTime'>
 }
