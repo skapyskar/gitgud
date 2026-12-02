@@ -1,20 +1,17 @@
-# Architecture Decisions — GitGud Expansion
+# Expansion architecture decisions
 
-## 1. Mobile Technology: Capacitor Android
-We evaluated PWA, React Native/Expo, and Capacitor:
-- **PWA:** Cannot be packaged as an installable Android APK/AAB with native OAuth deep links, native back-button handling, or native speech APIs.
-- **React Native / Expo:** Would require rewriting the entire Next.js/Tailwind UI, Aurora/Terminal/Zen themes, and audio dock, violating the single-codebase and zero-duplication principles.
-- **Capacitor (Selected):** Packages the GitGud web app into a real, installable Android application (`android/` Gradle project) while reusing 100% of the UI, themes, gamification, and offline-first IndexedDB engine. Native plugins handle status bar, back navigation, network state, and speech/TTS.
+The [architecture audit](EXISTING_ARCHITECTURE_AUDIT.md) records the pre-expansion baseline, prior attempts and outstanding work. The [parity matrix](FEATURE_PARITY_MATRIX.md) and [verification report](VERIFICATION_REPORT.md) record what has been demonstrated.
 
-## 2. Offline-First Persistence & Synchronization
-- **Local Store:** Account-isolated IndexedDB (`gitgud_offline_<userId>`) storing `tasks`, `dayLogs`, `userProfile`, `famSummary`, `outbox` (ordered pending mutations), and `syncMeta` (`lastSyncAt`, `offlineSince`, `cursor`).
-- **Ten-Minute Offline Window:** Offline edits are queued locally and synced immediately upon reconnection. If offline > 10 minutes (configurable via `NEXT_PUBLIC_OFFLINE_WARNING_MINUTES`), a clear delayed-sync warning is shown. Pending mutations are never silently discarded.
-- **Idempotency & Concurrency:**
-  - `Task.version` (integer, incremented on every server write) for optimistic concurrency control.
-  - `SyncMutation` table in PostgreSQL keyed by `(userId, clientMutationId)` to guarantee at-most-once execution of completions, XP, coins, and DayLog updates.
-  - `AssistantActionLog` table in PostgreSQL for auditability and undo metadata.
+## Shared dashboard
 
-## 3. Context-Aware Voice Assistant
-- **Architecture:** Server-side `/api/assistant/chat` endpoint backed by a configurable LLM provider (`AI_PROVIDER`: `openai` | `gemini` | `mock`) and a deterministic tool-execution layer (`src/lib/assistant/tools.ts`) that calls the exact same domain services as the web/sync APIs.
-- **Speech Layer:** Reusable `src/lib/voice/speech.ts` abstraction supporting Web Speech API (`SpeechRecognition` / `speechSynthesis`) with graceful text fallback and Capacitor native hooks.
-- **Safety:** Server-side auth (`requireUser`), Fam role checks, prompt-injection delimiters around user task/Fam data, rate limiting, and explicit confirmation for destructive/bulk actions.
+Next.js renders the authenticated web entry point and serves APIs. Capacitor bundles the dashboard's React components and static assets using esbuild and Tailwind. A mobile adapter supplies routing and a native HTTPS transport. A full static export would require moving server-side session and dashboard data access first. React Native would require a second rendering layer. The bundled entry point keeps the existing dashboard and task workflows shared.
+
+## Data and synchronization
+
+PostgreSQL owns domain rules, reward journals, receipts and the task change feed. An account-level lock serializes task and reward writes. A database trigger publishes change revisions under a transaction-held clock. The feed covers writes from the browser, Android, API and assistant.
+
+IndexedDB lets the two clients use the same snapshot, transaction and outbox model. A native SQLite adapter remains an option if longer-running device tests show that the WebView storage falls short. Clients keep pending intent when sessions expire or users sign out. The current database session and expected account govern every push and pull. See [offline synchronization](OFFLINE_SYNC.md).
+
+## Assistant
+
+Provider tool protocols stay behind the same bounded server tool dispatcher. A provider may propose exact changes. User approval happens in the application and execution checks the stored arguments and current task versions. Domain changes and proposal consumption commit together. See [assistant behavior](VOICE_ASSISTANT.md).
