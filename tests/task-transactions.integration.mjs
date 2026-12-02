@@ -153,6 +153,8 @@ try {
     assert.deepEqual(response.toolResults[1].result.memberships, []);
     globalThis.fetch = async () => new Response(null, { status: 503 });
     assert.match((await runAssistantTurn(user.id, "Create a task", scene)).reply, /provider could not finish/);
+    globalThis.fetch = async () => { throw new TypeError("Network interrupted"); };
+    assert.match((await runAssistantTurn(user.id, "Create a task", scene)).reply, /provider could not finish/);
   } finally {
     globalThis.fetch = originalFetch;
     if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
