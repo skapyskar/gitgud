@@ -34,6 +34,10 @@ try {
   } });
   assert.equal(create.status(), 200);
   const id = (await create.json()).task.id;
+  const dashboard = await web.newPage();
+  await dashboard.goto("/dashboard");
+  const webRow = dashboard.locator(`[data-task-id="${id}"]`);
+  await webRow.getByText("0/2", { exact: true }).waitFor();
   await phone.route("**/test-client", route => route.fulfill({ contentType: "text/html", body: "<body></body>" }));
   const page = await phone.newPage();
   async function openClient() {
@@ -77,9 +81,10 @@ try {
   assert.equal(authoritative.dayLogs[0].tasksDone, 0);
   assert.equal(authoritative.dayLogs[0].totalXP, 30);
   assert.deepEqual((await snapshot()).tasks[0], authoritative.tasks[0]);
-  const dashboard = await web.newPage();
-  await dashboard.goto("/dashboard");
-  await dashboard.locator(`[data-task-id="${id}"]`).getByText("1/2", { exact: true }).waitFor();
+  await dashboard.getByRole("button", { name: "Synced", exact: true }).click();
+  await webRow.getByText("1/2", { exact: true }).waitFor();
+  const xpToday = dashboard.getByText("XP TODAY", { exact: true }).locator("..");
+  assert.match(await xpToday.textContent(), /XP TODAY\+30$/);
   await dashboard.close();
   await phone.setOffline(true);
   await page.evaluate(id => api.updateTask({ taskId: id, title: "Offline title" }), id);

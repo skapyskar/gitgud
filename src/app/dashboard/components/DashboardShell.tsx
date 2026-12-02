@@ -36,6 +36,7 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
   const searchParams = useSearchParams();
   const { skin, customBg } = useTheme();
   const [activePage, setActivePage] = useState<0 | 1 | 2>(0);
+  const [progress, setProgress] = useState<{ userId: string; xp: number; streakDays: number; dayLogs: DayLog[] } | null>(null);
   const [hydratedDaily, setHydratedDaily] = useState<Task[]>(dailyTasks);
   const [hydratedBacklog, setHydratedBacklog] = useState<Task[]>(backlogTasks);
   const [hydratedWeekly, setHydratedWeekly] = useState<Task[]>(weeklyTemplates);
@@ -46,6 +47,11 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
       const snapshot = await getOfflineSnapshot(user.id);
       if (cancelled) return;
       const tasks = snapshot.tasks as unknown as Task[];
+      const profile = snapshot.userProfile;
+      if (profile?.id === user.id && typeof profile.xp === "number" && typeof profile.streakDays === "number") {
+        setProgress({ userId: user.id, xp: profile.xp, streakDays: profile.streakDays,
+          dayLogs: snapshot.dayLogs as unknown as DayLog[] });
+      }
       setHydratedDaily(tasks.filter(task => task.type === "DAILY" && task.scheduledDate));
       setHydratedWeekly(tasks.filter(task => task.type === "WEEKLY"));
       setHydratedBacklog(tasks.filter(task => task.type === "BACKLOG"));
@@ -77,7 +83,9 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
   const famRef = useRef<HTMLDivElement>(null);
   const auroraRef = useRef<HTMLDivElement>(null);
 
-  const level = levelFromXP(user.xp);
+  const accountProgress = progress?.userId === user.id ? progress : null;
+  const xp = accountProgress?.xp ?? user.xp;
+  const level = levelFromXP(xp);
   const showAurora = !((skin === "custom" && !!customBg) || isWallpaperSkin(skin));
 
   const scrollToRef = (ref: React.RefObject<HTMLDivElement | null>) => {
@@ -145,8 +153,8 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
 
         <div ref={dashRef}>
           <Overview
-            user={{ name: user.name, username: user.username, email: user.email, xp: user.xp, streakDays: user.streakDays }}
-            dayLogs={dayLogs}
+            user={{ name: user.name, username: user.username, email: user.email, xp, streakDays: accountProgress?.streakDays ?? user.streakDays }}
+            dayLogs={accountProgress?.dayLogs ?? dayLogs}
             dailyTasks={hydratedDaily}
             weeklyTemplates={hydratedWeekly}
             backlogTasks={hydratedBacklog}

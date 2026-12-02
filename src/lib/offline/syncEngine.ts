@@ -143,8 +143,12 @@ export async function hydrateLocalSnapshot(
             Number(current.result.version) <= Number(task.version))) tasks.put(task);
       };
     }
-    for (const log of data.dayLogs ?? []) tx.objectStore("dayLogs").put(log);
-    if (data.userProfile) meta.put({ key: "userProfile", value: data.userProfile });
+    const cursor = meta.get("taskChangeCursor");
+    cursor.onsuccess = () => {
+      if (cursor.result) return;
+      for (const log of data.dayLogs ?? []) tx.objectStore("dayLogs").put(log);
+      if (data.userProfile) meta.put({ key: "userProfile", value: data.userProfile });
+    };
     if (data.famSummary !== undefined) meta.put({ key: "famSummary", value: data.famSummary });
     return () => undefined;
   });

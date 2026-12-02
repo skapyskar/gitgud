@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/api";
+import { dayLogKey } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 
 const DEFAULT_PAGE_SIZE = 100;
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     success: true, serverTime: new Date().toISOString(), ...page, user,
-    dayLogs,
+    dayLogs: dayLogs.map(log => ({ ...log, dateKey: dayLogKey(log.date) })),
     famMemberships,
   });
 }
