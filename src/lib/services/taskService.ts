@@ -380,7 +380,7 @@ export async function deleteTaskForUser(
 export async function completeTaskForUser(
   userId: string,
   taskId: string,
-  opts: { durationMet?: boolean; count?: number } = {},
+  opts: { durationMet?: boolean; count?: number; instanceId?: string } = {},
   transaction?: TaskTransaction
 ) {
   return withTaskTransaction(userId, async (tx) => {
@@ -402,6 +402,9 @@ export async function completeTaskForUser(
         },
       });
       spawnFromTemplate = !task;
+      if (opts.instanceId && task && task.id !== opts.instanceId) {
+        throw new VersionConflictError(task);
+      }
     }
 
     if (task?.isCompleted) {
@@ -454,6 +457,7 @@ export async function completeTaskForUser(
       ? await tx.task.create({
           data: {
             userId,
+            id: opts.instanceId,
             templateId: source.id,
             title: source.title,
             description: source.description,

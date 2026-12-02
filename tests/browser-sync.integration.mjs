@@ -132,9 +132,47 @@ try {
     } catch { failed = true; }
     if (!failed || await db.getMeta(uid, "abort-test") !== null) throw new Error("Transaction abort lost");
   }, userId);
-  console.log("Chromium and authenticated HTTP verified partial progress, reload, lost response, rewards, conflict, deletion and IDB abort");
+  await phone.setOffline(true);
+  await page.evaluate(id => api.updateTask({ taskId: id, title: "Retained after logout" }), first);
+  await phone.setOffline(false);
+  const logout = await phone.request.post("/api/auth/mobile-logout", { headers });
+  assert.equal(logout.status(), 200);
+  await assert.rejects(sync(), /401/);
+  assert.equal((await snapshot()).tasks.find(t => t.id === first).title, "Retained after logout");
+  const otherUsername = username + "b";
+  const signInOther = await phone.request.post("/api/auth/signup", { data: { username: otherUsername, password } });
+  assert.equal(signInOther.status(), 200);
+  await assert.rejects(sync(), /403/);
+  const other = await (await phone.request.get("/api/sync/pull", {
+    headers: { "X-GitGud-Account": (await signInOther.json()).userId },
+  })).json();
+  assert.deepEqual(other.tasks, []);
+  assert.equal((await phone.request.post("/api/auth/credentials-login", { data: { username, password } })).status(), 200);
+  await sync();
+  assert.equal((await snapshot()).tasks.find(t => t.id === first)._pendingLocal, undefined);
+  await page.evaluate(uid => window.db.setMeta(uid, "taskChangeCursor", "9223372036854775807"), userId);
+  await sync();
+  assert.deepEqual(new Set((await snapshot()).tasks.map(t => t.id)), new Set([first, second, third]));
+  const habitResponse = await web.request.post("/api/tasks/create", { data: {
+    title: "Weekly offline test", type: "WEEKLY", tier: "A", frequency: 2, repeatDays: "0,1,2,3,4,5,6",
+  } });
+  const habitId = (await habitResponse.json()).task.id;
+  await sync();
+  await phone.setOffline(true);
+  await page.evaluate(id => api.completeTask({ taskId: id }), habitId);
+  const habitLocal = (await snapshot()).tasks.find(t => t.templateId === habitId);
+  assert.equal(habitLocal.completedFrequency, 1);
+  await page.evaluate(id => api.completeTask({ taskId: id }), habitLocal.id);
+  await phone.setOffline(false);
+  await sync();
+  const habitSynced = (await snapshot()).tasks.filter(t => t.templateId === habitId);
+  assert.equal(habitSynced.length, 1);
+  assert.equal(habitSynced[0].id, habitLocal.id);
+  assert.equal(habitSynced[0].completedFrequency, 2);
+  assert.equal(habitSynced[0]._pendingLocal, undefined);
+  console.log("Chromium and authenticated HTTP verified partial progress, reload, lost response, rewards, conflict, deletion, pagination, IDB abort and reauthentication");
 } finally {
   await browser.close();
-  await pool.query('DELETE FROM "User" WHERE username = $1', [username]);
+  await pool.query('DELETE FROM "User" WHERE username IN ($1, $2)', [username, username + "b"]);
   await pool.end();
 }

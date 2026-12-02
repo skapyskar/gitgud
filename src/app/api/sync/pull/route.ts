@@ -22,6 +22,10 @@ export async function GET(req: NextRequest) {
   const limit = Number.isSafeInteger(requested) ? Math.max(1, Math.min(MAX_PAGE_SIZE, requested)) : DEFAULT_PAGE_SIZE;
 
   const page = await prisma.$transaction(async tx => {
+    if (after !== "0") {
+      const clock = await tx.taskChangeClock.findUnique({ where: { userId } });
+      if (!clock || BigInt(after) > clock.revision) return null;
+    }
     const changes = await tx.taskChange.findMany({
       where: { userId, revision: { gt: BigInt(after) } }, orderBy: { revision: "asc" }, take: limit + 1,
     });
@@ -32,6 +36,8 @@ export async function GET(req: NextRequest) {
     return { tasks, deletedTaskIds: ids.filter(id => !existing.has(id)), hasMore: changes.length > limit,
       nextCursor: rows.at(-1)?.revision.toString() ?? after };
   }, { isolationLevel: "RepeatableRead" });
+
+  if (!page) return NextResponse.json({ code: "CURSOR_RESET" }, { status: 409 });
 
   const [dayLogs, user, famMemberships] = await Promise.all([
     prisma.dayLog.findMany({

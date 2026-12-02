@@ -1,5 +1,6 @@
 "use client";
 
+import { dayKey } from "@/lib/dates";
 import type { RewardEvent } from "../../components/RewardLayer";
 import { enqueueOfflineMutation, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
 
@@ -24,7 +25,18 @@ async function call<T>(
   const userId = activeOfflineUserId;
   if (!userId) return null;
   const snapshot = await getOfflineSnapshot(userId);
-  const task = snapshot.tasks.find(t => t.id === entityId);
+  let task = snapshot.tasks.find(t => t.id === entityId);
+  if (operation === "COMPLETE_TASK" && task?.type === "WEEKLY") {
+    const instance = snapshot.tasks.find(t => t.templateId === entityId &&
+      !!t.scheduledDate && dayKey(new Date(String(t.scheduledDate))) === dayKey());
+    if (instance && typeof instance.id === "string") {
+      task = instance;
+      entityId = instance.id;
+      body = { ...body, taskId: instance.id };
+    } else {
+      body = { ...body, instanceId: "local_" + generateMutationId() };
+    }
+  }
   const payload = task && operation !== "CREATE_TASK"
     ? { expectedVersion: task.version, ...body } : body;
   const mutation = await enqueueOfflineMutation(userId, operation, "TASK", entityId, payload);

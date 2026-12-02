@@ -1,5 +1,6 @@
 "use client";
 
+import { dayStart } from "../dates";
 import {
   localTransaction,
   getMeta,
@@ -70,7 +71,13 @@ export function projectTasks(
         const frequency = Number(task.frequency ?? 1);
         const delta = Number(payload.count ?? 1) * (operation === "COMPLETE_TASK" ? 1 : -1);
         const progress = Math.min(frequency, Math.max(0, Number(task.completedFrequency ?? 0) + delta));
-        tasks.set(entityId, { ...task, version: Number(task.version ?? 1) + 1, completedFrequency: progress, isCompleted: progress >= frequency, _pendingLocal: true });
+        const optimistic = { ...task, version: Number(task.version ?? 1) + 1, completedFrequency: progress,
+          isCompleted: progress >= frequency, completedAt: progress >= frequency ? new Date(createdAt).toISOString() : null, _pendingLocal: true };
+        if (task.type === "WEEKLY" && typeof payload.instanceId === "string") {
+          const date = dayStart(new Date(createdAt)).toISOString();
+          tasks.set(payload.instanceId, { ...optimistic, id: payload.instanceId, version: 1,
+            type: "DAILY", templateId: entityId, plannedDate: date, scheduledDate: date });
+        } else tasks.set(entityId, optimistic);
       }
     }
   }
@@ -226,15 +233,18 @@ async function pushNextBatch(userId: string, applied: Record<string, unknown>) {
   for (const m of outbox) {
     if (m.conflictServerTask || m.rejected) {
       if (m.entityId) blockedEntities.add(m.entityId);
+      if (typeof m.payload.instanceId === "string") blockedEntities.add(m.payload.instanceId);
       continue;
     }
     if (m.entityId && blockedEntities.has(m.entityId)) continue;
     if (m.nextRetryAt && m.nextRetryAt > now) {
       if (m.entityId) blockedEntities.add(m.entityId);
+      if (typeof m.payload.instanceId === "string") blockedEntities.add(m.payload.instanceId);
       continue;
     }
     pushable.push(m);
     if (m.entityId) blockedEntities.add(m.entityId);
+    if (typeof m.payload.instanceId === "string") blockedEntities.add(m.payload.instanceId);
     if (pushable.length === 100) break;
   }
 
@@ -332,6 +342,15 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
       for (;;) {
         const params = new URLSearchParams({ after: cursor });
         const pullRes = await fetch(`/api/sync/pull?${params.toString()}`, { headers: { "X-GitGud-Account": userId } });
+        if (pullRes.status === 409 && cursor !== "0" && (await pullRes.json()).code === "CURSOR_RESET") {
+          await localTransaction(userId, ["tasks", "meta"], "readwrite", tx => {
+            tx.objectStore("tasks").clear();
+            tx.objectStore("meta").delete("taskChangeCursor");
+            return () => undefined;
+          });
+          cursor = "0";
+          continue;
+        }
         if (!pullRes.ok) throw new Error(`Pull failed (HTTP ${pullRes.status})`);
         const pullJson = (await pullRes.json()) as {
           serverTime: string;
