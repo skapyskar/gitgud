@@ -9,7 +9,7 @@ import {
   streakMultiplier,
   tierBaseXP,
 } from "@/lib/gamification";
-import type { Category, Task, TaskTier, TaskType } from "../../../prisma/generated/client";
+import type { Prisma, Category, Task, TaskTier, TaskType } from "../../../prisma/generated/client";
 
 export interface CreateTaskInput {
   id?: string;
@@ -76,7 +76,23 @@ export class TaskDomainError extends Error {
   }
 }
 
-export async function createTaskForUser(userId: string, input: CreateTaskInput): Promise<Task> {
+type TaskTransaction = Prisma.TransactionClient;
+
+// Task progress, rewards and daily counters share the same account. Acquire
+// this lock before reading any of them, including when processing receipts.
+export function withTaskTransaction<T>(
+  userId: string,
+  run: (tx: TaskTransaction) => Promise<T>,
+  transaction?: TaskTransaction
+): Promise<T> {
+  if (transaction) return run(transaction);
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+    return run(tx);
+  }, { isolationLevel: "ReadCommitted" });
+}
+
+export async function createTaskForUser(userId: string, input: CreateTaskInput, transaction?: TaskTransaction): Promise<Task> {
   const title = input.title?.trim().slice(0, 200);
   if (!title) {
     throw new TaskDomainError("Title is required", 400);
@@ -91,7 +107,7 @@ export async function createTaskForUser(userId: string, input: CreateTaskInput):
     : scheduledDate ?? new Date();
   const basePoints = tierBaseXP(tier);
 
-  return prisma.$transaction(async (tx) => {
+  return withTaskTransaction(userId, async (tx) => {
     const task = await tx.task.create({
       data: {
         ...(input.id ? { id: input.id } : {}),
@@ -140,11 +156,11 @@ export async function createTaskForUser(userId: string, input: CreateTaskInput):
     }
 
     return task;
-  });
+  }, transaction);
 }
 
-export async function updateTaskForUser(userId: string, input: UpdateTaskInput): Promise<Task> {
-  return prisma.$transaction(async (tx) => {
+export async function updateTaskForUser(userId: string, input: UpdateTaskInput, transaction?: TaskTransaction): Promise<Task> {
+  return withTaskTransaction(userId, async (tx) => {
     const existing = await tx.task.findFirst({
       where: { id: input.taskId, userId },
     });
@@ -227,14 +243,15 @@ export async function updateTaskForUser(userId: string, input: UpdateTaskInput):
     }
 
     return task;
-  });
+  }, transaction);
 }
 
 export async function deleteTaskForUser(
   userId: string,
-  taskId: string
+  taskId: string,
+  transaction?: TaskTransaction
 ): Promise<{ deleted: boolean; taskId: string }> {
-  return prisma.$transaction(async (tx) => {
+  return withTaskTransaction(userId, async (tx) => {
     const task = await tx.task.findFirst({
       where: { id: taskId, userId },
     });
@@ -322,15 +339,16 @@ export async function deleteTaskForUser(
     });
 
     return { deleted: true, taskId };
-  });
+  }, transaction);
 }
 
 export async function completeTaskForUser(
   userId: string,
   taskId: string,
-  opts: { durationMet?: boolean; count?: number } = {}
+  opts: { durationMet?: boolean; count?: number } = {},
+  transaction?: TaskTransaction
 ) {
-  return prisma.$transaction(async (tx) => {
+  return withTaskTransaction(userId, async (tx) => {
     const source = await tx.task.findFirst({ where: { id: taskId, userId } });
     if (!source) throw new TaskNotFoundError(taskId);
 
@@ -491,11 +509,11 @@ export async function completeTaskForUser(
       isFullyCompleted,
       newCompletedFrequency,
     };
-  });
+  }, transaction);
 }
 
-export async function uncompleteTaskForUser(userId: string, taskId: string, count = 1) {
-  return prisma.$transaction(async (tx) => {
+export async function uncompleteTaskForUser(userId: string, taskId: string, count = 1, transaction?: TaskTransaction) {
+  return withTaskTransaction(userId, async (tx) => {
     const task = await tx.task.findFirst({ where: { id: taskId, userId } });
     if (!task) throw new TaskNotFoundError(taskId);
 
@@ -559,5 +577,5 @@ export async function uncompleteTaskForUser(userId: string, taskId: string, coun
       xpRemoved: xpToRemove,
       coinsRemoved: coinsToRemove,
     };
-  });
+  }, transaction);
 }
