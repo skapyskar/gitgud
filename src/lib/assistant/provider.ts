@@ -26,6 +26,12 @@ export async function runAssistantTurn(
   const provider = process.env.AI_PROVIDER ?? "mock";
   const toolResults: AssistantResponse["toolResults"] = [];
 
+  if (!["openai", "gemini"].includes(provider) || !process.env.AI_API_KEY) {
+    return { reply: "The assistant provider is not configured.", toolResults };
+  }
+  history = history.filter(h => h && ["user", "assistant"].includes(h.role) && typeof h.content === "string")
+    .slice(-8).map(h => ({ role: h.role, content: h.content.slice(0, 2000) }));
+
   // Ground the turn with the current scene
   const sceneData = await executeAssistantTool(userId, "get_scene", {}, scene);
   toolResults.push({ tool: "get_scene", ...sceneData });
@@ -65,12 +71,13 @@ export async function runAssistantTurn(
 
       if (msg.tool_calls && msg.tool_calls.length > 0) {
         messages.push({ role: "assistant", content: msg.content ?? null, tool_calls: msg.tool_calls });
-        for (const tc of msg.tool_calls) {
+        for (const tc of msg.tool_calls.slice(0, 8)) {
           let parsedArgs: Record<string, unknown> = {};
           try {
             parsedArgs = JSON.parse(tc.function.arguments || "{}") as Record<string, unknown>;
           } catch {
-            parsedArgs = {};
+            messages.push({ role: "tool", tool_call_id: tc.id, content: "Invalid JSON arguments" });
+            continue;
           }
           const exec = await executeAssistantTool(userId, tc.function.name, parsedArgs, scene);
           toolResults.push({ tool: tc.function.name, ...exec });
@@ -134,7 +141,7 @@ export async function runAssistantTurn(
       if (calls.length > 0) {
         contents.push({ role: "model", parts });
         const responseParts: Array<Record<string, unknown>> = [];
-        for (const c of calls) {
+        for (const c of calls.slice(0, 8)) {
           const fc = c.functionCall!;
           const exec = await executeAssistantTool(userId, fc.name, fc.args ?? {}, scene);
           toolResults.push({ tool: fc.name, ...exec });
@@ -151,46 +158,5 @@ export async function runAssistantTurn(
     }
   }
 
-  // Deterministic local/mock fallback for offline-safe or unconfigured environments
-  const lower = userMessage.toLowerCase();
-  if (lower.includes("add ") || lower.includes("create ")) {
-    const title = userMessage.replace(/^(add|create)\s+/i, "").trim() || "New task";
-    const isDump = lower.includes("dump") || scene.screen === "dump";
-    const created = await executeAssistantTool(
-      userId,
-      "create_task",
-      { title, type: isDump ? "BACKLOG" : "DAILY", tier: "B" },
-      scene
-    );
-    toolResults.push({ tool: "create_task", ...created });
-    return {
-      reply: `Created "${title}" in ${isDump ? "The Dump" : "Today's Ops"}.`,
-      toolResults,
-    };
-  }
-
-  if (lower.includes("plan") || lower.includes("rearrange") || lower.includes("schedule")) {
-    const plan = await executeAssistantTool(userId, "plan_schedule", {}, scene);
-    toolResults.push({ tool: "plan_schedule", ...plan });
-    return {
-      reply: "I generated a non-overlapping schedule plan preview for your remaining tasks.",
-      toolResults,
-    };
-  }
-
-  if (lower.includes("fam")) {
-    const fam = await executeAssistantTool(userId, "get_fam_info", {}, scene);
-    toolResults.push({ tool: "get_fam_info", ...fam });
-    return {
-      reply: "Here is your current Fam membership and progress summary.",
-      toolResults,
-    };
-  }
-
-  const s = sceneData.result as { pendingTasks?: Array<{ title: string }> };
-  const count = s.pendingTasks?.length ?? 0;
-  return {
-    reply: `You are on ${scene.screen} with ${count} pending task${count === 1 ? "" : "s"}.`,
-    toolResults,
-  };
+  return { reply: "The assistant provider could not finish this request. Review any action results below.", toolResults };
 }

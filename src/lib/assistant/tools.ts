@@ -1,12 +1,11 @@
+import { proposeChanges } from "./approval";
+import { Prisma } from "../../../prisma/generated/client";
 import { prisma } from "@/lib/db";
 import { dayStart } from "@/lib/dates";
 import { levelProgress, rankForLevel } from "@/lib/gamification";
 import {
   completeTaskForUser,
   createTaskForUser,
-  deleteTaskForUser,
-  uncompleteTaskForUser,
-  updateTaskForUser,
   type CreateTaskInput,
   type UpdateTaskInput,
 } from "@/lib/services/taskService";
@@ -68,12 +67,11 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
   },
   {
     name: "delete_task",
-    description: "Delete a task by ID. Requires confirmed=true after user confirmation.",
+    description: "Request user approval to delete a task.",
     parameters: {
       type: "object",
       properties: {
         taskId: { type: "string" },
-        confirmed: { type: "boolean" },
       },
       required: ["taskId"],
     },
@@ -186,6 +184,21 @@ export async function executeAssistantTool(
   let result: unknown = null;
   let undoJson: Record<string, unknown> | null = null;
 
+  const schema = ASSISTANT_TOOLS.find(t => t.name === toolName)?.parameters;
+  if (!schema || !args || typeof args !== "object" || Array.isArray(args) ||
+      Object.keys(args).some(key => !Object.hasOwn(schema.properties, key)) ||
+      schema.required?.some(key => args[key] == null)) {
+    return { ok: false, result: { error: "Unknown tool or invalid arguments" } };
+  }
+  for (const [key, value] of Object.entries(args)) {
+    const rule = schema.properties[key] as { type: string; enum?: string[] };
+    if ((rule.type === "array" ? !Array.isArray(value) : typeof value !== rule.type) ||
+        (rule.enum && !rule.enum.includes(String(value))) ||
+        (rule.type === "number" && (!Number.isSafeInteger(value) || Number(value) < 1)) ||
+        (typeof value === "string" && (!value.trim() || value.length > 500))) {
+      return { ok: false, result: { error: "Invalid value for " + key } };
+    }
+  }
   switch (toolName) {
     case "get_scene": {
       const today = dayStart();
@@ -232,17 +245,7 @@ export async function executeAssistantTool(
       }
       const before = await prisma.task.findFirst({ where: { id: args.taskId, userId } });
       if (!before) return { ok: false, result: { error: "Task not found" } };
-      const updated = await updateTaskForUser(userId, args as unknown as UpdateTaskInput);
-      undoJson = {
-        operation: "UPDATE_TASK",
-        taskId: before.id,
-        title: before.title,
-        tier: before.tier,
-        type: before.type,
-        scheduledDate: before.scheduledDate,
-        allocatedDuration: before.allocatedDuration,
-      };
-      result = updated;
+      result = await proposeChanges(userId, [{ kind: "update", taskId: before.id, input: args as unknown as UpdateTaskInput }]);
       break;
     }
 
@@ -252,19 +255,7 @@ export async function executeAssistantTool(
       }
       const target = await prisma.task.findFirst({ where: { id: args.taskId, userId } });
       if (!target) return { ok: false, result: { error: "Task not found" } };
-      if (args.confirmed !== true) {
-        return {
-          ok: true,
-          result: {
-            requiresConfirmation: true,
-            action: "delete_task",
-            taskId: target.id,
-            title: target.title,
-            message: `Please confirm deleting "${target.title}".`,
-          },
-        };
-      }
-      result = await deleteTaskForUser(userId, args.taskId);
+      result = await proposeChanges(userId, [{ kind: "delete", taskId: target.id }]);
       break;
     }
 
@@ -276,7 +267,7 @@ export async function executeAssistantTool(
         durationMet: typeof args.durationMet === "boolean" ? args.durationMet : undefined,
         count: typeof args.count === "number" ? args.count : undefined,
       });
-      undoJson = { operation: "UNCOMPLETE_TASK", taskId: args.taskId };
+      undoJson = { operation: "UNCOMPLETE_TASK", taskId: (result as {task: {id:string}}).task.id, count: args.count ?? 1 };
       break;
     }
 
@@ -284,7 +275,7 @@ export async function executeAssistantTool(
       if (typeof args.taskId !== "string" || !args.taskId) {
         return { ok: false, result: { error: "Invalid argument: taskId is required" } };
       }
-      result = await uncompleteTaskForUser(userId, args.taskId, typeof args.count === "number" ? args.count : 1);
+      result = await proposeChanges(userId, [{ kind: "undo_progress", taskId: args.taskId, count: Number(args.count ?? 1) }]);
       break;
     }
 
@@ -317,27 +308,16 @@ export async function executeAssistantTool(
 
     case "apply_schedule_plan": {
       const items = Array.isArray(args.items) ? (args.items as ScheduleSlot[]) : [];
-      if (items.length === 0) {
+      if (!items.length || items.length > 30 || items.some(i => !i || typeof i.taskId !== "string" || typeof i.start !== "string" || typeof i.end !== "string")) {
         return { ok: false, result: { error: "No schedule items provided" } };
       }
       const check = validateScheduleSlots(items);
       if (!check.valid) {
         return { ok: false, result: { error: check.reason } };
       }
-      const updatedIds: string[] = [];
-      for (const item of items) {
-        const existing = await prisma.task.findFirst({ where: { id: item.taskId, userId } });
-        if (!existing || existing.isCompleted || existing.type === "WEEKLY") continue;
-        await updateTaskForUser(userId, {
-          taskId: existing.id,
-          type: "DAILY",
-          scheduledDate: item.start,
-          plannedStartTime: item.start,
-          plannedEndTime: item.end,
-        });
-        updatedIds.push(existing.id);
-      }
-      result = { appliedCount: updatedIds.length, updatedIds };
+      result = await proposeChanges(userId, items.map(item => ({ kind: "update", taskId: item.taskId,
+        input: { taskId: item.taskId, type: "DAILY", scheduledDate: item.start,
+          plannedStartTime: item.start, plannedEndTime: item.end } })));
       break;
     }
 
@@ -352,7 +332,7 @@ export async function executeAssistantTool(
 
     case "undo_last_action": {
       const last = await prisma.assistantActionLog.findFirst({
-        where: { userId, undone: false, undoJson: { not: undefined } },
+        where: { userId, undone: false, undoJson: { not: Prisma.DbNull } },
         orderBy: { createdAt: "desc" },
       });
       if (!last || !last.undoJson) {
@@ -361,14 +341,12 @@ export async function executeAssistantTool(
       }
       const undo = last.undoJson as Record<string, unknown>;
       if (undo.operation === "DELETE_TASK") {
-        await deleteTaskForUser(userId, undo.taskId as string);
+        result = await proposeChanges(userId, [{ kind: "delete", taskId: String(undo.taskId) }], last.id);
       } else if (undo.operation === "UNCOMPLETE_TASK") {
-        await uncompleteTaskForUser(userId, undo.taskId as string, 1);
+        result = await proposeChanges(userId, [{ kind: "undo_progress", taskId: String(undo.taskId), count: Number(undo.count ?? 1) }], last.id);
       } else if (undo.operation === "UPDATE_TASK") {
-        await updateTaskForUser(userId, undo as unknown as UpdateTaskInput);
-      }
-      await prisma.assistantActionLog.update({ where: { id: last.id }, data: { undone: true } });
-      result = { undone: true, revertedLogId: last.id };
+        result = await proposeChanges(userId, [{ kind: "update", taskId: String(undo.taskId), input: undo as unknown as UpdateTaskInput }], last.id);
+      } else return { ok: false, result: { error: "Unsupported undo operation" } };
       break;
     }
 

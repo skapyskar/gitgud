@@ -1,15 +1,43 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { getActiveOfflineUserId } from "./taskApi";
+import { synchronizeNow, getSyncStatus } from "@/lib/offline/syncEngine";
 import React, { useRef, useState } from "react";
 import { Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
 import { isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 
+interface Approval {
+  approvalId: string;
+  changes: Array<{ kind: string; title: string; input?: Record<string, unknown>; count?: number }>;
+}
 interface Message {
   role: "user" | "assistant";
   text: string;
+  approvals?: Approval[];
 }
 
 export default function VoiceAssistantDock({ activeScreen }: { activeScreen: string }) {
+  const router = useRouter();
+  const reconcile = async () => {
+    const uid = getActiveOfflineUserId();
+    if (uid) await synchronizeNow(uid);
+    router.refresh();
+  };
+  const approve = async (approvalId: string) => {
+    try {
+      const response = await fetch("/api/assistant/approve", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-GitGud-Approval": "user" },
+        body: JSON.stringify({ approvalId }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Approval failed");
+      setMessages(prev => [...prev.map(m => ({ ...m, approvals: m.approvals?.filter(a => a.approvalId !== approvalId) })),
+        { role: "assistant", text: `Applied ${data.appliedCount} approved change(s).` }]);
+      await reconcile();
+    } catch (error) {
+      setMessages(prev => [...prev, { role: "assistant", text: error instanceof Error ? error.message : "Approval failed" }]);
+    }
+  };
   const [open, setOpen] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [input, setInput] = useState("");
@@ -25,14 +53,20 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
     setVoiceState("thinking");
 
     try {
+      const uid = getActiveOfflineUserId();
+      const pendingSyncCount = uid ? (await getSyncStatus(uid)).pendingCount : 0;
       const res = await fetch("/api/assistant/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen }, history }),
+        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen, activeDate: new Date().toISOString(), pendingSyncCount }, history }),
       });
-      const data = (await res.json()) as { reply?: string; error?: string };
+      const data = (await res.json()) as { reply?: string; error?: string; toolResults?: Array<{ tool: string; ok: boolean; result?: Partial<Approval> }> };
       const reply = data.reply ?? data.error ?? "Unable to reach assistant.";
-      setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
+      const results = data.toolResults ?? [];
+      const approvals = results.flatMap(r => r.ok && r.result?.approvalId && Array.isArray(r.result.changes)
+        ? [r.result as Approval] : []);
+      setMessages((prev) => [...prev, { role: "assistant", text: reply, approvals }]);
+      if (results.some(r => r.ok && ["create_task", "complete_task"].includes(r.tool))) await reconcile();
       setVoiceState("speaking");
       speakText(reply);
       window.setTimeout(() => setVoiceState("idle"), 2000);
@@ -118,6 +152,14 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
             }`}
           >
             {m.text}
+            {m.approvals?.map(action => (
+              <div key={action.approvalId} className="mt-2">
+                <ul>{action.changes.map((c,i) => <li key={i}>{c.kind} · {c.title}
+                  {c.input && <pre className="whitespace-pre-wrap">{JSON.stringify(c.input, null, 2)}</pre>}
+                  {c.count && ` × ${c.count}`}</li>)}</ul>
+                <button type="button" className="underline" onClick={() => void approve(action.approvalId)}>Approve changes</button>
+              </div>
+            ))}
           </div>
         ))}
       </div>
