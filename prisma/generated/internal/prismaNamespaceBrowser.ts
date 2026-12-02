@@ -51,6 +51,8 @@ export const AnyNull = runtime.AnyNull
 
 
 export const ModelName = {
+  TaskChangeClock: 'TaskChangeClock',
+  TaskChange: 'TaskChange',
   User: 'User',
   Task: 'Task',
   DayLog: 'DayLog',
@@ -87,6 +89,23 @@ export const TransactionIsolationLevel = {
 } as const
 
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
+
+
+export const TaskChangeClockScalarFieldEnum = {
+  userId: 'userId',
+  revision: 'revision'
+} as const
+
+export type TaskChangeClockScalarFieldEnum = (typeof TaskChangeClockScalarFieldEnum)[keyof typeof TaskChangeClockScalarFieldEnum]
+
+
+export const TaskChangeScalarFieldEnum = {
+  userId: 'userId',
+  revision: 'revision',
+  taskId: 'taskId'
+} as const
+
+export type TaskChangeScalarFieldEnum = (typeof TaskChangeScalarFieldEnum)[keyof typeof TaskChangeScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {

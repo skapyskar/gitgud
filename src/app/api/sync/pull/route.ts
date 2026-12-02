@@ -10,30 +10,30 @@ export async function GET(req: NextRequest) {
   if (auth.error) return auth.error;
   const userId = auth.user.id;
 
-  const sinceParam = req.nextUrl.searchParams.get("since");
-  const cursorParam = req.nextUrl.searchParams.get("cursor");
-  const limitParam = Number(req.nextUrl.searchParams.get("limit") ?? DEFAULT_PAGE_SIZE);
-  const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, Number.isFinite(limitParam) ? limitParam : DEFAULT_PAGE_SIZE));
+  if (req.headers.get("X-GitGud-Account") !== userId) {
+    return NextResponse.json({ error: "Account mismatch. Reauthenticate to synchronize." }, { status: 403 });
+  }
 
-  const sinceDate = sinceParam ? new Date(sinceParam) : null;
-  const validSince = sinceDate && !Number.isNaN(sinceDate.getTime()) ? sinceDate : null;
+  const after = req.nextUrl.searchParams.get("after") ?? "0";
+  if (!/^(0|[1-9]\d{0,18})$/.test(after) || BigInt(after) > BigInt("9223372036854775807")) {
+    return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+  }
+  const requested = Number(req.nextUrl.searchParams.get("limit") ?? DEFAULT_PAGE_SIZE);
+  const limit = Number.isSafeInteger(requested) ? Math.max(1, Math.min(MAX_PAGE_SIZE, requested)) : DEFAULT_PAGE_SIZE;
 
-  const [tasksRaw, tombstones, dayLogs, user, famMemberships] = await Promise.all([
-    prisma.task.findMany({
-      where: {
-        userId,
-        ...(validSince ? { updatedAt: { gt: validSince } } : {}),
-      },
-      ...(cursorParam ? { cursor: { id: cursorParam }, skip: 1 } : {}),
-      orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
-      take: limit + 1,
-    }),
-    validSince
-      ? prisma.taskTombstone.findMany({
-          where: { userId, deletedAt: { gt: validSince } },
-          select: { taskId: true, deletedAt: true },
-        })
-      : Promise.resolve([]),
+  const page = await prisma.$transaction(async tx => {
+    const changes = await tx.taskChange.findMany({
+      where: { userId, revision: { gt: BigInt(after) } }, orderBy: { revision: "asc" }, take: limit + 1,
+    });
+    const rows = changes.slice(0, limit);
+    const ids = [...new Set(rows.map(row => row.taskId))];
+    const tasks = await tx.task.findMany({ where: { userId, id: { in: ids } } });
+    const existing = new Set(tasks.map(task => task.id));
+    return { tasks, deletedTaskIds: ids.filter(id => !existing.has(id)), hasMore: changes.length > limit,
+      nextCursor: rows.at(-1)?.revision.toString() ?? after };
+  }, { isolationLevel: "RepeatableRead" });
+
+  const [dayLogs, user, famMemberships] = await Promise.all([
     prisma.dayLog.findMany({
       where: { userId },
       orderBy: { date: "desc" },
@@ -63,19 +63,8 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
-  const hasMore = tasksRaw.length > limit;
-  const tasks = hasMore ? tasksRaw.slice(0, limit) : tasksRaw;
-  const nextCursor = hasMore ? tasks[tasks.length - 1]?.id ?? null : null;
-
   return NextResponse.json({
-    success: true,
-    serverTime: new Date().toISOString(),
-    incremental: !!validSince,
-    hasMore,
-    nextCursor,
-    user,
-    tasks,
-    deletedTaskIds: tombstones.map((t) => t.taskId),
+    success: true, serverTime: new Date().toISOString(), ...page, user,
     dayLogs,
     famMemberships,
   });

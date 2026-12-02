@@ -73,7 +73,23 @@ enum FamChallengeStatus {
 
 // -------------------- MODELS --------------------
 
+model TaskChangeClock {
+  userId   String @id
+  revision BigInt
+  user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TaskChange {
+  userId   String
+  revision BigInt
+  taskId   String
+  user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, revision])
+}
+
 model User {
+  taskChangeClock TaskChangeClock?
+  taskChanges TaskChange[]
   id            String    @id @default(cuid())
   name          String?
   email         String    @unique

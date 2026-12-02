@@ -18,6 +18,16 @@ export { Prisma }
 export * as $Enums from './enums'
 export * from './enums';
 /**
+ * Model TaskChangeClock
+ * 
+ */
+export type TaskChangeClock = Prisma.TaskChangeClockModel
+/**
+ * Model TaskChange
+ * 
+ */
+export type TaskChange = Prisma.TaskChangeModel
+/**
  * Model User
  * 
  */
