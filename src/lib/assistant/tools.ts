@@ -1,3 +1,4 @@
+import { planWithinWindow, type TimeWindow } from "./schedule";
 import { proposeChanges } from "./approval";
 import { Prisma } from "../../../prisma/generated/client";
 import { prisma } from "@/lib/db";
@@ -16,6 +17,8 @@ export interface SceneContext {
   selectedFamId?: string | null;
   activeDate?: string | null;
   pendingSyncCount?: number;
+  availability?: TimeWindow;
+  timeZone?: string;
 }
 
 export interface ToolSchema {
@@ -221,6 +224,7 @@ export async function executeAssistantTool(
         selectedFamId: scene.selectedFamId ?? null,
         activeDate: scene.activeDate ?? today.toISOString(),
         today: today.toISOString(),
+        timeZone: scene.timeZone, availability: scene.availability,
         user: { ...user, rank: rank.title, levelProgress: progress },
         pendingTasks: tasks.filter((t) => !t.isCompleted),
         completedTasks: tasks.filter((t) => t.isCompleted).slice(0, 10),
@@ -280,29 +284,16 @@ export async function executeAssistantTool(
     }
 
     case "plan_schedule": {
-      const tasks = await prisma.task.findMany({
-        where: { userId, isCompleted: false, type: { in: ["DAILY", "BACKLOG"] } },
-        orderBy: [{ tier: "asc" }, { deadline: "asc" }],
-        take: 15,
-      });
-      let cursor = new Date();
-      cursor.setMinutes(Math.ceil(cursor.getMinutes() / 15) * 15, 0, 0);
-      const proposed: ScheduleSlot[] = tasks.map((t) => {
-        const mins = t.allocatedDuration ?? 30;
-        const start = new Date(cursor);
-        const end = new Date(cursor.getTime() + mins * 60_000);
-        cursor = new Date(end.getTime() + 10 * 60_000);
-        return {
-          taskId: t.id,
-          title: t.title,
-          tier: t.tier,
-          start: start.toISOString(),
-          end: end.toISOString(),
-          durationMinutes: mins,
-        };
-      });
-      const check = validateScheduleSlots(proposed);
-      result = { previewOnly: true, valid: check.valid, proposedSchedule: proposed };
+      if (!scene.availability) return { ok: false, result: { error: "Select available hours first" } };
+      const window = scene.availability;
+      const [tasks, busy] = await Promise.all([
+        prisma.task.findMany({ where: { userId, isCompleted: false, plannedStartTime: null,
+          type: { in: ["DAILY", "BACKLOG"] } }, orderBy: [{ deadline: "asc" }, { tier: "asc" }, { id: "asc" }], take: 50 }),
+        prisma.task.findMany({ where: { userId, plannedStartTime: { lt: new Date(window.end) },
+          plannedEndTime: { gt: new Date(window.start) } }, select: { plannedStartTime: true, plannedEndTime: true } }),
+      ]);
+      result = { previewOnly: true, ...planWithinWindow(tasks, busy.map(b => ({
+        start: b.plannedStartTime!.toISOString(), end: b.plannedEndTime!.toISOString() })), window) };
       break;
     }
 
@@ -310,6 +301,10 @@ export async function executeAssistantTool(
       const items = Array.isArray(args.items) ? (args.items as ScheduleSlot[]) : [];
       if (!items.length || items.length > 30 || items.some(i => !i || typeof i.taskId !== "string" || typeof i.start !== "string" || typeof i.end !== "string")) {
         return { ok: false, result: { error: "No schedule items provided" } };
+      }
+      if (!scene.availability || items.some(i => Date.parse(i.start) < Date.parse(scene.availability!.start) ||
+          Date.parse(i.end) > Date.parse(scene.availability!.end))) {
+        return { ok: false, result: { error: "Plan exceeds selected availability" } };
       }
       const check = validateScheduleSlots(items);
       if (!check.valid) {

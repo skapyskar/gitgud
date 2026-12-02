@@ -40,6 +40,8 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
   };
   const [open, setOpen] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [availableFrom, setAvailableFrom] = useState("09:00");
+  const [availableUntil, setAvailableUntil] = useState("18:00");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const stopListenRef = useRef<(() => void) | null>(null);
@@ -55,10 +57,16 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
     try {
       const uid = getActiveOfflineUserId();
       const pendingSyncCount = uid ? (await getSyncStatus(uid)).pendingCount : 0;
+      const todayAt = (time: string) => {
+        const date = new Date();
+        const [hour, minute] = time.split(":").map(Number);
+        date.setHours(hour, minute, 0, 0);
+        return date.toISOString();
+      };
       const res = await fetch("/api/assistant/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen, activeDate: new Date().toISOString(), pendingSyncCount }, history }),
+        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen, activeDate: new Date().toISOString(), availability: { start: todayAt(availableFrom), end: todayAt(availableUntil) }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, pendingSyncCount }, history }),
       });
       const data = (await res.json()) as { reply?: string; error?: string; toolResults?: Array<{ tool: string; ok: boolean; result?: Partial<Approval> }> };
       const reply = data.reply ?? data.error ?? "Unable to reach assistant.";
@@ -164,6 +172,10 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
         ))}
       </div>
 
+      <details className="px-3 py-2 text-xs"><summary>Available hours today</summary>
+        <label>From <input type="time" value={availableFrom} onChange={e => setAvailableFrom(e.target.value)} /></label>
+        <label> until <input type="time" value={availableUntil} onChange={e => setAvailableUntil(e.target.value)} /></label>
+      </details>
       <form
         onSubmit={(e) => {
           e.preventDefault();
