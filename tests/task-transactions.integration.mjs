@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
 import { Pool } from "pg";
@@ -17,6 +17,22 @@ const { createTaskForUser, completeTaskForUser, uncompleteTaskForUser, deleteTas
 const { processTaskMutation } = await jiti.import("../src/lib/services/taskMutation.ts");
 const user = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
 try {
+  const { issueMobileCode, exchangeMobileCode } = await jiti.import("../src/lib/mobile-auth.ts");
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const code = await issueMobileCode(user.id, challenge);
+  assert.equal(await exchangeMobileCode(code, randomBytes(32).toString("base64url")), null);
+  const exchanges = await Promise.all([exchangeMobileCode(code, verifier), exchangeMobileCode(code, verifier)]);
+  const response = exchanges.find(Boolean);
+  assert.equal(exchanges.filter(Boolean).length, 1);
+  assert.deepEqual(await response.json(), { success: true, userId: user.id });
+  assert.match(response.headers.get("set-cookie"), /next-auth\.session-token=/);
+  const expiredMobileCode = await issueMobileCode(user.id, challenge);
+  await db.verificationToken.updateMany({ where: { identifier: `android:${challenge}:${user.id}` },
+    data: { expires: new Date(0) } });
+  assert.equal(await exchangeMobileCode(expiredMobileCode, verifier), null);
+  console.log("Verified Google session handoff challenge, expiry and concurrent replay");
+
   const create = (title, options) => createTaskForUser(user.id, { title, tier: "A", ...options });
   const task = await create("Concurrent completion");
   const outcomes = await Promise.allSettled(Array.from({ length: 8 }, () => completeTaskForUser(user.id, task.id)));

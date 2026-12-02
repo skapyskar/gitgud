@@ -1,6 +1,6 @@
 // Run against a disposable Next server and a migrated local gitgud_test database.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chromium } from "playwright-core";
 import { build } from "esbuild";
 import { Pool } from "pg";
@@ -28,6 +28,15 @@ try {
   const login = await phone.request.post("/api/auth/credentials-login", { data: { username, password } });
   assert.equal(login.status(), 200);
   const { userId } = await login.json();
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const finish = await web.request.get(`/mobile-auth/finish?challenge=${challenge}`);
+  assert.equal(finish.status(), 200);
+  const code = (await finish.text()).match(/href="com\.gitgud\.app:\/\/auth\?code=([A-Za-z0-9_-]{43})/)[1];
+  const exchange = await phone.request.post("/api/auth/mobile-exchange", { data: { code, verifier } });
+  assert.equal(exchange.status(), 200);
+  assert.equal((await exchange.json()).userId, userId);
+  assert.equal((await phone.request.post("/api/auth/mobile-exchange", { data: { code, verifier } })).status(), 401);
   const headers = { "X-GitGud-Account": userId };
   const create = await web.request.post("/api/tasks/create", { data: {
     title: "Release gate", type: "DAILY", tier: "A", frequency: 2, scheduledDate: new Date().toISOString(),

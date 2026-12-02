@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
+import type { Prisma } from "../../prisma/generated/client";
 
 // Manual database-session creation, shared by the username/password login and
 // signup routes. Bypasses NextAuth's Credentials flow entirely — NextAuth v4
@@ -28,9 +29,9 @@ export const SESSION_COOKIE_OPTIONS = {
 };
 
 /** Creates a Session row for `userId` and returns a JSON response with the session cookie set. */
-export async function createSessionResponse(userId: string): Promise<NextResponse> {
+export async function createSessionResponse(userId: string, db: Pick<Prisma.TransactionClient, "session"> = prisma): Promise<NextResponse> {
   const expires = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
-  const session = await prisma.session.create({
+  const session = await db.session.create({
     data: { sessionToken: randomBytes(32).toString("hex"), userId, expires },
   });
 

@@ -11,7 +11,7 @@ android/gradlew -p android assembleDebug
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Use an existing GitGud username and password to sign in. Android OAuth onboarding and credential setup currently use the web experience. First sign-in needs connectivity. Fam operations and provider-backed chat require connectivity. Android speech input depends on the installed recognition service and the microphone permission. The app ID is `com.gitgud.app`.
+Use an existing GitGud username and password or tap Continue with Google. Google opens the system browser and uses the existing web OAuth configuration. Tap Open GitGud to finish signing in to the app. New username and password setup uses the website. First sign-in needs connectivity. Fam operations and provider-backed chat require connectivity. Android speech input depends on the installed recognition service and the microphone permission. The app ID is `com.gitgud.app`.
 
 ## Disposable emulator acceptance test
 

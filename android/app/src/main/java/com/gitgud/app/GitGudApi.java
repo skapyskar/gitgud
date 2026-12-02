@@ -1,5 +1,7 @@
 package com.gitgud.app;
 
+import android.content.Intent;
+import android.net.Uri;
 import android.webkit.CookieManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -17,6 +19,25 @@ import javax.net.ssl.HttpsURLConnection;
 
 @CapacitorPlugin(name = "GitGudApi")
 public class GitGudApi extends Plugin {
+    @PluginMethod
+    public void openGoogleSignIn(PluginCall call) {
+        String challenge = call.getString("challenge", "");
+        URI origin = URI.create(getConfig().getString("origin", ""));
+        if (!challenge.matches("[A-Za-z0-9_-]{43}") || !"https".equals(origin.getScheme()) || origin.getHost() == null) {
+            call.reject("Invalid sign-in request");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                Uri url = Uri.parse(origin.resolve("/mobile-auth?challenge=" + challenge).toString());
+                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
+                call.resolve();
+            } catch (RuntimeException error) {
+                call.reject("Could not open a browser for Google sign-in");
+            }
+        });
+    }
+
     @PluginMethod
     public void clearSession(PluginCall call) {
         getActivity().runOnUiThread(() -> CookieManager.getInstance().removeAllCookies(removed -> {

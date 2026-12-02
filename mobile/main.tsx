@@ -1,13 +1,24 @@
 import { useEffect, useState, type ComponentProps, type FormEvent } from "react";
+import { App } from "@capacitor/app";
 import { createRoot } from "react-dom/client";
 import DashboardShell from "../src/app/dashboard/components/DashboardShell";
 import RewardProvider from "../src/app/components/RewardLayer";
 import ThemeProvider from "../src/app/components/theme";
 import { getOfflineSnapshot, synchronizeNow } from "../src/lib/offline/syncEngine";
-import { activeKey, installMobileTransport, signOut } from "./platform";
+import { activeKey, installMobileTransport, openGoogleSignIn, finishGoogleSignIn, signOut } from "./platform";
 
 installMobileTransport();
 type Dashboard = ComponentProps<typeof DashboardShell>;
+
+async function readSession(response: Response) {
+  const body = await response.json().catch(() => null);
+  if (response.status === 404 || (response.ok && body?.success && !body.userId)) {
+    throw new Error("The GitGud server still runs an older version. Switch the Vercel deployment to the Android feature branch.");
+  }
+  if (response.status >= 500) throw new Error("The GitGud server could not finish signing in.");
+  if (!response.ok || typeof body?.userId !== "string") throw new Error(body?.error ?? "Login failed");
+  return body.userId;
+}
 
 function MobileApp() {
   const [account, setAccount] = useState(localStorage.getItem(activeKey));
@@ -45,6 +56,37 @@ function MobileApp() {
     };
   }, [account, reauth]);
 
+  function applySession(userId: string) {
+    setDashboard(null);
+    localStorage.setItem(activeKey, userId);
+    setAccount(userId);
+    setReauth(false);
+  }
+
+  useEffect(() => {
+    let active = true;
+    const receive = async (url: string) => {
+      try {
+        const response = await finishGoogleSignIn(url);
+        if (response && active) {
+          setError("");
+          applySession(await readSession(response));
+        }
+      } catch (error) {
+        if (active) setError(error instanceof Error ? error.message : "Google sign-in could not finish.");
+      }
+    };
+    const listener = App.addListener("appUrlOpen", ({ url }) => void receive(url));
+    void App.getLaunchUrl().then(launch => { if (active && launch?.url) void receive(launch.url); });
+    return () => { active = false; void listener.then(handle => handle.remove()); };
+  }, []);
+
+  async function googleLogin() {
+    setError("");
+    try { await openGoogleSignIn(); }
+    catch (error) { setError(error instanceof Error ? error.message : "Could not open Google sign-in."); }
+  }
+
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -53,12 +95,7 @@ function MobileApp() {
     try {
       const response = await fetch("/api/auth/credentials-login", { method: "POST",
         body: JSON.stringify({ username: form.get("username"), password: form.get("password") }) });
-      const body = await response.json();
-      if (!response.ok || typeof body.userId !== "string") throw new Error(body.error ?? "Login failed");
-      setDashboard(null);
-      localStorage.setItem(activeKey, body.userId);
-      setAccount(body.userId);
-      setReauth(false);
+      applySession(await readSession(response));
     } catch (e) { setError(e instanceof Error ? e.message : "Login failed"); }
     finally { setBusy(false); }
   }
@@ -71,6 +108,7 @@ function MobileApp() {
       {reauth && <p>Your session expired. Sign in to sync saved changes.</p>}
       <label>Username<input className="block chip p-2 w-full" name="username" autoComplete="username" required /></label>
       <label>Password<input className="block chip p-2 w-full" name="password" autoComplete="current-password" type="password" required /></label>
+      <button type="button" disabled={busy} className="chip p-2 rounded" onClick={() => void googleLogin()}>Continue with Google</button>
       <button disabled={busy} className="grad-primary p-2 rounded">{busy ? "Signing in…" : "Sign in"}</button>
     </form>}
     {error && <p role="alert">{error}</p>}
