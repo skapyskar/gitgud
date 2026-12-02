@@ -128,6 +128,27 @@ try {
   const expired = await ask({ taskId: weekly.id });
   await db.assistantActionLog.update({ where: { id: expired.result.approvalId }, data: { createdAt: new Date(0) } });
   await assert.rejects(approveChanges(user.id, expired.result.approvalId));
+  const scheduleTasks = await Promise.all([create("Plan A"), create("Plan B")]);
+  const plannedStart = Date.now() + 3600000;
+  const start = new Date(plannedStart).toISOString();
+  const end = new Date(plannedStart + 1800000).toISOString();
+  const sceneWithWindow = { ...scene, availability: { start, end: new Date(plannedStart + 10800000).toISOString() } };
+  const previewSchedule = items => executeAssistantTool(user.id, "apply_schedule_plan", { items }, sceneWithWindow);
+  const overlapping = await previewSchedule(scheduleTasks.map(t => ({ taskId: t.id, start, end })));
+  assert.equal(overlapping.ok, false);
+  const schedule = await previewSchedule(scheduleTasks.map((t, index) => ({ taskId: t.id,
+    start: new Date(plannedStart + index * 3600000).toISOString(),
+    end: new Date(plannedStart + index * 3600000 + 1800000).toISOString() })));
+  const constraintName = "test_schedule_" + randomUUID().replaceAll("-", "");
+  await pool.query(`ALTER TABLE "Task" ADD CONSTRAINT "${constraintName}" CHECK (id <> '${scheduleTasks[1].id}' OR "plannedStartTime" IS NULL)`);
+  try {
+    await assert.rejects(approveChanges(user.id, schedule.result.approvalId));
+    const unchanged = await db.task.findUniqueOrThrow({ where: { id: scheduleTasks[0].id } });
+    assert.equal(unchanged.plannedStartTime, null);
+  } finally {
+    await pool.query(`ALTER TABLE "Task" DROP CONSTRAINT "${constraintName}"`);
+  }
+  assert.equal((await approveChanges(user.id, schedule.result.approvalId)).appliedCount, 2);
   console.log("Verified assistant deletion approval, expiry, wrong user and single consumption");
   console.log("Verified receipt contention, replay, payload mismatch, ownership and rollback");
   console.log("Concurrent task, weekly instance, partial reward and undo checks passed");
