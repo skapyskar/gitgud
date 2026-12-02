@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import DailyBoard from "./DailyBoard";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Lightbulb, X, ChevronUp } from "lucide-react";
 import type { Task } from "../../../../prisma/generated/client";
@@ -297,6 +298,8 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
           <ChevronUp className="w-3.5 h-3.5" /> Back to dashboard
         </HudButton>
       </div>
+
+      <DailyBoard dailyTasks={dailyTasks} weeklyTemplates={weeklyTemplates} />
 
       <div className="flex flex-wrap gap-5 items-start">
         {/* HABITS */}
