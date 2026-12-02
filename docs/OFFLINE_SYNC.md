@@ -1,15 +1,9 @@
-# Offline-First Storage & Synchronization — GitGud
+# Offline storage and synchronization
 
-## Local Persistence (`src/lib/offline/db.ts`)
-- Account-isolated IndexedDB database: `gitgud_offline_<userId>`.
-- Object stores: `tasks`, `dayLogs`, `outbox`, `meta`.
-- `clearAccountData(userId)` deletes the user's IndexedDB database on logout/account switch.
+Both clients use account-scoped IndexedDB. They render confirmed tasks with the ordered outbox replayed on top. Task writes enter the queue before network dispatch. IndexedDB operations resolve at transaction completion. Each acknowledged task or deletion is committed locally with the removal of its outbox entry. Permanent rejections and version conflicts stay available for review. Temporary push failures use exponential backoff. The web dashboard retries on mount, foregrounding, network recovery and a foreground interval.
 
-## Outbox & Ten-Minute Offline Window (`src/lib/offline/syncEngine.ts`)
-- Mutations made offline are queued in `outbox` with a client-generated `clientMutationId` (`crypto.randomUUID()`).
-- Upon reconnection (`online` event or `visibilitychange`), `synchronizeNow(userId)` pushes pending mutations to `POST /api/sync/push` and pulls deltas from `GET /api/sync/pull`.
-- If offline for more than `NEXT_PUBLIC_OFFLINE_WARNING_MINUTES` (default `10`), `SyncStatusBadge` displays `Offline >10m (<count>)`. Pending mutations are **never** silently discarded.
+Push and pull require both a valid database session and the expected account ID. PostgreSQL locks the user row before task writes. A single transaction holds the lock, executes the operation and stores its receipt. Receipts bind the stable mutation ID to a canonical payload hash and return the original outcome on replay. Legacy receipts with ambiguous provenance require review.
 
-## Idempotency & Conflict Resolution
-- `SyncMutation(userId, clientMutationId)` in PostgreSQL guarantees at-most-once execution of completions, XP, coins, and `DayLog` updates.
-- `Task.version` provides optimistic concurrency control; version mismatches return `CONFLICT` with `serverTask` for user resolution.
+A task trigger records per-account revisions under a transaction-held clock lock. Pull reads changed task IDs, current task rows and deletions in a repeatable-read transaction. Each page and its cursor commit together in IndexedDB. Progression, recent day logs and Fam memberships are refreshed with pull. Fam content and mutations still rely on the online APIs.
+
+The feed is retained indefinitely for now. Weekly templates and generated instances need further offline projection and conflict coverage. Existing browser tabs can recover from transient network loss. An offline cold start of the web application still requires an application shell cache.

@@ -13,7 +13,7 @@ const { PrismaClient } = await jiti.import("../prisma/generated/client.ts");
 const pool = new Pool({ connectionString: url.href });
 const db = new PrismaClient({ adapter: new PrismaPg(pool) });
 globalThis.prisma = db;
-const { createTaskForUser, completeTaskForUser, uncompleteTaskForUser } = await jiti.import("../src/lib/services/taskService.ts");
+const { createTaskForUser, completeTaskForUser, uncompleteTaskForUser, deleteTaskForUser } = await jiti.import("../src/lib/services/taskService.ts");
 const { processTaskMutation } = await jiti.import("../src/lib/services/taskMutation.ts");
 const user = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
 try {
@@ -66,6 +66,14 @@ try {
   } finally {
     await db.user.delete({ where: { id: other.id } });
   }
+  const divided = await create("Rounded coins", { tier: "B", frequency: 2 });
+  const before = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+  await completeTaskForUser(user.id, divided.id);
+  await completeTaskForUser(user.id, divided.id);
+  await deleteTaskForUser(user.id, divided.id);
+  const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+  assert.equal(after.xp, before.xp);
+  assert.equal(after.coins, before.coins);
   const failedId = randomUUID();
   // In the disposable database, reject just this receipt after the domain writes.
   const constraint = "test_receipt_" + failedId.replaceAll("-", "");
@@ -92,6 +100,31 @@ try {
   await approveChanges(user.id, preview.result.approvalId);
   await assert.rejects(approveChanges(user.id, preview.result.approvalId));
   assert.equal(await db.task.count({ where: { id: candidate.entityId } }), 0);
+  const { runAssistantTurn } = await jiti.import("../src/lib/assistant/provider.ts");
+  const originalFetch = globalThis.fetch;
+  const oldProvider = process.env.AI_PROVIDER;
+  const oldKey = process.env.AI_API_KEY;
+  process.env.AI_PROVIDER = "openai";
+  process.env.AI_API_KEY = "mock-provider-key";
+  let turns = 0;
+  globalThis.fetch = async () => {
+    turns++;
+    return Response.json({ choices: [{ message: { tool_calls: [{
+      id: "call-" + turns, type: "function", function: { name: "delete_task",
+        arguments: JSON.stringify({ taskId: weekly.id, ...(turns === 1 ? {} : { confirmed: true }) }) },
+    }] } }] });
+  };
+  try {
+    const response = await runAssistantTurn(user.id, "Request deletion", scene);
+    assert.equal(turns, 3);
+    assert.equal(response.toolResults[1].result.requiresConfirmation, true);
+    assert.equal(response.toolResults[2].ok, false);
+    assert.ok(await db.task.findUnique({ where: { id: weekly.id } }));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
+    if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
+  }
   const expired = await ask({ taskId: weekly.id });
   await db.assistantActionLog.update({ where: { id: expired.result.approvalId }, data: { createdAt: new Date(0) } });
   await assert.rejects(approveChanges(user.id, expired.result.approvalId));

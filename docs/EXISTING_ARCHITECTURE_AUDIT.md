@@ -43,3 +43,25 @@
 4. **Microphone Blocked Globally:** `next.config.ts` sets `Permissions-Policy: camera=(), microphone=(), geolocation=()`, which blocks Web Speech / MediaRecorder for the voice assistant.
 5. **No Android Packaging:** No Capacitor/native wrapper or mobile-specific deep-link/OAuth handling exists yet.
 6. **No CI Workflow:** `.github/workflows/` does not exist.
+
+## Independent recovery audit
+
+The original application's server-rendered dashboard assembled a user, task lists, DayLogs, progression and a primary Fam card. Client components implemented the Overview, daily board, weekly habits, Dump, focus timer, audio playback, themes and Fam interactions. Fam routes also implement activity, goals and voting, challenge contribution, seasonal and ranking views, achievements and analytics. OAuth and custom credentials use the same PostgreSQL session store. The original completion route awarded fractional XP per tick, used fully completed S and C tasks for diminishing returns, applied duration and weekly bonuses, and counted the first tick as activity. Weekly templates produced per-day instances. PostgreSQL persisted task progress, rewards and daily totals.
+
+| Revision | Observed implementation |
+| --- | --- |
+| `28be2b0` | Original App Router application and task rules. Most task writes were route-level. |
+| `253a689` | Introduced an Android wrapper, initial outbox, service extraction and assistant routes. |
+| `3b2b0b0` | Replaced the wrapper with Capacitor and bundled a separate local task page. Added tombstones, timestamp pagination and provider tool calls. |
+| Recovery | Shared dashboard bundle and native API transport, transactional task receipts, local outbox projection, transactional task change feed, reward journal and server-controlled assistant approvals. |
+
+Verified additional defects included the lack of account binding between the local queue and the server session cookie, duplicate weekly possible-XP seeding when a recurring task was created before the first dashboard visit, and coin clawback rounded against aggregate XP instead of the original per-completion rewards. Assistant failures could fall through into an unrelated keyword mutation, and undo could trigger deletion through another tool. The checked-in build instructions also listed incompatible Android prerequisites.
+
+### Architecture decisions and remaining work
+
+1. **Backend consistency.** Keep PostgreSQL as the authoritative domain store. Serialize task progress, dependent logs and receipts by account. Journal new XP, coin and day attribution to make reversal exact for new rewards. Older data retains proportional reconstruction because original reward ticks were never persisted.
+2. **Client storage.** Use the shared IndexedDB layer on both platforms to preserve transaction and projection semantics without duplicating the data layer. Native SQLite becomes a candidate if device verification shows WebView eviction or persistence fails the requirement. Current tests cover Chromium aborts and offline reload.
+3. **Synchronization.** A PostgreSQL trigger under a transactional account clock captures task changes, including deletes. Confirmed snapshots and the queue serve distinct purposes. Retain the queue through sign-out and reauthentication. Follow-up work includes cursor resets when an account database is restored, weekly-instance conflict semantics, and sync history retention.
+4. **Android.** Bundle the existing client components with their assets and a small platform adapter. Keep Next server rendering, Prisma and authentication server-side. A native bridge uses a configured HTTPS origin and a native cookie jar. Browser OAuth callback integration and Android Fam summary parity remain open.
+5. **Assistant.** Keep provider tool calling server-side, validate arguments, and keep approval separate from the tool loop. Server-owned proposals expire and bind the account, exact arguments and task versions. Scheduling checks selected availability, deadlines, duration and known commitments. External calendar commitments, dependency constraints and a complete multi-day planner remain open.
+6. **Release.** Require physical device or emulator evidence for authenticated force-stop/restart, reconnection and mic behavior. Extend the integration suite for additional failure cases before merging.

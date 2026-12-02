@@ -1,20 +1,14 @@
-# Android Mobile Setup — GitGud (Capacitor)
+# GitGud on Android
 
-## Architecture
-- Genuine Capacitor Android project (`@capacitor/core`, `@capacitor/android`, `@capacitor/app`, `@capacitor/network`, `@capacitor/cli`) generated via `npx cap add android`.
-- Bundled offline-first shell in `android-web/index.html` synced to `android/app/src/main/assets/public/` via `npx cap sync android`. Launches **100% offline** from Capacitor's local WebView asset server without depending on a hosted URL.
-- `MainActivity.java` extends `com.getcapacitor.BridgeActivity` and handles runtime `RECORD_AUDIO` + WebView `PermissionRequest` for microphone access.
-- `AndroidManifest.xml` registers `INTERNET`, `ACCESS_NETWORK_STATE`, `RECORD_AUDIO`, and OAuth deep link `com.gitgud.app://auth`.
+Capacitor loads a bundled React build of the GitGud dashboard, themes and focus media. Its native bridge sends API requests to the HTTPS origin configured at build time. The backend uses its database session, and the bridge keeps the session cookie out of JavaScript. The local IndexedDB snapshot and mutation queue are scoped to the account. Signing out clears the native session and preserves the account queue for its next sign-in.
 
-## Prerequisites
-- **JDK:** 17+
-- **Android Studio:** Ladybug or newer with Android SDK 35
-- **Node.js:** 20+
+Use Node 24, JDK 21, Android SDK 37 and the repository Gradle wrapper. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. Deploy the API and apply Prisma migrations in the target environment first.
 
-## Build & Install
-1. Sync web assets into Android: `npx cap sync android`
-2. Build with the committed Gradle wrapper from `android/`:
-   - Debug APK: `./gradlew assembleDebug`
-   - Release AAB: `./gradlew bundleRelease`
-3. Install on emulator or USB-debugging device:
-   - `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
+```sh
+npm ci
+GITGUD_API_ORIGIN=https://your-gitgud-host.example npm run mobile:build
+android/gradlew -p android assembleDebug
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Use an existing GitGud username and password to sign in. Android OAuth onboarding and credential setup currently use the web experience. First sign-in needs connectivity. Fam operations and provider-backed chat require connectivity. Android speech input depends on the installed recognition service and the microphone permission. The app ID is `com.gitgud.app`.

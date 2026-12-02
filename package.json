@@ -44,6 +44,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.1.0",
     "jiti": "^2.7.0",
+    "playwright-core": "^1.65.2",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
