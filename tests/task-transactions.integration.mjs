@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { createJiti } from "jiti";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+
+const url = new URL(process.env.GITGUD_TEST_DATABASE_URL ?? "");
+assert.ok(["127.0.0.1", "localhost"].includes(url.hostname) && url.pathname === "/gitgud_test",
+  "Integration tests require a local gitgud_test database");
+const jiti = createJiti(import.meta.url, { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } });
+const { PrismaClient } = await jiti.import("../prisma/generated/client.ts");
+const pool = new Pool({ connectionString: url.href });
+const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+globalThis.prisma = db;
+const { createTaskForUser, completeTaskForUser, uncompleteTaskForUser } = await jiti.import("../src/lib/services/taskService.ts");
+const { processTaskMutation } = await jiti.import("../src/lib/services/taskMutation.ts");
+const user = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+try {
+  const create = (title, options) => createTaskForUser(user.id, { title, tier: "A", ...options });
+  const task = await create("Concurrent completion");
+  const outcomes = await Promise.allSettled(Array.from({ length: 8 }, () => completeTaskForUser(user.id, task.id)));
+  assert.equal(outcomes.filter(r => r.status === "fulfilled").length, 1);
+  const tasks = await Promise.all([create("Partial", { frequency: 2 }), create("Other")]);
+  await Promise.all(tasks.map(t => completeTaskForUser(user.id, t.id)));
+  const profile = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+  assert.equal(profile.xp, 150);
+  assert.equal(profile.coins, 15);
+  assert.equal(profile.streakDays, 1);
+  const log = await db.dayLog.findFirstOrThrow({ where: { userId: user.id } });
+  assert.equal(log.tasksDone, 2);
+  assert.equal(log.totalXP, 150);
+  const undos = await Promise.allSettled([1, 2].map(() => uncompleteTaskForUser(user.id, task.id)));
+  assert.equal(undos.filter(r => r.status === "fulfilled").length, 1);
+  const weekly = await create("Weekly", { type: "WEEKLY", frequency: 2 });
+  await Promise.all([1, 2].map(() => completeTaskForUser(user.id, weekly.id)));
+  const instances = await db.task.findMany({ where: { userId: user.id, templateId: weekly.id } });
+  assert.equal(instances.length, 1);
+  assert.equal(instances[0].completedFrequency, 2);
+  assert.equal(instances[0].finalPoints, 70);
+  const mutation = {
+    clientMutationId: randomUUID(), operation: "COMPLETE_TASK", entityType: "TASK",
+    entityId: tasks[0].id, payload: { count: 1, expectedVersion: 2 },
+  };
+  const results = await Promise.all(Array.from({ length: 12 }, () => processTaskMutation(user.id, mutation)));
+  assert.equal(results[0].status, "APPLIED");
+  for (const result of results) assert.deepEqual(JSON.parse(JSON.stringify(result)), JSON.parse(JSON.stringify(results[0])));
+  const completed = await db.task.findUniqueOrThrow({ where: { id: tasks[0].id } });
+  assert.equal(completed.completedFrequency, 2);
+  assert.equal(completed.finalPoints, 60);
+  const reused = await processTaskMutation(user.id, { ...mutation, payload: { count: 2 } });
+  assert.equal(reused.status, "REJECTED");
+  for (const [payload, entityId, expected] of [
+    [mutation.payload, completed.id, "CONFLICT"],
+    [{}, randomUUID(), "REJECTED"],
+  ]) {
+    const attempt = { ...mutation, clientMutationId: randomUUID(), entityId, payload };
+    const first = await processTaskMutation(user.id, attempt);
+    assert.equal(first.status, expected);
+    const second = await processTaskMutation(user.id, attempt);
+    assert.deepEqual(second, JSON.parse(JSON.stringify(first)));
+  }
+  const other = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+  try {
+    assert.equal((await processTaskMutation(other.id, mutation)).status, "REJECTED");
+  } finally {
+    await db.user.delete({ where: { id: other.id } });
+  }
+  const failedId = randomUUID();
+  // In the disposable database, reject just this receipt after the domain writes.
+  const constraint = "test_receipt_" + failedId.replaceAll("-", "");
+  await pool.query(`ALTER TABLE "SyncMutation" ADD CONSTRAINT "${constraint}" CHECK ("clientMutationId" <> '${failedId}')`);
+  const candidate = { ...mutation, clientMutationId: failedId, entityId: randomUUID(),
+    operation: "CREATE_TASK", payload: { title: "Rollback probe" } };
+  try {
+    await assert.rejects(processTaskMutation(user.id, candidate));
+    assert.equal(await db.task.count({ where: { id: candidate.entityId } }), 0);
+  } finally {
+    await pool.query(`ALTER TABLE "SyncMutation" DROP CONSTRAINT "${constraint}"`);
+  }
+  assert.equal((await processTaskMutation(user.id, candidate)).status, "APPLIED");
+  const { executeAssistantTool } = await jiti.import("../src/lib/assistant/tools.ts");
+  const { approveChanges } = await jiti.import("../src/lib/assistant/approval.ts");
+  const scene = { screen: "overview" };
+  const ask = args => executeAssistantTool(user.id, "delete_task", args, scene);
+  const denied = await ask({ taskId: candidate.entityId, confirmed: true });
+  assert.equal(denied.ok, false);
+  const preview = await ask({ taskId: candidate.entityId });
+  assert.ok(preview.result.requiresConfirmation);
+  assert.ok(await db.task.findUnique({ where: { id: candidate.entityId } }));
+  await assert.rejects(approveChanges(other.id, preview.result.approvalId));
+  await approveChanges(user.id, preview.result.approvalId);
+  await assert.rejects(approveChanges(user.id, preview.result.approvalId));
+  assert.equal(await db.task.count({ where: { id: candidate.entityId } }), 0);
+  const expired = await ask({ taskId: weekly.id });
+  await db.assistantActionLog.update({ where: { id: expired.result.approvalId }, data: { createdAt: new Date(0) } });
+  await assert.rejects(approveChanges(user.id, expired.result.approvalId));
+  console.log("Verified assistant deletion approval, expiry, wrong user and single consumption");
+  console.log("Verified receipt contention, replay, payload mismatch, ownership and rollback");
+  console.log("Concurrent task, weekly instance, partial reward and undo checks passed");
+} finally {
+  await db.user.delete({ where: { id: user.id } });
+  await db.$disconnect();
+  await pool.end();
+}
