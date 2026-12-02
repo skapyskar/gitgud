@@ -22,6 +22,7 @@ interface DashboardShellProps {
   backlogTasks: Task[];
   weeklyTemplates: Task[];
   dailyTasks: Task[];
+  cacheServerProps?: boolean;
   isGitHubLinked: boolean;
   famSummary: FamSummaryData | null;
 }
@@ -30,7 +31,7 @@ interface DashboardShellProps {
  * Three-page snap-scroll dashboard: Overview (clock, missions, momentum,
  * profile, audio dock) flows into The Grind (habits, brain dump), then Fam.
  */
-export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemplates, dailyTasks, famSummary }: DashboardShellProps) {
+export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemplates, dailyTasks, famSummary, cacheServerProps = true }: DashboardShellProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { skin, customBg } = useTheme();
@@ -41,38 +42,34 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
 
   useEffect(() => {
     let cancelled = false;
+    const update = async () => {
+      const snapshot = await getOfflineSnapshot(user.id);
+      if (cancelled) return;
+      const tasks = snapshot.tasks as unknown as Task[];
+      setHydratedDaily(tasks.filter(task => task.type === "DAILY" && task.scheduledDate));
+      setHydratedWeekly(tasks.filter(task => task.type === "WEEKLY"));
+      setHydratedBacklog(tasks.filter(task => task.type === "BACKLOG"));
+    };
+    const refresh = () => { void update().catch(() => {}); };
+    window.addEventListener("gitgud:sync-updated", refresh);
     (async () => {
       try {
-        const snap = await getOfflineSnapshot(user.id);
-        const pendingLocal = (snap.tasks as unknown as Array<Task & { _pendingLocal?: boolean }>).filter(
-          (t) => t._pendingLocal
-        );
-        if (!cancelled && pendingLocal.length > 0) {
-          const mergeList = (serverList: Task[], type: Task["type"]) => {
-            const byId = new Map(serverList.map((t) => [t.id, t]));
-            for (const p of pendingLocal) {
-              if (p.type === type) byId.set(p.id, p);
-            }
-            return Array.from(byId.values());
-          };
-          setHydratedDaily(mergeList(dailyTasks, "DAILY"));
-          setHydratedBacklog(mergeList(backlogTasks, "BACKLOG"));
-          setHydratedWeekly(mergeList(weeklyTemplates, "WEEKLY"));
-        }
-        await hydrateLocalSnapshot(user.id, {
+        if (cacheServerProps) await hydrateLocalSnapshot(user.id, {
           tasks: [...dailyTasks, ...backlogTasks, ...weeklyTemplates] as unknown as Array<Record<string, unknown>>,
           dayLogs: dayLogs as unknown as Array<Record<string, unknown>>,
           userProfile: user as unknown as Record<string, unknown>,
           famSummary: famSummary as unknown as Record<string, unknown> | null,
         });
+        await update();
       } catch {
-        // ignore if IndexedDB unavailable
+        // Render current server props when local storage is unavailable.
       }
     })();
     return () => {
       cancelled = true;
+      window.removeEventListener("gitgud:sync-updated", refresh);
     };
-  }, [user, dailyTasks, backlogTasks, weeklyTemplates, dayLogs, famSummary]);
+  }, [user, dailyTasks, backlogTasks, weeklyTemplates, dayLogs, famSummary, cacheServerProps]);
 
   const dashRef = useRef<HTMLDivElement>(null);
   const grindRef = useRef<HTMLDivElement>(null);

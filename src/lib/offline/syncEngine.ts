@@ -1,12 +1,9 @@
 "use client";
 
 import {
-  deleteLocalTasks,
-  getLocalDayLogs,
-  getLocalTasks,
+  localTransaction,
   getMeta,
   getOutbox,
-  putDayLogs,
   putOutboxMutation,
   putTasks,
   removeOutboxMutation,
@@ -31,6 +28,7 @@ export interface SyncStatusSnapshot {
   delayedWarning: boolean;
   conflicts: OutboxMutation[];
   lastError: string | null;
+  applied?: Record<string, unknown>;
 }
 
 const DEFAULT_WARNING_MINUTES = 10;
@@ -54,52 +52,29 @@ export function generateMutationId(): string {
   return `mut_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-async function applyOptimisticLocalTask(
-  userId: string,
-  operation: OutboxMutation["operation"],
-  entityId: string | undefined,
-  payload: Record<string, unknown>
-): Promise<void> {
-  try {
-    if (operation === "CREATE_TASK") {
-      const id = (payload.id as string | undefined) ?? entityId;
-      if (!id) return;
-      await putTasks(userId, [
-        {
-          id,
-          userId,
-          title: payload.title ?? "Untitled",
-          type: payload.type ?? "DAILY",
-          tier: payload.tier ?? "C",
-          category: payload.category ?? "LIFE",
-          plannedDate: payload.plannedDate ?? payload.scheduledDate ?? new Date().toISOString(),
-          scheduledDate: payload.scheduledDate ?? null,
-          deadline: payload.deadline ?? null,
-          allocatedDuration: payload.allocatedDuration ?? null,
-          frequency: payload.frequency ?? 1,
-          completedFrequency: 0,
-          isCompleted: false,
-          version: 1,
-          _pendingLocal: true,
-        },
-      ]);
-    } else if (operation === "DELETE_TASK" && entityId) {
-      await deleteLocalTasks(userId, [entityId]);
-    } else if (entityId) {
-      const existing = (await getLocalTasks(userId)).find((t) => t.id === entityId);
-      if (existing) {
-        if (operation === "COMPLETE_TASK") {
-          await putTasks(userId, [{ ...existing, isCompleted: true, _pendingLocal: true }]);
-        } else if (operation === "UNCOMPLETE_TASK") {
-          await putTasks(userId, [{ ...existing, isCompleted: false, _pendingLocal: true }]);
-        } else if (operation === "UPDATE_TASK") {
-          await putTasks(userId, [{ ...existing, ...payload, _pendingLocal: true }]);
-        }
+export function projectTasks(
+  confirmed: Record<string, unknown>[], pending: OutboxMutation[], userId: string
+) {
+  const tasks = new Map(confirmed.map(task => [task.id, task]));
+  for (const { operation, entityId, payload, createdAt } of pending) {
+    if (!entityId) continue;
+    const task = tasks.get(entityId);
+    if (operation === "DELETE_TASK") tasks.delete(entityId);
+    else if (operation === "CREATE_TASK") {
+      tasks.set(entityId, { type: "DAILY", tier: "C", category: "LIFE", frequency: 1,
+        plannedDate: payload.scheduledDate ?? new Date(createdAt).toISOString(),
+        ...payload, id: entityId, userId, version: 1, completedFrequency: 0, isCompleted: false, _pendingLocal: true });
+    } else if (task) {
+      if (operation === "UPDATE_TASK") tasks.set(entityId, { ...task, ...payload, version: Number(task.version ?? 1) + 1, _pendingLocal: true });
+      else {
+        const frequency = Number(task.frequency ?? 1);
+        const delta = Number(payload.count ?? 1) * (operation === "COMPLETE_TASK" ? 1 : -1);
+        const progress = Math.min(frequency, Math.max(0, Number(task.completedFrequency ?? 0) + delta));
+        tasks.set(entityId, { ...task, version: Number(task.version ?? 1) + 1, completedFrequency: progress, isCompleted: progress >= frequency, _pendingLocal: true });
       }
     }
-  } catch {
-    // IndexedDB may be unavailable in SSR/restricted test contexts
   }
+  return [...tasks.values()];
 }
 
 export async function enqueueOfflineMutation(
@@ -118,12 +93,18 @@ export async function enqueueOfflineMutation(
     createdAt: Date.now(),
     retries: 0,
   };
-  await putOutboxMutation(userId, mut);
-  await applyOptimisticLocalTask(userId, operation, entityId, payload);
+  await localTransaction(userId, ["meta", "outbox"], "readwrite", tx => {
+    const meta = tx.objectStore("meta");
+    const sequence = meta.get("lastEnqueuedAt");
+    sequence.onsuccess = () => {
+      mut.createdAt = Math.max(mut.createdAt, Number(sequence.result?.value ?? 0) + 1);
+      meta.put({ key: "lastEnqueuedAt", value: mut.createdAt });
+      tx.objectStore("outbox").put(mut);
+    };
+    return () => undefined;
+  });
   const offlineSince = await getMeta<number>(userId, "offlineSince");
-  if (!offlineSince) {
-    await setMeta(userId, "offlineSince", Date.now());
-  }
+  if (!offlineSince) await setMeta(userId, "offlineSince", Date.now());
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
   }
@@ -139,24 +120,39 @@ export async function hydrateLocalSnapshot(
     famSummary?: Record<string, unknown> | null;
   }
 ): Promise<void> {
-  try {
-    if (data.tasks) await putTasks(userId, data.tasks);
-    if (data.dayLogs) await putDayLogs(userId, data.dayLogs);
-    if (data.userProfile) await setMeta(userId, "userProfile", data.userProfile);
-    if (data.famSummary !== undefined) await setMeta(userId, "famSummary", data.famSummary);
-  } catch {
-    // ignore in restricted environments
-  }
+  await localTransaction(userId, ["tasks", "dayLogs", "meta"], "readwrite", tx => {
+    const tasks = tx.objectStore("tasks");
+    const meta = tx.objectStore("meta");
+    for (const task of data.tasks ?? []) {
+      if (typeof task.id !== "string") continue;
+      const current = tasks.get(task.id);
+      const deleted = meta.get("deleted:" + task.id);
+      deleted.onsuccess = () => {
+        if (!deleted.result && (!current.result || current.result._pendingLocal ||
+            Number(current.result.version) <= Number(task.version))) tasks.put(task);
+      };
+    }
+    for (const log of data.dayLogs ?? []) tx.objectStore("dayLogs").put(log);
+    if (data.userProfile) meta.put({ key: "userProfile", value: data.userProfile });
+    if (data.famSummary !== undefined) meta.put({ key: "famSummary", value: data.famSummary });
+    return () => undefined;
+  });
 }
 
-export async function getOfflineSnapshot(userId: string) {
-  const [tasks, dayLogs, userProfile, famSummary] = await Promise.all([
-    getLocalTasks(userId),
-    getLocalDayLogs(userId),
-    getMeta<Record<string, unknown>>(userId, "userProfile"),
-    getMeta<Record<string, unknown> | null>(userId, "famSummary"),
-  ]);
-  return { tasks, dayLogs, userProfile, famSummary };
+export function getOfflineSnapshot(userId: string) {
+  return localTransaction(userId, ["tasks", "dayLogs", "meta", "outbox"], "readonly", tx => {
+    const tasks = tx.objectStore("tasks").getAll();
+    const logs = tx.objectStore("dayLogs").getAll();
+    const pending = tx.objectStore("outbox").getAll();
+    const profile = tx.objectStore("meta").get("userProfile");
+    const fam = tx.objectStore("meta").get("famSummary");
+    return () => ({
+      tasks: projectTasks(tasks.result, (pending.result as OutboxMutation[]).sort((a,b) => a.createdAt - b.createdAt), userId),
+      dayLogs: logs.result as Record<string, unknown>[],
+      userProfile: profile.result?.value as Record<string, unknown> | undefined,
+      famSummary: fam.result?.value as Record<string, unknown> | undefined,
+    });
+  });
 }
 
 export async function getSyncStatus(userId: string): Promise<SyncStatusSnapshot> {
@@ -166,7 +162,7 @@ export async function getSyncStatus(userId: string): Promise<SyncStatusSnapshot>
     getMeta<number>(userId, "offlineSince"),
   ]);
 
-  const conflicts = outbox.filter((m) => !!m.conflictServerTask);
+  const conflicts = outbox.filter((m) => !!m.conflictServerTask || m.rejected);
   const online = typeof navigator === "undefined" ? true : navigator.onLine !== false;
   const delayedWarning =
     !online && offlineSince !== null && Date.now() - offlineSince >= getOfflineWarningMs();
@@ -206,18 +202,15 @@ export async function resolveConflict(
     // Re-queue with a new clientMutationId and the server's latest version
     const serverVersion =
       typeof mut.conflictServerTask?.version === "number" ? mut.conflictServerTask.version : undefined;
-    await removeOutboxMutation(userId, clientMutationId);
-    await putOutboxMutation(userId, {
-      ...mut,
-      clientMutationId: generateMutationId(),
-      payload: {
-        ...mut.payload,
-        ...(serverVersion !== undefined ? { expectedVersion: serverVersion } : {}),
-      },
-      conflictServerTask: undefined,
-      lastError: undefined,
-      nextRetryAt: undefined,
-      retries: 0,
+    await localTransaction(userId, ["outbox"], "readwrite", tx => {
+      const store = tx.objectStore("outbox");
+      store.delete(clientMutationId);
+      store.put({
+        ...mut, clientMutationId: generateMutationId(), rejected: false,
+        payload: { ...mut.payload, expectedVersion: serverVersion },
+        conflictServerTask: undefined, lastError: undefined, nextRetryAt: undefined, retries: 0,
+      });
+      return () => undefined;
     });
   }
 
@@ -234,13 +227,14 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
         return getSyncStatus(userId);
       }
 
+      const applied: Record<string, unknown> = Object.create(null);
       const outbox = await getOutbox(userId);
       const blockedEntities = new Set<string>();
       const now = Date.now();
       const pushable: OutboxMutation[] = [];
 
       for (const m of outbox) {
-        if (m.conflictServerTask) {
+        if (m.conflictServerTask || m.rejected) {
           if (m.entityId) blockedEntities.add(m.entityId);
           continue;
         }
@@ -250,15 +244,18 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
           continue;
         }
         pushable.push(m);
+        if (m.entityId) blockedEntities.add(m.entityId);
+        if (pushable.length === 100) break;
       }
 
       if (pushable.length > 0) {
         const res = await fetch("/api/sync/push", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
           body: JSON.stringify({ mutations: pushable }),
         });
-        if (res.ok) {
+        if (!res.ok) throw new Error(`Push failed (HTTP ${res.status})`);
+        {
           const json = (await res.json()) as {
             results: Array<{
               clientMutationId: string;
@@ -268,8 +265,23 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
             }>;
           };
           for (const r of json.results) {
-            if (r.status === "APPLIED" || r.status === "DUPLICATE") {
-              await removeOutboxMutation(userId, r.clientMutationId);
+            if (r.status === "APPLIED") {
+              applied[r.clientMutationId] = r.data;
+              const original = pushable.find(m => m.clientMutationId === r.clientMutationId);
+              if (!original) continue;
+              await localTransaction(userId, ["tasks", "outbox", "meta"], "readwrite", tx => {
+                const tasks = tx.objectStore("tasks");
+                const result = r.data as Record<string, unknown> | undefined;
+                const task = (result?.task ?? result) as Record<string, unknown> | undefined;
+                if (original.operation === "DELETE_TASK" && original.entityId) {
+                  tasks.delete(original.entityId);
+                  tx.objectStore("meta").put({ key: "deleted:" + original.entityId, value: true });
+                }
+                else if (task?.id) tasks.put(task);
+                else throw new Error("Missing authoritative task in acknowledgement");
+                tx.objectStore("outbox").delete(r.clientMutationId);
+                return () => undefined;
+              });
             } else if (r.status === "CONFLICT") {
               const orig = pushable.find((m) => m.clientMutationId === r.clientMutationId);
               if (orig) {
@@ -282,11 +294,10 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
             } else if (r.status === "REJECTED") {
               const orig = pushable.find((m) => m.clientMutationId === r.clientMutationId);
               if (orig) {
-                const nextRetries = orig.retries + 1;
+
                 await putOutboxMutation(userId, {
                   ...orig,
-                  retries: nextRetries,
-                  nextRetryAt: Date.now() + computeBackoffMs(nextRetries),
+                  rejected: true,
                   lastError: r.error ?? "Rejected by server",
                 });
               }
@@ -296,16 +307,13 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
       }
 
       // Paginated incremental delta pull + tombstones
-      const lastSyncAt = await getMeta<string>(userId, "lastSyncAt");
-      let cursor: string | null = null;
+      let cursor = (await getMeta<string>(userId, "taskChangeCursor")) ?? "0";
       let latestServerTime: string | null = null;
 
-      do {
-        const params = new URLSearchParams();
-        if (lastSyncAt) params.set("since", lastSyncAt);
-        if (cursor) params.set("cursor", cursor);
-        const pullRes = await fetch(`/api/sync/pull?${params.toString()}`);
-        if (!pullRes.ok) break;
+      for (;;) {
+        const params = new URLSearchParams({ after: cursor });
+        const pullRes = await fetch(`/api/sync/pull?${params.toString()}`, { headers: { "X-GitGud-Account": userId } });
+        if (!pullRes.ok) throw new Error(`Pull failed (HTTP ${pullRes.status})`);
         const pullJson = (await pullRes.json()) as {
           serverTime: string;
           hasMore?: boolean;
@@ -317,13 +325,29 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
           famMemberships?: Array<Record<string, unknown>>;
         };
         latestServerTime = pullJson.serverTime;
-        if (pullJson.tasks?.length) await putTasks(userId, pullJson.tasks);
-        if (pullJson.deletedTaskIds?.length) await deleteLocalTasks(userId, pullJson.deletedTaskIds);
-        if (pullJson.dayLogs?.length) await putDayLogs(userId, pullJson.dayLogs);
-        if (pullJson.user) await setMeta(userId, "userProfile", pullJson.user);
-        if (pullJson.famMemberships) await setMeta(userId, "famMemberships", pullJson.famMemberships);
-        cursor = pullJson.hasMore ? pullJson.nextCursor ?? null : null;
-      } while (cursor);
+        if (pullJson.hasMore && (!pullJson.nextCursor || pullJson.nextCursor === cursor)) {
+          throw new Error("Invalid page cursor");
+        }
+        await localTransaction(userId, ["tasks", "dayLogs", "meta"], "readwrite", tx => {
+          const tasks = tx.objectStore("tasks");
+          const meta = tx.objectStore("meta");
+          for (const task of pullJson.tasks ?? []) {
+            tasks.put(task);
+            meta.delete("deleted:" + task.id);
+          }
+          for (const id of pullJson.deletedTaskIds ?? []) {
+            tasks.delete(id);
+            meta.put({ key: "deleted:" + id, value: true });
+          }
+          for (const log of pullJson.dayLogs ?? []) tx.objectStore("dayLogs").put(log);
+          if (pullJson.user) meta.put({ key: "userProfile", value: pullJson.user });
+          if (pullJson.famMemberships) meta.put({ key: "famMemberships", value: pullJson.famMemberships });
+          if (pullJson.nextCursor) meta.put({ key: "taskChangeCursor", value: pullJson.nextCursor });
+          return () => undefined;
+        });
+        cursor = pullJson.nextCursor ?? cursor;
+        if (!pullJson.hasMore) break;
+      }
 
       if (latestServerTime) {
         await setMeta(userId, "lastSyncAt", latestServerTime);
@@ -333,7 +357,7 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
       }
-      return getSyncStatus(userId);
+      return { ...(await getSyncStatus(userId)), applied };
     } finally {
       inFlightSyncs.delete(userId);
     }

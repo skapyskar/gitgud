@@ -1,7 +1,7 @@
 "use client";
 
 import type { RewardEvent } from "../../components/RewardLayer";
-import { enqueueOfflineMutation, generateMutationId } from "@/lib/offline/syncEngine";
+import { enqueueOfflineMutation, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
 
 let activeOfflineUserId: string | null = null;
 export function setActiveOfflineUserId(userId: string | null) {
@@ -11,8 +11,6 @@ export function getActiveOfflineUserId(): string | null {
   return activeOfflineUserId;
 }
 
-/** Thin client for the /api/tasks endpoints — one place for fetch plumbing + offline outbox fallback. */
-
 export interface CompleteResponse extends RewardEvent {
   success: boolean;
   isFullyCompleted: boolean;
@@ -20,56 +18,38 @@ export interface CompleteResponse extends RewardEvent {
 }
 
 async function call<T>(
-  url: string,
-  method: string,
-  body: unknown,
-  offlineFallback?: {
-    operation: "CREATE_TASK" | "UPDATE_TASK" | "DELETE_TASK" | "COMPLETE_TASK" | "UNCOMPLETE_TASK";
-    entityId?: string;
-    optimisticResult: T;
-  }
+  operation: Parameters<typeof enqueueOfflineMutation>[1],
+  body: Record<string, unknown>, entityId: string, pendingResult: T
 ): Promise<T | null> {
-  if (typeof navigator !== "undefined" && !navigator.onLine && offlineFallback && activeOfflineUserId) {
-    await enqueueOfflineMutation(
-      activeOfflineUserId,
-      offlineFallback.operation,
-      "TASK",
-      offlineFallback.entityId,
-      (body as Record<string, unknown>) ?? {}
-    );
-    return offlineFallback.optimisticResult;
-  }
-  try {
-    const res = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch (err) {
-    if (offlineFallback && activeOfflineUserId) {
-      await enqueueOfflineMutation(
-        activeOfflineUserId,
-        offlineFallback.operation,
-        "TASK",
-        offlineFallback.entityId,
-        (body as Record<string, unknown>) ?? {}
-      );
-      return offlineFallback.optimisticResult;
+  const userId = activeOfflineUserId;
+  if (!userId) return null;
+  const snapshot = await getOfflineSnapshot(userId);
+  const task = snapshot.tasks.find(t => t.id === entityId);
+  const payload = task && operation !== "CREATE_TASK"
+    ? { expectedVersion: task.version, ...body } : body;
+  const mutation = await enqueueOfflineMutation(userId, operation, "TASK", entityId, payload);
+  if (navigator.onLine) {
+    try {
+      const sync = await synchronizeNow(userId);
+      if (sync.conflicts.some(m => m.clientMutationId === mutation.clientMutationId)) return null;
+      const result = sync.applied?.[mutation.clientMutationId];
+      if (result && operation === "COMPLETE_TASK") return result as T;
+    } catch {
+      // Enqueue has already committed. The same ID will be retried on reconnect.
     }
-    console.error(`${method} ${url} failed:`, err);
-    return null;
   }
+  if (operation === "COMPLETE_TASK" && task) {
+    const frequency = Number(task.frequency ?? 1);
+    const progress = Math.min(frequency, Number(task.completedFrequency ?? 0) + Number(payload.count ?? 1));
+    return { ...pendingResult, isFullyCompleted: progress >= frequency, newCompletedFrequency: progress };
+  }
+  return pendingResult;
 }
 
 export function createTask(payload: Record<string, unknown>) {
   const tempId = (payload.id as string | undefined) ?? `local_${generateMutationId()}`;
   return call<{ success: boolean; task: { id: string } }>(
-    "/api/tasks/create",
-    "POST",
-    { ...payload, id: tempId },
-    { operation: "CREATE_TASK", entityId: tempId, optimisticResult: { success: true, task: { id: tempId } } }
+    "CREATE_TASK", { ...payload, id: tempId }, tempId, { success: true, task: { id: tempId } }
   );
 }
 
@@ -78,39 +58,20 @@ export function completeTask(payload: {
   durationMet?: boolean;
   count?: number;
 }) {
-  return call<CompleteResponse>("/api/tasks/complete", "POST", payload, {
-    operation: "COMPLETE_TASK",
-    entityId: payload.taskId,
-    optimisticResult: {
-      success: true,
-      isFullyCompleted: true,
-      newCompletedFrequency: payload.count ?? 1,
-      xpGained: 0,
-      coinsGained: 0,
-    } as unknown as CompleteResponse,
-  });
+  return call<CompleteResponse>("COMPLETE_TASK", payload, payload.taskId, {
+    success: true, isFullyCompleted: false, newCompletedFrequency: payload.count ?? 1,
+    xpGained: 0, coinsGained: 0,
+  } as CompleteResponse);
 }
 
 export function uncompleteTask(taskId: string, count = 1) {
-  return call<{ success: boolean }>("/api/tasks/uncomplete", "POST", { taskId, count }, {
-    operation: "UNCOMPLETE_TASK",
-    entityId: taskId,
-    optimisticResult: { success: true },
-  });
+  return call("UNCOMPLETE_TASK", { taskId, count }, taskId, { success: true });
 }
 
 export function deleteTask(taskId: string) {
-  return call<{ success: boolean }>("/api/tasks/delete", "DELETE", { taskId }, {
-    operation: "DELETE_TASK",
-    entityId: taskId,
-    optimisticResult: { success: true },
-  });
+  return call("DELETE_TASK", { taskId }, taskId, { success: true });
 }
 
 export function updateTask(payload: Record<string, unknown> & { taskId: string }) {
-  return call<{ success: boolean }>("/api/tasks/update", "PATCH", payload, {
-    operation: "UPDATE_TASK",
-    entityId: payload.taskId,
-    optimisticResult: { success: true },
-  });
+  return call("UPDATE_TASK", payload, payload.taskId, { success: true });
 }

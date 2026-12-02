@@ -13,6 +13,7 @@ import { setActiveOfflineUserId } from "./taskApi";
 export default function SyncStatusBadge({ userId }: { userId: string }) {
   const [status, setStatus] = useState<SyncStatusSnapshot | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [showConflicts, setShowConflicts] = useState(false);
 
   const refresh = async () => {
@@ -30,7 +31,10 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
     try {
       const s = await synchronizeNow(userId);
       setStatus(s);
+      setSyncError(null);
       if (s.conflicts.length > 0) setShowConflicts(true);
+    } catch (error) {
+      setSyncError(error instanceof Error ? error.message : "Synchronization failed");
     } finally {
       setSyncing(false);
     }
@@ -45,6 +49,7 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
   useEffect(() => {
     setActiveOfflineUserId(userId);
     void refresh();
+    void handleSync();
 
     const onOnline = () => void handleSync();
     const onOffline = () => void refresh();
@@ -59,7 +64,7 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
     window.addEventListener("offline", onOffline);
     window.addEventListener("gitgud:sync-updated", onSyncUpdated);
     document.addEventListener("visibilitychange", onVisibility);
-    const timer = window.setInterval(() => void refresh(), 30_000);
+    const timer = window.setInterval(() => void handleSync(), 30_000);
 
     return () => {
       window.removeEventListener("online", onOnline);
@@ -67,6 +72,7 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
       window.removeEventListener("gitgud:sync-updated", onSyncUpdated);
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(timer);
+      setActiveOfflineUserId(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
@@ -81,14 +87,14 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
       <button
         type="button"
         onClick={() => (hasConflict ? setShowConflicts(true) : void handleSync())}
-        title={
+        title={syncError ?? (
           status.delayedWarning
             ? "Offline for >10 minutes. Changes are saved locally and will sync when reconnected."
-            : hasConflict
+            : syncError ? "Sync failed" : hasConflict
               ? "Click to resolve sync conflicts"
               : status.lastSyncAt
                 ? `Last synced: ${new Date(status.lastSyncAt).toLocaleTimeString()}`
-                : "Click to synchronize"
+                : "Click to synchronize")
         }
         className="fixed top-3 right-3 z-40 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md transition hover:bg-black/80"
       >
@@ -104,7 +110,7 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
         <span>
           {syncing
             ? "Syncing..."
-            : hasConflict
+            : syncError ? "Sync failed" : hasConflict
               ? `Conflict (${status.conflicts.length})`
               : status.delayedWarning
                 ? `Offline >10m (${status.pendingCount})`
@@ -129,6 +135,7 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
               {status.conflicts.map((c) => (
                 <div key={c.clientMutationId} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
                   <p className="font-medium text-amber-200">{c.operation} — {c.entityId}</p>
+                  <p>{c.lastError}</p>
                   <p className="mt-1 text-white/70">Local title: {String(c.payload.title ?? "(unchanged)")}</p>
                   <p className="text-white/70">Server title: {String(c.conflictServerTask?.title ?? "(unknown)")}</p>
                   <div className="mt-2.5 flex gap-2">

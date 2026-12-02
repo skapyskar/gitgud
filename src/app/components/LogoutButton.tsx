@@ -2,13 +2,11 @@
 
 import { signOut } from "next-auth/react";
 import { LogOut } from "lucide-react";
-import { clearAccountData } from "@/lib/offline/db";
-import { getActiveOfflineUserId } from "../dashboard/components/taskApi";
+import { setActiveOfflineUserId } from "../dashboard/components/taskApi";
 
 export default function LogoutButton() {
   const handleLogout = async () => {
-    const uid = getActiveOfflineUserId();
-    if (uid) await clearAccountData(uid);
+    setActiveOfflineUserId(null);
     await signOut({ callbackUrl: "/" });
   };
 
@@ -19,7 +17,7 @@ export default function LogoutButton() {
       title="Sign out"
     >
       <LogOut className="w-3.5 h-3.5" />
-      <span className="hidden sm:inline">Save &amp; quit</span>
+      <span className="hidden sm:inline">Sign out</span>
     </button>
   );
 }

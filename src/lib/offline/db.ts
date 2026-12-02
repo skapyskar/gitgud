@@ -10,6 +10,7 @@ export interface OutboxMutation {
   retries: number;
   nextRetryAt?: number;
   lastError?: string;
+  rejected?: boolean;
   conflictServerTask?: Record<string, unknown>;
 }
 
@@ -35,20 +36,37 @@ function openUserDb(userId: string): Promise<IDBDatabase> {
   });
 }
 
-async function withStore<T>(
-  userId: string,
-  storeName: string,
-  mode: IDBTransactionMode,
-  fn: (store: IDBObjectStore) => IDBRequest<T>
+// IDB requests can succeed before quota checks or disk writes abort the
+// enclosing transaction. Expose only committed results to callers.
+export async function localTransaction<T>(
+  userId: string, stores: string[], mode: IDBTransactionMode,
+  run: (tx: IDBTransaction) => (() => T)
 ): Promise<T> {
   const db = await openUserDb(userId);
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, mode);
-    const store = tx.objectStore(storeName);
-    const req = fn(store);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(stores, mode);
+      tx.onabort = () => reject(tx.error ?? new Error("Local transaction aborted"));
+      try {
+        const result = run(tx);
+        tx.oncomplete = () => resolve(result());
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function withStore<T>(
+  userId: string, name: string, mode: IDBTransactionMode,
+  fn: (store: IDBObjectStore) => IDBRequest<T>
+) {
+  return localTransaction(userId, [name], mode, tx => {
+    const req = fn(tx.objectStore(name));
+    return () => req.result;
   });
 }
 
@@ -76,31 +94,16 @@ export async function setMeta<T = unknown>(userId: string, key: string, value: T
 
 export async function putTasks(userId: string, tasks: Array<Record<string, unknown>>): Promise<void> {
   if (tasks.length === 0) return;
-  const db = await openUserDb(userId);
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction("tasks", "readwrite");
-    const store = tx.objectStore("tasks");
-    for (const t of tasks) store.put(t);
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => reject(tx.error);
+  await localTransaction(userId, ["tasks"], "readwrite", tx => {
+    for (const task of tasks) tx.objectStore("tasks").put(task);
+    return () => undefined;
   });
 }
 
 export async function deleteLocalTasks(userId: string, taskIds: string[]): Promise<void> {
-  if (taskIds.length === 0) return;
-  const db = await openUserDb(userId);
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction("tasks", "readwrite");
-    const store = tx.objectStore("tasks");
-    for (const id of taskIds) store.delete(id);
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => reject(tx.error);
+  await localTransaction(userId, ["tasks"], "readwrite", tx => {
+    for (const id of taskIds) tx.objectStore("tasks").delete(id);
+    return () => undefined;
   });
 }
 
@@ -110,16 +113,9 @@ export async function getLocalTasks(userId: string): Promise<Array<Record<string
 
 export async function putDayLogs(userId: string, dayLogs: Array<Record<string, unknown>>): Promise<void> {
   if (dayLogs.length === 0) return;
-  const db = await openUserDb(userId);
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction("dayLogs", "readwrite");
-    const store = tx.objectStore("dayLogs");
-    for (const d of dayLogs) store.put(d);
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => reject(tx.error);
+  await localTransaction(userId, ["dayLogs"], "readwrite", tx => {
+    for (const log of dayLogs) tx.objectStore("dayLogs").put(log);
+    return () => undefined;
   });
 }
 
