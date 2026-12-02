@@ -141,6 +141,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
       templateId: null,
       isCompleted: false,
       completedAt: null,
+      version: 1,
       basePoints: 10,
       xpWorth: 10,
       isBonus: false,
@@ -302,6 +303,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
     return (
       <div
         key={task.id}
+        data-task-id={task.id}
         className={`group relative r-lg chip chip-hover border-l-[3px] ${TIER_STYLE[task.tier].border} transition-all px-4 py-3 ${expired ? "opacity-45" : ""}`}
       >
         <div className="flex items-start gap-3">
@@ -326,6 +328,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-medium text-ink truncate">{task.title}</span>
+              {"_pendingLocal" in task && task._pendingLocal === true && <span className="text-xs text-ink3">Pending sync</span>}
               {isHabit && (
                 <span className="flex items-center gap-1 text-[10px] font-semibold text-hab bg-hab/10 ring-1 ring-inset ring-hab/30 rounded-full px-2 py-0.5">
                   <Repeat className="w-3 h-3" /> habit
@@ -361,7 +364,8 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
                   return (
                     <button
                       key={idx}
-                      disabled={!clickable}
+                      aria-label={filled ? `Undo completion ${idx + 1}` : `Log completion ${idx + 1}`}
+                      disabled={!clickable || (filled && isVirtualHabit)}
                       onClick={() => {
                         if (idx === done) requestComplete(item);
                         else if (filled && idx === done - 1 && !isVirtualHabit) handleUncomplete(task);

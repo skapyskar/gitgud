@@ -8,7 +8,10 @@
  *
  * 🟢 You can import this file directly.
  */
+export type * from './models/TaskChangeClock'
+export type * from './models/TaskChange'
 export type * from './models/User'
+export type * from './models/TaskReward'
 export type * from './models/Task'
 export type * from './models/DayLog'
 export type * from './models/InventoryItem'
@@ -25,4 +28,7 @@ export type * from './models/FamDailyStat'
 export type * from './models/Account'
 export type * from './models/Session'
 export type * from './models/VerificationToken'
+export type * from './models/SyncMutation'
+export type * from './models/AssistantActionLog'
+export type * from './models/TaskTombstone'
 export type * from './commonInputTypes'

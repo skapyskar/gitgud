@@ -29,8 +29,8 @@ export * from "./enums"
  * @example
  * ```
  * const prisma = new PrismaClient()
- * // Fetch zero or more Users
- * const users = await prisma.user.findMany()
+ * // Fetch zero or more TaskChangeClocks
+ * const taskChangeClocks = await prisma.taskChangeClock.findMany()
  * ```
  * 
  * Read more in our [docs](https://pris.ly/d/client).
@@ -40,10 +40,25 @@ export type PrismaClient<LogOpts extends Prisma.LogLevel = never, OmitOpts exten
 export { Prisma }
 
 /**
+ * Model TaskChangeClock
+ * 
+ */
+export type TaskChangeClock = Prisma.TaskChangeClockModel
+/**
+ * Model TaskChange
+ * 
+ */
+export type TaskChange = Prisma.TaskChangeModel
+/**
  * Model User
  * 
  */
 export type User = Prisma.UserModel
+/**
+ * Model TaskReward
+ *
+ */
+export type TaskReward = Prisma.TaskRewardModel
 /**
  * Model Task
  * 
@@ -124,3 +139,18 @@ export type Session = Prisma.SessionModel
  * 
  */
 export type VerificationToken = Prisma.VerificationTokenModel
+/**
+ * Model SyncMutation
+ * 
+ */
+export type SyncMutation = Prisma.SyncMutationModel
+/**
+ * Model AssistantActionLog
+ * 
+ */
+export type AssistantActionLog = Prisma.AssistantActionLogModel
+/**
+ * Model TaskTombstone
+ * 
+ */
+export type TaskTombstone = Prisma.TaskTombstoneModel

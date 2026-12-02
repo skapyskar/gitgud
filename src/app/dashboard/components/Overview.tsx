@@ -167,9 +167,8 @@ export default function Overview({
     if (res?.success) {
       celebrate(res);
       router.refresh();
-    } else {
-      setOptimisticallyDone((cur) => cur.filter((id) => id !== m.id));
     }
+    if (!res?.isFullyCompleted) setOptimisticallyDone((cur) => cur.filter((id) => id !== m.id));
     setBusyIds((cur) => cur.filter((id) => id !== m.id));
   };
 

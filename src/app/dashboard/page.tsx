@@ -3,7 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { ensureTodayLog } from "@/lib/api";
-import { dayStart } from "@/lib/dates";
+import { dayLogKey, dayStart } from "@/lib/dates";
 import { computeFamRankingScore, famMemberContribution, getFamGlobalRank } from "@/lib/fam";
 import { levelFromXP } from "@/lib/gamification";
 import RewardProvider from "../components/RewardLayer";
@@ -139,7 +139,7 @@ export default async function DashboardPage() {
           streakDays: user.streakDays,
           coins: user.coins,
         }}
-        dayLogs={user.dayLogs}
+        dayLogs={user.dayLogs.map(log => ({ ...log, dateKey: dayLogKey(log.date) }))}
         backlogTasks={user.tasks.filter((t) => t.type === "BACKLOG")}
         weeklyTemplates={user.tasks.filter((t) => t.type === "WEEKLY")}
         dailyTasks={user.tasks.filter((t) => t.type === "DAILY" && t.scheduledDate)}

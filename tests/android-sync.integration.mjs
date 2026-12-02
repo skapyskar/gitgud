@@ -1,0 +1,149 @@
+// Use a disposable emulator, loopback HTTPS mobile build, and isolated web test backend.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
+import { chromium, request } from "playwright-core";
+
+const app = "com.gitgud.app";
+const serial = process.env.GITGUD_TEST_EMULATOR;
+assert.match(serial ?? "", /^emulator-\d+$/);
+const origin = new URL(process.env.GITGUD_TEST_ORIGIN);
+assert.equal(origin.hostname, "127.0.0.1");
+const adb = (...args) => execFileSync("adb", ["-s", serial, ...args], { encoding: "utf8" }).trim();
+const connections = [];
+const port = process.env.GITGUD_WEBVIEW_DEBUG_PORT ?? "9227";
+
+async function until(fn, message) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      const result = await fn();
+      if (result) return result;
+    } catch { /* WebView may still be starting. */ }
+    await wait(500);
+  }
+  throw new Error(message);
+}
+
+async function open() {
+  adb("shell", "am", "start", "-n", app + "/.MainActivity");
+  const processId = await until(() => adb("shell", "pidof", app).split(" ")[0], "App process missing");
+  adb("forward", "tcp:" + port, "localabstract:webview_devtools_remote_" + processId);
+  const browser = await until(async () => {
+    const response = await fetch("http://127.0.0.1:" + port + "/json");
+    if ((await response.json()).length) return chromium.connectOverCDP("http://127.0.0.1:" + port, { noDefaults: true });
+  }, "WebView debug endpoint missing");
+  connections.push(browser);
+  return browser.contexts()[0].pages()[0];
+}
+
+const lossTrace = process.env.GITGUD_TEST_LOSS_TRACE;
+const web = await request.newContext({ baseURL: origin.href });
+const username = "qa" + randomUUID().replaceAll("-", "").slice(0, 12);
+const password = randomUUID() + "Za1!";
+const title = "Cross-device acceptance";
+try {
+  assert.equal(adb("shell", "pm", "clear", app), "Success");
+  assert.equal((await web.post("/api/auth/signup", { data: { username, password } })).status(), 200);
+  const created = await web.post("/api/tasks/create", { data: { title, type: "DAILY", tier: "A",
+    frequency: 2, scheduledDate: new Date().toISOString() } });
+  assert.equal(created.status(), 200);
+  const task = (await created.json()).task;
+  let page = await open();
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const row = () => page.locator(`[data-task-id="${task.id}"]`);
+  await row().getByText("0/2", { exact: true }).waitFor();
+  adb("shell", "cmd", "connectivity", "airplane-mode", "enable");
+  adb("shell", "svc", "wifi", "disable");
+  await page.waitForFunction(() => !navigator.onLine);
+  await row().getByRole("button", { name: "Log completion 1" }).click({ force: true });
+  await row().getByText("1/2", { exact: true }).waitFor();
+  await row().getByText("Pending sync", { exact: true }).waitFor();
+  adb("shell", "am", "force-stop", app);
+  page = await open();
+  await row().getByText("1/2", { exact: true }).waitFor();
+  await row().getByText("Pending sync", { exact: true }).waitFor();
+  adb("shell", "cmd", "connectivity", "airplane-mode", "disable");
+  adb("shell", "svc", "wifi", "enable");
+  await row().getByText("Pending sync", { exact: true }).waitFor({ state: "hidden", timeout: 60000 });
+  const session = await (await web.get("/api/auth/session")).json();
+  const state = await (await web.get("/api/sync/pull", { headers: { "X-GitGud-Account": session.user.id } })).json();
+  const serverTask = state.tasks.find(t => t.id === task.id);
+  assert.equal(serverTask.completedFrequency, 1);
+  assert.equal(state.user.xp, 30);
+  assert.equal(state.user.coins, 3);
+  assert.equal(state.user.streakDays, 1);
+  assert.equal(state.dayLogs[0].totalXP, 30);
+  assert.equal(state.dayLogs[0].tasksDone, 0);
+  if (lossTrace) {
+    const trace = readFileSync(lossTrace, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    assert.deepEqual(trace.slice(0, 2).map(e => e.dropped), [true, false]);
+    assert.equal(trace[0].mutationId, trace[1].mutationId);
+  }
+
+  const conflictTitle = "Updated on web";
+  const headers = { "X-GitGud-Account": session.user.id };
+  async function offline() {
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable");
+    adb("shell", "svc", "wifi", "disable");
+    await page.waitForFunction(() => !navigator.onLine);
+  }
+  function online() {
+    adb("shell", "cmd", "connectivity", "airplane-mode", "disable");
+    adb("shell", "svc", "wifi", "enable");
+  }
+  await offline();
+  await row().getByRole("button", { name: "Undo completion 1" }).click({ force: true });
+  await row().getByText("0/2", { exact: true }).waitFor();
+  assert.equal((await web.patch("/api/tasks/update", { data: { taskId: task.id, title: conflictTitle,
+    expectedVersion: serverTask.version } })).status(), 200);
+  online();
+  await page.getByRole("button", { name: "Keep Server" }).click({ timeout: 60000 });
+  await row().getByText(conflictTitle, { exact: true }).waitFor();
+  await row().getByText("1/2", { exact: true }).waitFor();
+  await offline();
+  await row().getByTitle("Delete").click({ force: true });
+  await page.getByText("Delete", { exact: true }).click();
+  await row().waitFor({ state: "hidden" });
+  adb("shell", "am", "force-stop", app);
+  page = await open();
+  await page.getByText(/Offline.*\(1\)/).waitFor();
+  assert.equal(await row().count(), 0);
+  online();
+  await page.getByRole("button", { name: "Synced", exact: true }).waitFor({ timeout: 60000 });
+  const deleted = await (await web.get("/api/sync/pull", { headers })).json();
+  assert.ok(deleted.deletedTaskIds.includes(task.id));
+  assert.equal(deleted.user.xp, 0);
+  assert.equal(deleted.user.coins, 0);
+  if (process.env.GITGUD_TEST_MIC_PERMISSION === "1") {
+    await page.getByRole("button", { name: "Open GitGud Voice Assistant" }).click();
+    async function permissionButton(id) {
+      const location = await until(() => {
+        adb("shell", "uiautomator", "dump", "/data/local/tmp/gitgud-permission.xml");
+        const tree = adb("shell", "cat", "/data/local/tmp/gitgud-permission.xml");
+        return tree.match(new RegExp(id + '[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"'));
+      }, "Microphone permission prompt missing");
+      const [, left, top, right, bottom] = location.map(Number);
+      adb("shell", "input", "tap", String((left + right) / 2), String((top + bottom) / 2));
+    }
+    await page.getByTitle("Speak", { exact: true }).click();
+    await permissionButton("permission_deny_button");
+    await page.getByText(/Microphone permission denied/).waitFor();
+    await page.getByTitle("Speak", { exact: true }).click();
+    await permissionButton("permission_allow_foreground_only_button");
+    await until(() => /android.permission.RECORD_AUDIO: granted=true/.test(adb("shell", "dumpsys", "package", app)),
+      "Microphone permission was not granted");
+    const services = adb("shell", "pm", "query-services", "-a", "android.speech.RecognitionService");
+    if (services.includes("No services found")) await page.getByText(/Speech recognition unavailable/).waitFor();
+  }
+  console.log("Android verified force-stop recovery, reward convergence, conflict resolution, and offline deletion");
+} finally {
+  adb("shell", "cmd", "connectivity", "airplane-mode", "disable");
+  adb("shell", "svc", "wifi", "enable");
+  if (connections.length) adb("forward", "--remove", "tcp:" + port);
+  await web.dispose();
+  await Promise.allSettled(connections.map(browser => browser.close()));
+}

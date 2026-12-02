@@ -1,0 +1,37 @@
+# GitGud on Android
+
+Capacitor loads a bundled React build of the GitGud dashboard, themes and focus media. Its native bridge sends API requests to the HTTPS origin configured at build time. The backend uses its database session, and the bridge keeps the session cookie out of JavaScript. The local IndexedDB snapshot and mutation queue are scoped to the account. Signing out clears the native session and preserves the account queue for its next sign-in.
+
+Use Node 24, JDK 21, Android SDK 37 and the repository Gradle wrapper. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. Deploy the API and apply Prisma migrations in the target environment first.
+
+```sh
+npm ci
+GITGUD_API_ORIGIN=https://your-gitgud-host.example npm run mobile:build
+android/gradlew -p android assembleDebug
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Use an existing GitGud username and password or tap Continue with Google. Google opens the system browser and uses the existing web OAuth configuration. Tap Open GitGud to finish signing in to the app. New username and password setup uses the website. First sign-in needs connectivity. Fam operations and provider-backed chat require connectivity. Android speech input depends on the installed recognition service and the microphone permission. The app ID is `com.gitgud.app`.
+
+## Disposable emulator acceptance test
+
+Run Next.js on `127.0.0.1:3387` against a disposable PostgreSQL database with migrations applied. Start a disposable emulator. The test clears GitGud data only on the explicitly selected emulator.
+
+```sh
+export GITGUD_ANDROID_FIXTURE="$(mktemp -d)"
+export GITGUD_TEST_ORIGIN=http://127.0.0.1:3387
+export GITGUD_TEST_EMULATOR=emulator-5570
+export GITGUD_TEST_TLS_KEY="$GITGUD_ANDROID_FIXTURE/key.pem"
+export GITGUD_TEST_TLS_CERT="$GITGUD_ANDROID_FIXTURE/cert.pem"
+export GITGUD_TEST_LOSS_TRACE="$GITGUD_ANDROID_FIXTURE/loss.ndjson"
+
+bash tests/helpers/build-android-test-apk.sh
+adb -s "$GITGUD_TEST_EMULATOR" reverse tcp:3443 tcp:3443
+adb -s "$GITGUD_TEST_EMULATOR" install -r "$GITGUD_ANDROID_FIXTURE/emulator-debug.apk"
+node tests/helpers/android-test-relay.mjs &
+relay_pid=$!
+GITGUD_TEST_MIC_PERMISSION=1 node tests/android-sync.integration.mjs
+kill "$relay_pid"
+```
+
+The temporary Gradle overlay limits the QA certificate to loopback in the fixture APK. Use the normal build above for a deployment APK. The relay forwards the first sync push to Next.js and drops its response after PostgreSQL commits. Restart the relay with a fresh trace path for each test run.

@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireUser } from "@/lib/api";
+import { runAssistantTurn, type ConversationTurn } from "@/lib/assistant/provider";
+import type { SceneContext } from "@/lib/assistant/tools";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+export async function POST(req: NextRequest) {
+  const auth = await requireUser();
+  if (auth.error) return auth.error;
+  if (req.headers.get("X-GitGud-Account") !== auth.user.id) {
+    return NextResponse.json({ error: "Session account changed. Sign in again to continue." }, { status: 403 });
+  }
+
+  const rl = checkRateLimit(`assistant:${auth.user.id}`, 30, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Rate limit exceeded. Please wait before sending more assistant requests." },
+      { status: 429 }
+    );
+  }
+
+  const body = (await req.json().catch(() => null)) as {
+    message?: string;
+    scene?: SceneContext;
+    history?: ConversationTurn[];
+  } | null;
+
+  if (!body?.message || typeof body.message !== "string") {
+    return NextResponse.json({ error: "Message is required" }, { status: 400 });
+  }
+
+  const inputScene = body.scene;
+  const start = Date.parse(inputScene?.availability?.start ?? "");
+  const end = Date.parse(inputScene?.availability?.end ?? "");
+  const scene: SceneContext = {
+    screen: typeof inputScene?.screen === "string" ? inputScene.screen.slice(0, 40) : "overview",
+    selectedTaskId: typeof inputScene?.selectedTaskId === "string" ? inputScene.selectedTaskId.slice(0, 100) : null,
+    activeDate: typeof inputScene?.activeDate === "string" ? inputScene.activeDate.slice(0, 40) : null,
+    pendingSyncCount: Number.isSafeInteger(inputScene?.pendingSyncCount) ? inputScene?.pendingSyncCount : undefined,
+    timeZone: typeof inputScene?.timeZone === "string" ? inputScene.timeZone.slice(0, 100) : undefined,
+    availability: start < end && end - start <= 86_400_000
+      ? { start: new Date(start).toISOString(), end: new Date(end).toISOString() } : undefined,
+  };
+  const response = await runAssistantTurn(
+    auth.user.id,
+    body.message.slice(0, 2000),
+    scene,
+    Array.isArray(body.history) ? body.history : []
+  );
+  return NextResponse.json({ success: true, ...response });
+}

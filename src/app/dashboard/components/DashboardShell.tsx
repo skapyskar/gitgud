@@ -12,6 +12,9 @@ import TheGrind from "./TheGrind";
 import { levelFromXP } from "@/lib/gamification";
 import type { FamSummaryData } from "../../fam/components/FamSummaryCard";
 import FamPageClient from "../../fam/components/FamPageClient";
+import SyncStatusBadge from "./SyncStatusBadge";
+import VoiceAssistantDock from "./VoiceAssistantDock";
+import { getOfflineSnapshot, hydrateLocalSnapshot } from "@/lib/offline/syncEngine";
 
 interface DashboardShellProps {
   user: { id: string; name: string | null; username: string | null; email: string; xp: number; streakDays: number; coins: number };
@@ -19,6 +22,7 @@ interface DashboardShellProps {
   backlogTasks: Task[];
   weeklyTemplates: Task[];
   dailyTasks: Task[];
+  cacheServerProps?: boolean;
   isGitHubLinked: boolean;
   famSummary: FamSummaryData | null;
 }
@@ -27,11 +31,51 @@ interface DashboardShellProps {
  * Three-page snap-scroll dashboard: Overview (clock, missions, momentum,
  * profile, audio dock) flows into The Grind (habits, brain dump), then Fam.
  */
-export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemplates, dailyTasks, famSummary }: DashboardShellProps) {
+export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemplates, dailyTasks, famSummary, cacheServerProps = true }: DashboardShellProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { skin, customBg } = useTheme();
   const [activePage, setActivePage] = useState<0 | 1 | 2>(0);
+  const [progress, setProgress] = useState<{ userId: string; xp: number; streakDays: number; dayLogs: DayLog[] } | null>(null);
+  const [hydratedDaily, setHydratedDaily] = useState<Task[]>(dailyTasks);
+  const [hydratedBacklog, setHydratedBacklog] = useState<Task[]>(backlogTasks);
+  const [hydratedWeekly, setHydratedWeekly] = useState<Task[]>(weeklyTemplates);
+
+  useEffect(() => {
+    let cancelled = false;
+    const update = async () => {
+      const snapshot = await getOfflineSnapshot(user.id);
+      if (cancelled) return;
+      const tasks = snapshot.tasks as unknown as Task[];
+      const profile = snapshot.userProfile;
+      if (profile?.id === user.id && typeof profile.xp === "number" && typeof profile.streakDays === "number") {
+        setProgress({ userId: user.id, xp: profile.xp, streakDays: profile.streakDays,
+          dayLogs: snapshot.dayLogs as unknown as DayLog[] });
+      }
+      setHydratedDaily(tasks.filter(task => task.type === "DAILY" && task.scheduledDate));
+      setHydratedWeekly(tasks.filter(task => task.type === "WEEKLY"));
+      setHydratedBacklog(tasks.filter(task => task.type === "BACKLOG"));
+    };
+    const refresh = () => { void update().catch(() => {}); };
+    window.addEventListener("gitgud:sync-updated", refresh);
+    (async () => {
+      try {
+        if (cacheServerProps) await hydrateLocalSnapshot(user.id, {
+          tasks: [...dailyTasks, ...backlogTasks, ...weeklyTemplates] as unknown as Array<Record<string, unknown>>,
+          dayLogs: dayLogs as unknown as Array<Record<string, unknown>>,
+          userProfile: user as unknown as Record<string, unknown>,
+          famSummary: famSummary as unknown as Record<string, unknown> | null,
+        });
+        await update();
+      } catch {
+        // Render current server props when local storage is unavailable.
+      }
+    })();
+    return () => {
+      cancelled = true;
+      window.removeEventListener("gitgud:sync-updated", refresh);
+    };
+  }, [user, dailyTasks, backlogTasks, weeklyTemplates, dayLogs, famSummary, cacheServerProps]);
 
   const dashRef = useRef<HTMLDivElement>(null);
   const grindRef = useRef<HTMLDivElement>(null);
@@ -39,7 +83,9 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
   const famRef = useRef<HTMLDivElement>(null);
   const auroraRef = useRef<HTMLDivElement>(null);
 
-  const level = levelFromXP(user.xp);
+  const accountProgress = progress?.userId === user.id ? progress : null;
+  const xp = accountProgress?.xp ?? user.xp;
+  const level = levelFromXP(xp);
   const showAurora = !((skin === "custom" && !!customBg) || isWallpaperSkin(skin));
 
   const scrollToRef = (ref: React.RefObject<HTMLDivElement | null>) => {
@@ -102,14 +148,16 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
         {showAurora && <div ref={auroraRef} className="aurora" />}
         <div className="noise" />
         <CursorFx />
+        <SyncStatusBadge userId={user.id} />
+        <VoiceAssistantDock userId={user.id} activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : "fam"} />
 
         <div ref={dashRef}>
           <Overview
-            user={{ name: user.name, username: user.username, email: user.email, xp: user.xp, streakDays: user.streakDays }}
-            dayLogs={dayLogs}
-            dailyTasks={dailyTasks}
-            weeklyTemplates={weeklyTemplates}
-            backlogTasks={backlogTasks}
+            user={{ name: user.name, username: user.username, email: user.email, xp, streakDays: accountProgress?.streakDays ?? user.streakDays }}
+            dayLogs={accountProgress?.dayLogs ?? dayLogs}
+            dailyTasks={hydratedDaily}
+            weeklyTemplates={hydratedWeekly}
+            backlogTasks={hydratedBacklog}
             famSummary={famSummary}
             onNavGrind={() => scrollToRef(grindRef)}
             onNavDump={() => scrollToRef(dumpRef)}
@@ -120,9 +168,9 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
         <div ref={grindRef}>
           <TheGrind
             level={level}
-            weeklyTemplates={weeklyTemplates}
-            backlogTasks={backlogTasks}
-            dailyTasks={dailyTasks}
+            weeklyTemplates={hydratedWeekly}
+            backlogTasks={hydratedBacklog}
+            dailyTasks={hydratedDaily}
             onNavDash={() => scrollToRef(dashRef)}
             dumpRef={dumpRef}
           />

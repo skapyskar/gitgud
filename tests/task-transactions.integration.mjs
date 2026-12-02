@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { createJiti } from "jiti";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+
+const url = new URL(process.env.GITGUD_TEST_DATABASE_URL ?? "");
+assert.ok(["127.0.0.1", "localhost"].includes(url.hostname) && url.pathname === "/gitgud_test",
+  "Integration tests require a local gitgud_test database");
+const jiti = createJiti(import.meta.url, { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } });
+const { PrismaClient } = await jiti.import("../prisma/generated/client.ts");
+const pool = new Pool({ connectionString: url.href });
+const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+globalThis.prisma = db;
+const { createTaskForUser, completeTaskForUser, uncompleteTaskForUser, deleteTaskForUser, updateTaskForUser } = await jiti.import("../src/lib/services/taskService.ts");
+const { processTaskMutation } = await jiti.import("../src/lib/services/taskMutation.ts");
+const user = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+try {
+  const { issueMobileCode, exchangeMobileCode } = await jiti.import("../src/lib/mobile-auth.ts");
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const code = await issueMobileCode(user.id, challenge);
+  assert.equal(await exchangeMobileCode(code, randomBytes(32).toString("base64url")), null);
+  const exchanges = await Promise.all([exchangeMobileCode(code, verifier), exchangeMobileCode(code, verifier)]);
+  const response = exchanges.find(Boolean);
+  assert.equal(exchanges.filter(Boolean).length, 1);
+  assert.deepEqual(await response.json(), { success: true, userId: user.id });
+  assert.match(response.headers.get("set-cookie"), /next-auth\.session-token=/);
+  const expiredMobileCode = await issueMobileCode(user.id, challenge);
+  await db.verificationToken.updateMany({ where: { identifier: `android:${challenge}:${user.id}` },
+    data: { expires: new Date(0) } });
+  assert.equal(await exchangeMobileCode(expiredMobileCode, verifier), null);
+  console.log("Verified Google session handoff challenge, expiry and concurrent replay");
+
+  const create = (title, options) => createTaskForUser(user.id, { title, tier: "A", ...options });
+  const task = await create("Concurrent completion");
+  const outcomes = await Promise.allSettled(Array.from({ length: 8 }, () => completeTaskForUser(user.id, task.id)));
+  assert.equal(outcomes.filter(r => r.status === "fulfilled").length, 1);
+  const tasks = await Promise.all([create("Partial", { frequency: 2 }), create("Other")]);
+  await Promise.all(tasks.map(t => completeTaskForUser(user.id, t.id)));
+  const profile = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+  assert.equal(profile.xp, 150);
+  assert.equal(profile.coins, 15);
+  assert.equal(profile.streakDays, 1);
+  const log = await db.dayLog.findFirstOrThrow({ where: { userId: user.id } });
+  assert.equal(log.tasksDone, 2);
+  assert.equal(log.totalXP, 150);
+  const undos = await Promise.allSettled([1, 2].map(() => uncompleteTaskForUser(user.id, task.id)));
+  assert.equal(undos.filter(r => r.status === "fulfilled").length, 1);
+  const weekly = await create("Weekly", { type: "WEEKLY", frequency: 2 });
+  await Promise.all([1, 2].map(() => completeTaskForUser(user.id, weekly.id)));
+  const instances = await db.task.findMany({ where: { userId: user.id, templateId: weekly.id } });
+  assert.equal(instances.length, 1);
+  assert.equal(instances[0].completedFrequency, 2);
+  assert.equal(instances[0].finalPoints, 70);
+  const mutation = {
+    clientMutationId: randomUUID(), operation: "COMPLETE_TASK", entityType: "TASK",
+    entityId: tasks[0].id, payload: { count: 1, expectedVersion: 2 },
+  };
+  const results = await Promise.all(Array.from({ length: 12 }, () => processTaskMutation(user.id, mutation)));
+  assert.equal(results[0].status, "APPLIED");
+  for (const result of results) assert.deepEqual(JSON.parse(JSON.stringify(result)), JSON.parse(JSON.stringify(results[0])));
+  const completed = await db.task.findUniqueOrThrow({ where: { id: tasks[0].id } });
+  assert.equal(completed.completedFrequency, 2);
+  assert.equal(completed.finalPoints, 60);
+  const reused = await processTaskMutation(user.id, { ...mutation, payload: { count: 2 } });
+  assert.equal(reused.status, "REJECTED");
+  for (const [payload, entityId, expected] of [
+    [mutation.payload, completed.id, "CONFLICT"],
+    [{}, randomUUID(), "REJECTED"],
+  ]) {
+    const attempt = { ...mutation, clientMutationId: randomUUID(), entityId, payload };
+    const first = await processTaskMutation(user.id, attempt);
+    assert.equal(first.status, expected);
+    const second = await processTaskMutation(user.id, attempt);
+    assert.deepEqual(second, JSON.parse(JSON.stringify(first)));
+  }
+  const other = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+  try {
+    assert.equal((await processTaskMutation(other.id, mutation)).status, "REJECTED");
+  } finally {
+    await db.user.delete({ where: { id: other.id } });
+  }
+  const divided = await create("Rounded coins", { tier: "B", frequency: 2 });
+  const before = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+  await completeTaskForUser(user.id, divided.id);
+  await completeTaskForUser(user.id, divided.id);
+  await deleteTaskForUser(user.id, divided.id);
+  const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+  assert.equal(after.xp, before.xp);
+  assert.equal(after.coins, before.coins);
+  const firstDay = new Date(2031, 1, 1);
+  const secondDay = new Date(2031, 1, 2);
+  const scheduled = await create("Move possible XP", { scheduledDate: firstDay });
+  await updateTaskForUser(user.id, { taskId: scheduled.id, scheduledDate: secondDay, tier: "S", allocatedDuration: 30 });
+  const possible = async date => (await db.dayLog.findUniqueOrThrow({
+    where: { userId_date: { userId: user.id, date } },
+  })).possibleXP;
+  assert.equal(await possible(firstDay), 0);
+  assert.equal(await possible(secondDay), 125);
+  await deleteTaskForUser(user.id, scheduled.id);
+  assert.equal(await possible(secondDay), 0);
+  const failedId = randomUUID();
+  // In the disposable database, reject just this receipt after the domain writes.
+  const constraint = "test_receipt_" + failedId.replaceAll("-", "");
+  await pool.query(`ALTER TABLE "SyncMutation" ADD CONSTRAINT "${constraint}" CHECK ("clientMutationId" <> '${failedId}')`);
+  const candidate = { ...mutation, clientMutationId: failedId, entityId: randomUUID(),
+    operation: "CREATE_TASK", payload: { title: "Rollback probe" } };
+  try {
+    await assert.rejects(processTaskMutation(user.id, candidate));
+    assert.equal(await db.task.count({ where: { id: candidate.entityId } }), 0);
+  } finally {
+    await pool.query(`ALTER TABLE "SyncMutation" DROP CONSTRAINT "${constraint}"`);
+  }
+  assert.equal((await processTaskMutation(user.id, candidate)).status, "APPLIED");
+  const { executeAssistantTool } = await jiti.import("../src/lib/assistant/tools.ts");
+  const { approveChanges } = await jiti.import("../src/lib/assistant/approval.ts");
+  const scene = { screen: "overview" };
+  const ask = args => executeAssistantTool(user.id, "delete_task", args, scene);
+  const denied = await ask({ taskId: candidate.entityId, confirmed: true });
+  assert.equal(denied.ok, false);
+  const preview = await ask({ taskId: candidate.entityId });
+  assert.ok(preview.result.requiresConfirmation);
+  assert.ok(await db.task.findUnique({ where: { id: candidate.entityId } }));
+  await assert.rejects(approveChanges(other.id, preview.result.approvalId));
+  await approveChanges(user.id, preview.result.approvalId);
+  await assert.rejects(approveChanges(user.id, preview.result.approvalId));
+  assert.equal(await db.task.count({ where: { id: candidate.entityId } }), 0);
+  const { runAssistantTurn } = await jiti.import("../src/lib/assistant/provider.ts");
+  const originalFetch = globalThis.fetch;
+  const oldProvider = process.env.AI_PROVIDER;
+  const oldKey = process.env.AI_API_KEY;
+  process.env.AI_PROVIDER = "openai";
+  process.env.AI_API_KEY = "mock-provider-key";
+  let turns = 0;
+  globalThis.fetch = async () => {
+    turns++;
+    return Response.json({ choices: [{ message: { tool_calls: [{
+      id: "call-" + turns, type: "function", function: { name: "delete_task",
+        arguments: JSON.stringify({ taskId: weekly.id, ...(turns === 1 ? {} : { confirmed: true }) }) },
+    }] } }] });
+  };
+  try {
+    const response = await runAssistantTurn(user.id, "Request deletion", scene);
+    assert.equal(turns, 3);
+    assert.equal(response.toolResults[1].result.requiresConfirmation, true);
+    assert.equal(response.toolResults[2].ok, false);
+    assert.ok(await db.task.findUnique({ where: { id: weekly.id } }));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
+    if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
+  }
+  process.env.AI_PROVIDER = "gemini";
+  process.env.AI_API_KEY = "mock-provider-key";
+  let geminiTurns = 0;
+  globalThis.fetch = async (_url, options) => {
+    if (++geminiTurns === 1) return Response.json({ candidates: [{ content: { parts: [
+      { functionCall: { name: "get_fam_info", args: {} } },
+    ] } }] });
+    const body = JSON.parse(options.body);
+    assert.equal(body.contents.at(-1).parts[0].functionResponse.name, "get_fam_info");
+    return Response.json({ candidates: [{ content: { parts: [{ text: "No memberships" }] } }] });
+  };
+  try {
+    const response = await runAssistantTurn(user.id, "Show my Fams", scene);
+    assert.equal(response.reply, "No memberships");
+    assert.deepEqual(response.toolResults[1].result.memberships, []);
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    assert.match((await runAssistantTurn(user.id, "Create a task", scene)).reply, /provider could not finish/);
+    globalThis.fetch = async () => { throw new TypeError("Network interrupted"); };
+    assert.match((await runAssistantTurn(user.id, "Create a task", scene)).reply, /provider could not finish/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
+    if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
+  }
+  const expired = await ask({ taskId: weekly.id });
+  await db.assistantActionLog.update({ where: { id: expired.result.approvalId }, data: { createdAt: new Date(0) } });
+  await assert.rejects(approveChanges(user.id, expired.result.approvalId));
+  const scheduleTasks = await Promise.all([create("Plan A"), create("Plan B")]);
+  const plannedStart = Date.now() + 3600000;
+  const start = new Date(plannedStart).toISOString();
+  const end = new Date(plannedStart + 1800000).toISOString();
+  const sceneWithWindow = { ...scene, availability: { start, end: new Date(plannedStart + 10800000).toISOString() } };
+  const previewSchedule = items => executeAssistantTool(user.id, "apply_schedule_plan", { items }, sceneWithWindow);
+  const overlapping = await previewSchedule(scheduleTasks.map(t => ({ taskId: t.id, start, end })));
+  assert.equal(overlapping.ok, false);
+  const schedule = await previewSchedule(scheduleTasks.map((t, index) => ({ taskId: t.id,
+    start: new Date(plannedStart + index * 3600000).toISOString(),
+    end: new Date(plannedStart + index * 3600000 + 1800000).toISOString() })));
+  const constraintName = "test_schedule_" + randomUUID().replaceAll("-", "");
+  await pool.query(`ALTER TABLE "Task" ADD CONSTRAINT "${constraintName}" CHECK (id <> '${scheduleTasks[1].id}' OR "plannedStartTime" IS NULL)`);
+  try {
+    await assert.rejects(approveChanges(user.id, schedule.result.approvalId));
+    const unchanged = await db.task.findUniqueOrThrow({ where: { id: scheduleTasks[0].id } });
+    assert.equal(unchanged.plannedStartTime, null);
+  } finally {
+    await pool.query(`ALTER TABLE "Task" DROP CONSTRAINT "${constraintName}"`);
+  }
+  assert.equal((await approveChanges(user.id, schedule.result.approvalId)).appliedCount, 2);
+  console.log("Verified assistant deletion approval, expiry, wrong user and single consumption");
+  console.log("Verified receipt contention, replay, payload mismatch, ownership and rollback");
+  console.log("Concurrent task, weekly instance, partial reward and undo checks passed");
+} finally {
+  await db.user.delete({ where: { id: user.id } });
+  await db.$disconnect();
+  await pool.end();
+}

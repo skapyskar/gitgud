@@ -2,13 +2,14 @@ import { dayKey } from "@/lib/dates";
 
 export interface DayLogLike {
   date: Date | string;
+  dateKey?: string;
   totalXP: number;
 }
 
 /** date-key → totalXP for quick day lookups, missing days default to 0. */
 export function buildDayMap(dayLogs: DayLogLike[]): Map<string, number> {
   const map = new Map<string, number>();
-  for (const log of dayLogs) map.set(dayKey(new Date(log.date)), log.totalXP);
+  for (const log of dayLogs) map.set(log.dateKey ?? dayKey(new Date(log.date)), log.totalXP);
   return map;
 }
 

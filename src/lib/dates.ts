@@ -44,3 +44,15 @@ export function minutesUntil(target: Date, from: Date = new Date()): number {
 export function todayDayIndex(): number {
   return new Date().getDay();
 }
+
+/** Recover the business date for a PostgreSQL DATE stored from a server-local midnight. */
+export function dayLogKey(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  const day = date.getUTCDate();
+  const local = new Date(year, month, day);
+  if (local.toISOString().slice(0, 10) < date.toISOString().slice(0, 10)) {
+    local.setDate(day + 1);
+  }
+  return dayKey(local);
+}

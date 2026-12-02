@@ -73,7 +73,23 @@ enum FamChallengeStatus {
 
 // -------------------- MODELS --------------------
 
+model TaskChangeClock {
+  userId   String @id
+  revision BigInt
+  user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TaskChange {
+  userId   String
+  revision BigInt
+  taskId   String
+  user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, revision])
+}
+
 model User {
+  taskChangeClock TaskChangeClock?
+  taskChanges TaskChange[]
   id            String    @id @default(cuid())
   name          String?
   email         String    @unique
@@ -113,12 +129,29 @@ model User {
   challengesSent     FamChallenge[] @relation("ChallengeChallenger")
   challengesReceived FamChallenge[] @relation("ChallengeOpponent")
   wonChallenges      FamChallenge[] @relation("ChallengeWinner")
+  syncMutations      SyncMutation[]
+  assistantLogs      AssistantActionLog[]
+  taskTombstones     TaskTombstone[]
 
   @@index([email])
   @@index([username])
 }
 
+model TaskReward {
+  id BigInt @id @default(autoincrement())
+  taskId String
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  day DateTime
+  tier TaskTier
+  ticks Int
+  xp Int
+  coins Int
+  finished Boolean
+  @@index([taskId, id])
+}
+
 model Task {
+  rewards TaskReward[]
   id           String   @id @default(cuid())
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -163,6 +196,7 @@ model Task {
   
   frequency         Int        @default(1)      // How many times to complete?
   completedFrequency Int       @default(0)      // How many times completed so far?
+  version           Int        @default(1)      // Optimistic concurrency version
   
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -416,4 +450,47 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// --- Offline Sync & Voice Assistant Audit Models ---
+
+model SyncMutation {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientMutationId String
+  operation        String
+  entityType       String
+  entityId         String?
+  status           String   @default("APPLIED") // APPLIED | CONFLICT | REJECTED
+  responseJson     Json?
+  createdAt        DateTime @default(now())
+
+  @@unique([userId, clientMutationId])
+  @@index([userId, createdAt])
+}
+
+model AssistantActionLog {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  toolName   String
+  argsJson   Json
+  resultJson Json?
+  undoJson   Json?
+  undone     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model TaskTombstone {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId    String
+  deletedAt DateTime @default(now())
+
+  @@unique([userId, taskId])
+  @@index([userId, deletedAt])
 }

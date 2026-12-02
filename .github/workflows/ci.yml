@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/android-offline-voice-expansion]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gitgud_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/gitgud_test
+      GITGUD_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/gitgud_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma validate
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npx prisma migrate deploy
+      - run: node tests/task-transactions.integration.mjs
+      - run: npm test
+      - run: npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gitgud_test
+          NEXTAUTH_SECRET: ci-placeholder-secret
+          NEXTAUTH_URL: http://localhost:3000
+      - name: Enable TLS in the disposable PostgreSQL service
+        env:
+          PG_TEST_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec --user postgres "$PG_TEST_CONTAINER" sh -ec '
+            openssl req -new -x509 -nodes -days 1 -subj /CN=localhost               -keyout "$PGDATA/server.key" -out "$PGDATA/server.crt" >/dev/null 2>&1
+            chmod 600 "$PGDATA/server.key"
+            psql -d gitgud_test -c "ALTER SYSTEM SET ssl = on"
+            psql -d gitgud_test -c "SELECT pg_reload_conf()"
+          '
+      - run: npx playwright-core install --with-deps chromium
+      - name: Browser and PostgreSQL synchronization
+        env:
+          NEXTAUTH_SECRET: ci-placeholder-secret
+          NEXTAUTH_URL: http://127.0.0.1:3387
+          GITGUD_TEST_ORIGIN: http://127.0.0.1:3387
+        run: |
+          npm run dev -- --hostname 127.0.0.1 --port 3387 > /tmp/gitgud-next.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl --silent --fail "$GITGUD_TEST_ORIGIN/login" >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright-core"; console.log(chromium.executablePath())')" node tests/browser-sync.integration.mjs
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run mobile:build
+        env:
+          GITGUD_API_ORIGIN: https://gitgud.example.invalid
+      - run: android/gradlew -p android assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gitgud-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
