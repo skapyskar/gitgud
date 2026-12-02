@@ -77,6 +77,10 @@ try {
   assert.equal(authoritative.dayLogs[0].tasksDone, 0);
   assert.equal(authoritative.dayLogs[0].totalXP, 30);
   assert.deepEqual((await snapshot()).tasks[0], authoritative.tasks[0]);
+  const dashboard = await web.newPage();
+  await dashboard.goto("/dashboard");
+  await dashboard.locator(`[data-task-id="${id}"]`).getByText("1/2", { exact: true }).waitFor();
+  await dashboard.close();
   await phone.setOffline(true);
   await page.evaluate(id => api.updateTask({ taskId: id, title: "Offline title" }), id);
   const edited = await web.request.patch("/api/tasks/update", { data: { taskId: id, title: "Web title",
