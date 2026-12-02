@@ -6,4 +6,4 @@ Push and pull require both a valid database session and the expected account ID.
 
 A task trigger records per-account revisions under a transaction-held clock lock. Pull reads changed task IDs, current task rows and deletions in a repeatable-read transaction. Each page and its cursor commit together in IndexedDB. Progression, recent day logs and Fam memberships are refreshed with pull. Fam content and mutations still rely on the online APIs.
 
-The feed is retained indefinitely for now. Weekly templates and generated instances need further offline projection and conflict coverage. Existing browser tabs can recover from transient network loss. An offline cold start of the web application still requires an application shell cache.
+The feed is retained indefinitely for now. Offline habit completion uses a stable client instance ID and projects subsequent ticks onto that instance. Long-delayed habit completions and conflict resolution across different calendar days need further coverage. Existing browser tabs can recover from transient network loss. An offline cold start of the web application still requires an application shell cache.

@@ -66,8 +66,12 @@ export function projectTasks(
         plannedDate: payload.scheduledDate ?? new Date(createdAt).toISOString(),
         ...payload, id: entityId, userId, version: 1, completedFrequency: 0, isCompleted: false, _pendingLocal: true });
     } else if (task) {
-      if (operation === "UPDATE_TASK") tasks.set(entityId, { ...task, ...payload, version: Number(task.version ?? 1) + 1, _pendingLocal: true });
-      else {
+      if (operation === "UPDATE_TASK") {
+        const scheduled = payload.plannedDate !== undefined ? payload.plannedDate : payload.scheduledDate;
+        tasks.set(entityId, { ...task, ...payload,
+          ...(scheduled !== undefined && { scheduledDate: scheduled, plannedDate: scheduled ?? new Date(createdAt).toISOString() }),
+          version: Number(task.version ?? 1) + 1, _pendingLocal: true });
+      } else {
         const frequency = Number(task.frequency ?? 1);
         const delta = Number(payload.count ?? 1) * (operation === "COMPLETE_TASK" ? 1 : -1);
         const progress = Math.min(frequency, Math.max(0, Number(task.completedFrequency ?? 0) + delta));
