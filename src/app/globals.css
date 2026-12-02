@@ -626,13 +626,33 @@ html[data-mode="light"] .noise {
 /* The Android WebView reserves system bars before sizing this shell. */
 body:has(.mobile-dashboard) { overflow: hidden; overscroll-behavior: none; }
 .mobile-dashboard {
+  position: relative;
+  isolation: isolate;
   height: 100dvh;
   overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  background: var(--base);
+  background:
+    radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--acc) 19%, transparent), transparent 58%),
+    var(--base);
 }
+.mobile-dashboard[data-wallpaper]::before, .mobile-wallpaper-video {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mobile-dashboard[data-wallpaper]::before {
+  content: "";
+  z-index: -1;
+  background:
+    linear-gradient(color-mix(in srgb, var(--base) 64%, transparent), color-mix(in srgb, var(--base) 42%, transparent)),
+    var(--custom-bg-image, none) center / cover no-repeat;
+}
+.mobile-wallpaper-video { z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 .mobile-top, .mobile-nav { background: var(--base); padding: .5rem .75rem; }
+.mobile-dashboard[data-wallpaper] :is(.mobile-top, .mobile-nav) {
+  background: color-mix(in srgb, var(--base) 88%, transparent);
+}
 .mobile-dashboard:not([data-native]) .mobile-top { padding-top: calc(.5rem + env(safe-area-inset-top)); }
 .mobile-dashboard:not([data-native]) .mobile-nav { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
 .mobile-top { display: flex; align-items: center; border-bottom: 1px solid var(--line); }

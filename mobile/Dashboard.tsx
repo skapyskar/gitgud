@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { App } from "@capacitor/app";
 import { ArrowLeft, Calendar, Check, ChevronLeft, ChevronRight, Flame, Headphones, ListTodo, Plus, Sparkles, Users } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
@@ -6,7 +6,7 @@ import type DashboardShell from "../src/app/dashboard/components/DashboardShell"
 import { dayKey } from "../src/lib/dates";
 import { levelFromXP } from "../src/lib/gamification";
 import { completeTask, createTask, deleteTask, updateTask, uncompleteTask } from "../src/app/dashboard/components/taskApi";
-import { useTheme, SKIN_INFO } from "../src/app/components/theme";
+import { isWallpaperSkin, useTheme, SKIN_INFO } from "../src/app/components/theme";
 import { TaskTier } from "../prisma/generated/enums";
 import SyncStatusBadge from "../src/app/dashboard/components/SyncStatusBadge";
 import VoiceAssistantDock from "../src/app/dashboard/components/VoiceAssistantDock";
@@ -34,6 +34,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [tab, setTab] = useState<Tab>(() => !native && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("scrollTo") === "fam" ? "Fam" : "Today");
   const [section, setSection] = useState<"Quests" | "Habits" | "Backlog">("Quests");
   const [settings, setSettings] = useState(false);
+  const [wallpaperError, setWallpaperError] = useState("");
   const [progress, setProgress] = useState(false);
   const [editing, setEditing] = useState<Task | "new" | null>(null);
   const [editorSection, setEditorSection] = useState<"Details" | "Schedule">("Details");
@@ -44,7 +45,9 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [perPage, setPerPage] = useState(2);
   const rows = useRef<HTMLDivElement>(null);
   const busyTask = useRef<string | null>(null);
-  const { skin, mode, update } = useTheme();
+  const { skin, mode, customBg, update } = useTheme();
+  const customVideo = skin === "custom" && customBg?.type === "video" ? customBg.url : null;
+  const hasWallpaper = isWallpaperSkin(skin) || (skin === "custom" && customBg !== null);
   const today = dayKey();
   const todaysTasks = dailyTasks.filter(task => task.scheduledDate && dayKey(new Date(task.scheduledDate)) === today);
   const habitsDue = weeklyTemplates.filter(task => task.repeatDays?.split(",").includes(String(new Date().getDay())))
@@ -81,6 +84,31 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     setError("");
     setEditorSection("Details");
     setEditing(task);
+  }
+
+  function uploadWallpaper(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setWallpaperError("");
+    if (!file.type.startsWith("image/") || file.size > 2_500_000) {
+      setWallpaperError("Choose an image under 2.5 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setWallpaperError("Could not read this image.");
+    reader.onload = async () => {
+      const url = String(reader.result);
+      const image = new Image();
+      image.src = url;
+      try {
+        await image.decode();
+        update({ skin: "custom", customBg: { type: "image", url, persist: true } });
+      } catch {
+        setWallpaperError("This image format could not be opened.");
+      }
+    };
+    reader.readAsDataURL(file);
   }
 
   function runLocal(command: string): string | null {
@@ -171,7 +199,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const pages = Math.max(1, Math.ceil(items.length / perPage));
   const current = Math.min(page, pages - 1);
 
-  return <main className="mobile-dashboard text-ink" data-native={native || undefined}>
+  return <main className="mobile-dashboard text-ink" data-native={native || undefined} data-wallpaper={hasWallpaper || undefined}>
+    {customVideo && <video aria-hidden="true" src={customVideo} autoPlay muted loop playsInline className="mobile-wallpaper-video" />}
     <header className="mobile-top">
       <button className="text-lg font-display font-black tracking-tight" onClick={() => navigate("Today")}>GitGud</button>
       <div className="ml-auto flex items-center gap-2">
@@ -188,8 +217,14 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         <h1 className="text-2xl font-bold">{settings ? "Settings" : "Progress"}</h1>
         {settings ? <>
           <label className="grid gap-2 text-sm">Theme<select className={control} value={skin} onChange={e => update({ skin: e.target.value as typeof skin })}>
-            {Object.entries(SKIN_INFO).map(([id, info]) => <option key={id} value={id}>{info.label}</option>)}
+            {Object.entries(SKIN_INFO).map(([id, info]) => <option key={id} value={id}>{id === "custom" ? "Custom wallpaper" : info.label}</option>)}
           </select></label>
+          <label className={control + " relative grid place-items-center focus-within:outline focus-within:outline-acc"}>
+            Upload wallpaper
+            <input className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Upload wallpaper"
+              type="file" accept="image/*" onChange={uploadWallpaper} />
+          </label>
+          {wallpaperError && <p role="alert" className="glass r-md p-2 text-sm text-rosy">{wallpaperError}</p>}
           <button className={control} onClick={() => update({ mode: mode === "light" ? "dark" : "light" })}>{mode === "light" ? "Use dark mode" : "Use light mode"}</button>
           <button className={control} onClick={() => onSignOut ? onSignOut() : void signOut()}>Sign out</button>
         </> : <div className="glass r-xl p-4 grid gap-3">

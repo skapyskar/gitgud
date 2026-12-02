@@ -66,6 +66,9 @@ try {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const row = () => page.locator(`[data-task-id="${task.id}"]`);
   await row().getByText("0/2", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Account and appearance" }).click();
+  await page.getByRole("combobox", { name: "Theme" }).selectOption("wallpaper3");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   const tabs = page.getByRole("navigation", { name: "GitGud tabs" });
   await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
   await page.getByRole("region", { name: "Tasks", exact: true }).waitFor();
@@ -97,6 +100,15 @@ try {
   page = await open();
   await row().getByText("1/2", { exact: true }).waitFor();
   await row().getByText("Pending sync", { exact: true }).waitFor();
+  const wallpaper = await page.locator(".mobile-dashboard").evaluate(async element => {
+    const background = getComputedStyle(element, "::before").backgroundImage;
+    const image = new Image();
+    image.src = "/wallpaper3.jpg";
+    await image.decode();
+    return { background, width: image.naturalWidth };
+  });
+  assert.match(wallpaper.background, /wallpaper3\.jpg/);
+  assert.ok(wallpaper.width > 0);
   adb("shell", "cmd", "connectivity", "airplane-mode", "disable");
   adb("shell", "svc", "wifi", "enable");
   await row().getByText("Pending sync", { exact: true }).waitFor({ state: "hidden", timeout: 60000 });
