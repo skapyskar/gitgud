@@ -217,93 +217,112 @@ export async function resolveConflict(
   return synchronizeNow(userId);
 }
 
+async function pushNextBatch(userId: string, applied: Record<string, unknown>) {
+  const outbox = await getOutbox(userId);
+  const blockedEntities = new Set<string>();
+  const now = Date.now();
+  const pushable: OutboxMutation[] = [];
+
+  for (const m of outbox) {
+    if (m.conflictServerTask || m.rejected) {
+      if (m.entityId) blockedEntities.add(m.entityId);
+      continue;
+    }
+    if (m.entityId && blockedEntities.has(m.entityId)) continue;
+    if (m.nextRetryAt && m.nextRetryAt > now) {
+      if (m.entityId) blockedEntities.add(m.entityId);
+      continue;
+    }
+    pushable.push(m);
+    if (m.entityId) blockedEntities.add(m.entityId);
+    if (pushable.length === 100) break;
+  }
+
+  if (!pushable.length) return false;
+    let res: Response;
+    try {
+      res = await fetch("/api/sync/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
+      body: JSON.stringify({ mutations: pushable }),
+    });
+      if (res.status >= 500 || res.status === 429) throw new Error(`Temporary push failure (HTTP ${res.status})`);
+    } catch (error) {
+      for (const mutation of pushable) {
+        const retries = mutation.retries + 1;
+        await putOutboxMutation(userId, { ...mutation, retries, nextRetryAt: Date.now() + computeBackoffMs(retries),
+          lastError: "Upload interrupted. Waiting to retry." });
+      }
+      throw error;
+    }
+    if (!res.ok) throw new Error(`Push failed (HTTP ${res.status})`);
+      const json = (await res.json()) as {
+        results: Array<{
+          clientMutationId: string;
+          status: "APPLIED" | "DUPLICATE" | "CONFLICT" | "REJECTED";
+          data?: { serverTask?: Record<string, unknown> };
+          error?: string;
+        }>;
+      };
+      const expected = new Set(pushable.map(m => m.clientMutationId));
+      if (!Array.isArray(json.results) || json.results.length !== expected.size ||
+          !json.results.every(r => expected.delete(r.clientMutationId) && ["APPLIED", "CONFLICT", "REJECTED"].includes(r.status))) {
+        throw new Error("Invalid mutation acknowledgements");
+      }
+      for (const r of json.results) {
+        if (r.status === "APPLIED") {
+          applied[r.clientMutationId] = r.data;
+          const original = pushable.find(m => m.clientMutationId === r.clientMutationId);
+          if (!original) continue;
+          await localTransaction(userId, ["tasks", "outbox", "meta"], "readwrite", tx => {
+            const tasks = tx.objectStore("tasks");
+            const result = r.data as Record<string, unknown> | undefined;
+            const task = (result?.task ?? result) as Record<string, unknown> | undefined;
+            if (original.operation === "DELETE_TASK" && original.entityId) {
+              tasks.delete(original.entityId);
+              tx.objectStore("meta").put({ key: "deleted:" + original.entityId, value: true });
+            }
+            else if (task?.id) tasks.put(task);
+            else throw new Error("Missing authoritative task in acknowledgement");
+            tx.objectStore("outbox").delete(r.clientMutationId);
+            return () => undefined;
+          });
+        } else if (r.status === "CONFLICT") {
+          const orig = pushable.find((m) => m.clientMutationId === r.clientMutationId);
+          if (orig) {
+            await putOutboxMutation(userId, {
+              ...orig,
+              conflictServerTask: r.data?.serverTask ?? {},
+              lastError: r.error ?? "Version conflict",
+            });
+          }
+        } else if (r.status === "REJECTED") {
+          const orig = pushable.find((m) => m.clientMutationId === r.clientMutationId);
+          if (orig) {
+
+            await putOutboxMutation(userId, {
+              ...orig,
+              rejected: true,
+              lastError: r.error ?? "Rejected by server",
+            });
+          }
+        }
+      }
+  return true;
+}
+
 export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
   const existing = inFlightSyncs.get(userId);
   if (existing) return existing;
 
-  const run = (async () => {
-    try {
+  const synchronize = async () => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         return getSyncStatus(userId);
       }
 
       const applied: Record<string, unknown> = Object.create(null);
-      const outbox = await getOutbox(userId);
-      const blockedEntities = new Set<string>();
-      const now = Date.now();
-      const pushable: OutboxMutation[] = [];
-
-      for (const m of outbox) {
-        if (m.conflictServerTask || m.rejected) {
-          if (m.entityId) blockedEntities.add(m.entityId);
-          continue;
-        }
-        if (m.entityId && blockedEntities.has(m.entityId)) continue;
-        if (m.nextRetryAt && m.nextRetryAt > now) {
-          if (m.entityId) blockedEntities.add(m.entityId);
-          continue;
-        }
-        pushable.push(m);
-        if (m.entityId) blockedEntities.add(m.entityId);
-        if (pushable.length === 100) break;
-      }
-
-      if (pushable.length > 0) {
-        const res = await fetch("/api/sync/push", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
-          body: JSON.stringify({ mutations: pushable }),
-        });
-        if (!res.ok) throw new Error(`Push failed (HTTP ${res.status})`);
-        {
-          const json = (await res.json()) as {
-            results: Array<{
-              clientMutationId: string;
-              status: "APPLIED" | "DUPLICATE" | "CONFLICT" | "REJECTED";
-              data?: { serverTask?: Record<string, unknown> };
-              error?: string;
-            }>;
-          };
-          for (const r of json.results) {
-            if (r.status === "APPLIED") {
-              applied[r.clientMutationId] = r.data;
-              const original = pushable.find(m => m.clientMutationId === r.clientMutationId);
-              if (!original) continue;
-              await localTransaction(userId, ["tasks", "outbox", "meta"], "readwrite", tx => {
-                const tasks = tx.objectStore("tasks");
-                const result = r.data as Record<string, unknown> | undefined;
-                const task = (result?.task ?? result) as Record<string, unknown> | undefined;
-                if (original.operation === "DELETE_TASK" && original.entityId) {
-                  tasks.delete(original.entityId);
-                  tx.objectStore("meta").put({ key: "deleted:" + original.entityId, value: true });
-                }
-                else if (task?.id) tasks.put(task);
-                else throw new Error("Missing authoritative task in acknowledgement");
-                tx.objectStore("outbox").delete(r.clientMutationId);
-                return () => undefined;
-              });
-            } else if (r.status === "CONFLICT") {
-              const orig = pushable.find((m) => m.clientMutationId === r.clientMutationId);
-              if (orig) {
-                await putOutboxMutation(userId, {
-                  ...orig,
-                  conflictServerTask: r.data?.serverTask ?? {},
-                  lastError: r.error ?? "Version conflict",
-                });
-              }
-            } else if (r.status === "REJECTED") {
-              const orig = pushable.find((m) => m.clientMutationId === r.clientMutationId);
-              if (orig) {
-
-                await putOutboxMutation(userId, {
-                  ...orig,
-                  rejected: true,
-                  lastError: r.error ?? "Rejected by server",
-                });
-              }
-            }
-          }
-        }
+      while (await pushNextBatch(userId, applied)) {
+        // Re-read dependencies after each batch has committed locally.
       }
 
       // Paginated incremental delta pull + tombstones
@@ -358,10 +377,11 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
         window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
       }
       return { ...(await getSyncStatus(userId)), applied };
-    } finally {
-      inFlightSyncs.delete(userId);
-    }
-  })();
+  };
+  const locked = typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request("gitgud-sync-" + userId, synchronize)
+    : synchronize();
+  const run = Promise.resolve(locked).then(result => result).finally(() => inFlightSyncs.delete(userId));
 
   inFlightSyncs.set(userId, run);
   return run;
