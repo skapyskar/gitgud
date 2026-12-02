@@ -2,7 +2,7 @@ import { planWithinWindow, type TimeWindow } from "./schedule";
 import { proposeChanges } from "./approval";
 import { Prisma } from "../../../prisma/generated/client";
 import { prisma } from "@/lib/db";
-import { dayStart } from "@/lib/dates";
+import { dayLogKey, dayStart } from "@/lib/dates";
 import { levelProgress, rankForLevel } from "@/lib/gamification";
 import {
   completeTaskForUser,
@@ -38,6 +38,11 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
     parameters: { type: "object", properties: {} },
   },
   {
+    name: "get_productivity",
+    description: "Read XP, completed tasks, and streak history for the last 1 to 30 days.",
+    parameters: { type: "object", properties: { days: { type: "number" } }, required: ["days"] },
+  },
+  {
     name: "create_task",
     description: "Create a new task in Dump (BACKLOG), Today's Ops (DAILY), or Habits (WEEKLY).",
     parameters: {
@@ -48,6 +53,10 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
         tier: { type: "string", enum: ["S", "A", "B", "C"] },
         category: { type: "string", enum: ["DEV", "ACADEMICS", "HEALTH", "LIFE"] },
         allocatedDuration: { type: "number", description: "Duration in minutes" },
+        frequency: { type: "number", description: "Required repetitions, between 1 and 50" },
+        scheduledDate: { type: "string", description: "ISO date or date-time for a daily task. Defaults to today." },
+        deadline: { type: "string", description: "ISO date or date-time" },
+        repeatDays: { type: "string", description: "Required for weekly habits. Comma-separated weekdays numbered 0 (Sunday) through 6." },
       },
       required: ["title"],
     },
@@ -63,6 +72,9 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
         type: { type: "string", enum: ["DAILY", "BACKLOG", "WEEKLY"] },
         tier: { type: "string", enum: ["S", "A", "B", "C"] },
         scheduledDate: { type: "string", description: "ISO date string" },
+        deadline: { type: "string", description: "ISO date or date-time" },
+        frequency: { type: "number", description: "Required repetitions, between 1 and 50" },
+        repeatDays: { type: "string", description: "Comma-separated weekdays numbered 0 (Sunday) through 6." },
         allocatedDuration: { type: "number" },
       },
       required: ["taskId"],
@@ -202,34 +214,65 @@ export async function executeAssistantTool(
       return { ok: false, result: { error: "Invalid value for " + key } };
     }
   }
+  if (["scheduledDate", "deadline"].some(key => key in args && !Number.isFinite(Date.parse(String(args[key])))) ||
+      (args.repeatDays !== undefined && !/^[0-6](,[0-6]){0,6}$/.test(String(args.repeatDays))) ||
+      Number(args.frequency) > 50) return { ok: false, result: { error: "Invalid task schedule or repetition count" } };
   switch (toolName) {
     case "get_scene": {
       const today = dayStart();
-      const [user, tasks] = await Promise.all([
+      const [user, pendingTasks, completedTasks, selectedTask] = await Promise.all([
         prisma.user.findUnique({
           where: { id: userId },
           select: { id: true, name: true, username: true, xp: true, level: true, coins: true, streakDays: true },
         }),
         prisma.task.findMany({
-          where: { userId },
-          orderBy: { plannedDate: "asc" },
-          take: 50,
+          where: { userId, isCompleted: false },
+          orderBy: [{ plannedDate: "asc" }, { id: "asc" }],
+          select: { id: true, title: true, tier: true, type: true, deadline: true,
+            scheduledDate: true, deadlineTime: true, allocatedDuration: true, frequency: true, completedFrequency: true },
+          take: 40,
         }),
+        prisma.task.findMany({
+          where: { userId, isCompleted: true }, orderBy: [{ completedAt: "desc" }, { id: "asc" }],
+          select: { id: true, title: true, completedAt: true }, take: 10,
+        }),
+        scene.selectedTaskId ? prisma.task.findFirst({
+          where: { userId, id: scene.selectedTaskId },
+          select: { id: true, title: true, type: true, tier: true, isCompleted: true,
+            scheduledDate: true, deadline: true, frequency: true, completedFrequency: true },
+        }) : null,
       ]);
       const progress = levelProgress(user?.xp ?? 0);
       const rank = rankForLevel(progress.level);
       result = {
         screen: scene.screen,
-        selectedTaskId: scene.selectedTaskId ?? null,
-        selectedFamId: scene.selectedFamId ?? null,
+        selectedTask,
         activeDate: scene.activeDate ?? today.toISOString(),
         today: today.toISOString(),
         timeZone: scene.timeZone, availability: scene.availability,
         user: { ...user, rank: rank.title, levelProgress: progress },
-        pendingTasks: tasks.filter((t) => !t.isCompleted),
-        completedTasks: tasks.filter((t) => t.isCompleted).slice(0, 10),
+        pendingTasks,
+        completedTasks,
         pendingSyncCount: scene.pendingSyncCount ?? 0,
       };
+      break;
+    }
+
+    case "get_productivity": {
+      const days = Number(args.days);
+      if (days > 30) return { ok: false, result: { error: "Choose between 1 and 30 days" } };
+      const today = dayStart();
+      const firstDay = new Date(today);
+      firstDay.setDate(firstDay.getDate() - days + 1);
+      const logs = await prisma.dayLog.findMany({
+        where: { userId, date: { gte: firstDay, lte: today } },
+        select: { date: true, totalXP: true, tasksDone: true, streakAtEnd: true },
+        orderBy: { date: "asc" },
+        take: days,
+      });
+      result = { days, activity: logs.map(({ date, ...log }) => ({ date: dayLogKey(date), ...log })),
+        xp: logs.reduce((total, log) => total + log.totalXP, 0),
+        completedTasks: logs.reduce((total, log) => total + log.tasksDone, 0) };
       break;
     }
 
@@ -237,7 +280,12 @@ export async function executeAssistantTool(
       if (typeof args.title !== "string" || !args.title.trim()) {
         return { ok: false, result: { error: "Invalid argument: title is required" } };
       }
-      const created = await createTaskForUser(userId, args as unknown as CreateTaskInput);
+      const input = args as unknown as CreateTaskInput;
+      const type = input.type ?? "DAILY";
+      if (type === "WEEKLY" && !input.repeatDays) return { ok: false, result: { error: "Choose repeat days for this habit" } };
+      const created = await createTaskForUser(userId, {
+        ...input, type, ...(type === "DAILY" && !input.scheduledDate && { scheduledDate: dayStart() }),
+      });
       undoJson = { operation: "DELETE_TASK", taskId: created.id };
       result = created;
       break;
@@ -349,13 +397,14 @@ export async function executeAssistantTool(
       return { ok: false, result: { error: `Unknown tool: ${toolName}` } };
   }
 
+  if (!undoJson) return { ok: true, result };
   const log = await prisma.assistantActionLog.create({
     data: {
       userId,
       toolName,
       argsJson: JSON.parse(JSON.stringify(args)),
       resultJson: JSON.parse(JSON.stringify(result ?? {})),
-      undoJson: undoJson ? JSON.parse(JSON.stringify(undoJson)) : undefined,
+      undoJson: JSON.parse(JSON.stringify(undoJson)),
     },
   });
 

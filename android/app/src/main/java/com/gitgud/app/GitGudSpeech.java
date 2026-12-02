@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -15,6 +16,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
+import java.util.Locale;
 
 @CapacitorPlugin(name = "GitGudSpeech", permissions = {
     @Permission(alias = "mic", strings = {Manifest.permission.RECORD_AUDIO})
@@ -22,6 +24,53 @@ import java.util.ArrayList;
 public class GitGudSpeech extends Plugin {
     private SpeechRecognizer recognizer;
     private PluginCall pending;
+    private TextToSpeech voice;
+    private boolean voiceReady;
+    private String queuedSpeech;
+
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String text = call.getString("text", "").trim();
+        if (text.isEmpty() || text.length() > TextToSpeech.getMaxSpeechInputLength()) {
+            call.reject("Invalid speech output");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            queuedSpeech = text;
+            if (voice == null) {
+                voice = new TextToSpeech(getContext(), status -> getActivity().runOnUiThread(() -> {
+                    if (voice == null) return;
+                    voiceReady = status == TextToSpeech.SUCCESS;
+                    if (voiceReady) {
+                        voice.setLanguage(Locale.getDefault());
+                        speakQueued();
+                    } else {
+                        voice.shutdown();
+                        voice = null;
+                        queuedSpeech = null;
+                    }
+                }));
+            } else {
+                speakQueued();
+            }
+            call.resolve();
+        });
+    }
+
+    private void speakQueued() {
+        if (!voiceReady || queuedSpeech == null) return;
+        voice.speak(queuedSpeech, TextToSpeech.QUEUE_FLUSH, null, "gitgud-assistant");
+        queuedSpeech = null;
+    }
+
+    @PluginMethod
+    public void stopSpeaking(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            queuedSpeech = null;
+            if (voiceReady) voice.stop();
+            call.resolve();
+        });
+    }
 
     @PluginMethod
     public void listen(PluginCall call) {
@@ -95,6 +144,14 @@ public class GitGudSpeech extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        getActivity().runOnUiThread(() -> finish(null, "Listening stopped"));
+        getActivity().runOnUiThread(() -> {
+            finish(null, "Listening stopped");
+            queuedSpeech = null;
+            if (voice != null) {
+                voice.shutdown();
+                voice = null;
+            }
+            voiceReady = false;
+        });
     }
 }
