@@ -136,6 +136,28 @@ try {
     if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
     if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
   }
+  process.env.AI_PROVIDER = "gemini";
+  process.env.AI_API_KEY = "mock-provider-key";
+  let geminiTurns = 0;
+  globalThis.fetch = async (_url, options) => {
+    if (++geminiTurns === 1) return Response.json({ candidates: [{ content: { parts: [
+      { functionCall: { name: "get_fam_info", args: {} } },
+    ] } }] });
+    const body = JSON.parse(options.body);
+    assert.equal(body.contents.at(-1).parts[0].functionResponse.name, "get_fam_info");
+    return Response.json({ candidates: [{ content: { parts: [{ text: "No memberships" }] } }] });
+  };
+  try {
+    const response = await runAssistantTurn(user.id, "Show my Fams", scene);
+    assert.equal(response.reply, "No memberships");
+    assert.deepEqual(response.toolResults[1].result.memberships, []);
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    assert.match((await runAssistantTurn(user.id, "Create a task", scene)).reply, /provider could not finish/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
+    if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
+  }
   const expired = await ask({ taskId: weekly.id });
   await db.assistantActionLog.update({ where: { id: expired.result.approvalId }, data: { createdAt: new Date(0) } });
   await assert.rejects(approveChanges(user.id, expired.result.approvalId));

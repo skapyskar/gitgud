@@ -12,3 +12,26 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Use an existing GitGud username and password to sign in. Android OAuth onboarding and credential setup currently use the web experience. First sign-in needs connectivity. Fam operations and provider-backed chat require connectivity. Android speech input depends on the installed recognition service and the microphone permission. The app ID is `com.gitgud.app`.
+
+## Disposable emulator acceptance test
+
+Run Next.js on `127.0.0.1:3387` against a disposable PostgreSQL database with migrations applied. Start a disposable emulator. The test clears GitGud data only on the explicitly selected emulator.
+
+```sh
+export GITGUD_ANDROID_FIXTURE="$(mktemp -d)"
+export GITGUD_TEST_ORIGIN=http://127.0.0.1:3387
+export GITGUD_TEST_EMULATOR=emulator-5570
+export GITGUD_TEST_TLS_KEY="$GITGUD_ANDROID_FIXTURE/key.pem"
+export GITGUD_TEST_TLS_CERT="$GITGUD_ANDROID_FIXTURE/cert.pem"
+export GITGUD_TEST_LOSS_TRACE="$GITGUD_ANDROID_FIXTURE/loss.ndjson"
+
+bash tests/helpers/build-android-test-apk.sh
+adb -s "$GITGUD_TEST_EMULATOR" reverse tcp:3443 tcp:3443
+adb -s "$GITGUD_TEST_EMULATOR" install -r "$GITGUD_ANDROID_FIXTURE/emulator-debug.apk"
+node tests/helpers/android-test-relay.mjs &
+relay_pid=$!
+GITGUD_TEST_MIC_PERMISSION=1 node tests/android-sync.integration.mjs
+kill "$relay_pid"
+```
+
+The temporary Gradle overlay limits the QA certificate to loopback in the fixture APK. Use the normal build above for a deployment APK. The relay forwards the first sync push to Next.js and drops its response after PostgreSQL commits. Restart the relay with a fresh trace path for each test run.
