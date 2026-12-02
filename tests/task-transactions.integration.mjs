@@ -13,7 +13,7 @@ const { PrismaClient } = await jiti.import("../prisma/generated/client.ts");
 const pool = new Pool({ connectionString: url.href });
 const db = new PrismaClient({ adapter: new PrismaPg(pool) });
 globalThis.prisma = db;
-const { createTaskForUser, completeTaskForUser, uncompleteTaskForUser, deleteTaskForUser } = await jiti.import("../src/lib/services/taskService.ts");
+const { createTaskForUser, completeTaskForUser, uncompleteTaskForUser, deleteTaskForUser, updateTaskForUser } = await jiti.import("../src/lib/services/taskService.ts");
 const { processTaskMutation } = await jiti.import("../src/lib/services/taskMutation.ts");
 const user = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
 try {
@@ -74,6 +74,17 @@ try {
   const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
   assert.equal(after.xp, before.xp);
   assert.equal(after.coins, before.coins);
+  const firstDay = new Date(2031, 1, 1);
+  const secondDay = new Date(2031, 1, 2);
+  const scheduled = await create("Move possible XP", { scheduledDate: firstDay });
+  await updateTaskForUser(user.id, { taskId: scheduled.id, scheduledDate: secondDay, tier: "S", allocatedDuration: 30 });
+  const possible = async date => (await db.dayLog.findUniqueOrThrow({
+    where: { userId_date: { userId: user.id, date } },
+  })).possibleXP;
+  assert.equal(await possible(firstDay), 0);
+  assert.equal(await possible(secondDay), 125);
+  await deleteTaskForUser(user.id, scheduled.id);
+  assert.equal(await possible(secondDay), 0);
   const failedId = randomUUID();
   // In the disposable database, reject just this receipt after the domain writes.
   const constraint = "test_receipt_" + failedId.replaceAll("-", "");

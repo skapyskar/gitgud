@@ -175,6 +175,29 @@ export async function createTaskForUser(userId: string, input: CreateTaskInput, 
   }, transaction);
 }
 
+async function possibleXPDate(tx: TaskTransaction, task: Task): Promise<Date | null> {
+  if (task.type === "DAILY" && task.scheduledDate) return dayStart(task.scheduledDate);
+  if (task.type !== "WEEKLY" || !task.repeatDays?.split(",").map(Number).includes(todayDayIndex())) return null;
+  const today = dayStart();
+  const tomorrow = dayStart();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const instance = await tx.task.findFirst({ where: { userId: task.userId, templateId: task.id,
+    scheduledDate: { gte: today, lt: tomorrow } }, select: { id: true } });
+  return instance ? null : today;
+}
+
+async function adjustPossibleXP(tx: TaskTransaction, userId: string, date: Date, delta: number) {
+  if (!delta) return;
+  const where = { userId_date: { userId, date } };
+  if (delta > 0) {
+    await tx.dayLog.upsert({ where, create: { userId, date, possibleXP: delta },
+      update: { possibleXP: { increment: delta } } });
+  } else {
+    const log = await tx.dayLog.findUnique({ where });
+    if (log) await tx.dayLog.update({ where, data: { possibleXP: Math.max(0, log.possibleXP + delta) } });
+  }
+}
+
 export async function updateTaskForUser(userId: string, input: UpdateTaskInput, transaction?: TaskTransaction): Promise<Task> {
   return withTaskTransaction(userId, async (tx) => {
     const existing = await tx.task.findFirst({
@@ -186,6 +209,11 @@ export async function updateTaskForUser(userId: string, input: UpdateTaskInput, 
     if (input.expectedVersion !== undefined && existing.version !== input.expectedVersion) {
       throw new VersionConflictError(existing);
     }
+
+    const adjustsPossible = !existing.isCompleted &&
+      [input.type, input.tier, input.allocatedDuration, input.plannedDate, input.scheduledDate, input.repeatDays]
+        .some(value => value !== undefined);
+    if (adjustsPossible && (existing.type === "WEEKLY" || input.type === "WEEKLY")) await seedTodayLog(userId, tx);
 
     const nextTier = input.tier ?? existing.tier;
     const basePoints = tierBaseXP(nextTier);
@@ -245,17 +273,17 @@ export async function updateTaskForUser(userId: string, input: UpdateTaskInput, 
 
     const task = await tx.task.findUniqueOrThrow({ where: { id: existing.id } });
 
-    // Moving into DAILY (e.g. from BACKLOG / Dump) adds to that day's possible XP.
-    if (input.type === "DAILY" && existing.type !== "DAILY" && task.scheduledDate) {
-      const taskDuration =
-        input.allocatedDuration !== undefined ? input.allocatedDuration : task.allocatedDuration;
-      const possible = possibleXPForTask(task.tier, !!taskDuration);
-      const logDate = dayStart(new Date(task.scheduledDate));
-      await tx.dayLog.upsert({
-        where: { userId_date: { userId, date: logDate } },
-        update: { possibleXP: { increment: possible } },
-        create: { userId, date: logDate, totalXP: 0, tasksDone: 0, possibleXP: possible },
-      });
+    if (adjustsPossible) {
+      const oldDate = await possibleXPDate(tx, existing);
+      const newDate = await possibleXPDate(tx, task);
+      const oldXP = possibleXPForTask(existing.tier, !!existing.allocatedDuration);
+      const newXP = possibleXPForTask(task.tier, !!task.allocatedDuration);
+      if (oldDate && newDate && oldDate.getTime() === newDate.getTime()) {
+        await adjustPossibleXP(tx, userId, oldDate, newXP - oldXP);
+      } else {
+        if (oldDate) await adjustPossibleXP(tx, userId, oldDate, -oldXP);
+        if (newDate) await adjustPossibleXP(tx, userId, newDate, newXP);
+      }
     }
 
     return task;
