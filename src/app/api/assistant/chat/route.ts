@@ -7,6 +7,9 @@ import { checkRateLimit } from "@/lib/rate-limit";
 export async function POST(req: NextRequest) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  if (req.headers.get("X-GitGud-Account") !== auth.user.id) {
+    return NextResponse.json({ error: "Session account changed. Sign in again to continue." }, { status: 403 });
+  }
 
   const rl = checkRateLimit(`assistant:${auth.user.id}`, 30, 60_000);
   if (!rl.allowed) {

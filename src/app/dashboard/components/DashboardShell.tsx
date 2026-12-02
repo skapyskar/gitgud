@@ -141,7 +141,7 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
         <div className="noise" />
         <CursorFx />
         <SyncStatusBadge userId={user.id} />
-        <VoiceAssistantDock activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : "fam"} />
+        <VoiceAssistantDock userId={user.id} activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : "fam"} />
 
         <div ref={dashRef}>
           <Overview

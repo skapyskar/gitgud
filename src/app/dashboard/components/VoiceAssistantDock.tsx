@@ -17,7 +17,7 @@ interface Message {
   approvals?: Approval[];
 }
 
-export default function VoiceAssistantDock({ activeScreen }: { activeScreen: string }) {
+export default function VoiceAssistantDock({ activeScreen, userId }: { activeScreen: string; userId: string }) {
   const router = useRouter();
   const reconcile = async () => {
     const uid = getActiveOfflineUserId();
@@ -27,7 +27,7 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
   const approve = async (approvalId: string) => {
     try {
       const response = await fetch("/api/assistant/approve", { method: "POST",
-        headers: { "Content-Type": "application/json", "X-GitGud-Approval": "user" },
+        headers: { "Content-Type": "application/json", "X-GitGud-Approval": "user", "X-GitGud-Account": userId },
         body: JSON.stringify({ approvalId }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Approval failed");
@@ -65,7 +65,7 @@ export default function VoiceAssistantDock({ activeScreen }: { activeScreen: str
       };
       const res = await fetch("/api/assistant/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
         body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen, activeDate: new Date().toISOString(), availability: { start: todayAt(availableFrom), end: todayAt(availableUntil) }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, pendingSyncCount }, history }),
       });
       const data = (await res.json()) as { reply?: string; error?: string; toolResults?: Array<{ tool: string; ok: boolean; result?: Partial<Approval> }> };
