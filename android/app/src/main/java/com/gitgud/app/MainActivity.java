@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(GitGudApi.class);
+        registerPlugin(GitGudSpeech.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

@@ -9,7 +9,8 @@ export async function POST(request: NextRequest) {
   if (request.headers.get("X-GitGud-Account") !== auth.user.id) {
     return NextResponse.json({ error: "Account mismatch" }, { status: 403 });
   }
-  await prisma.session.deleteMany({ where: { userId: auth.user.id, sessionToken: request.cookies.get(SESSION_COOKIE_NAME)?.value } });
+  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (sessionToken) await prisma.session.deleteMany({ where: { userId: auth.user.id, sessionToken } });
   const res = NextResponse.json({ success: true });
   res.cookies.set(SESSION_COOKIE_NAME, "", { ...SESSION_COOKIE_OPTIONS, maxAge: 0 });
   return res;

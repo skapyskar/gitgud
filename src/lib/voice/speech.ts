@@ -1,8 +1,13 @@
 "use client";
 
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
+const speech = registerPlugin<{ listen(): Promise<{ transcript: string }>; stop(): Promise<void> }>("GitGudSpeech");
+
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking" | "error";
 
 export function isSpeechRecognitionSupported(): boolean {
+  if (Capacitor.getPlatform() === "android") return true;
   if (typeof window === "undefined") return false;
   const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
   return !!(w.SpeechRecognition || w.webkitSpeechRecognition);
@@ -12,6 +17,13 @@ export function startListening(
   onResult: (transcript: string) => void,
   onError: (err: string) => void
 ): () => void {
+  if (Capacitor.getPlatform() === "android") {
+    let stopped = false;
+    void speech.listen().then(({ transcript }) => {
+      if (!stopped) onResult(transcript);
+    }).catch(error => { if (!stopped) onError(error.message ?? "Recognition failed"); });
+    return () => { stopped = true; void speech.stop().catch(() => {}); };
+  }
   if (typeof window === "undefined") {
     onError("Speech recognition unavailable on server");
     return () => {};
