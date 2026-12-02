@@ -6,8 +6,6 @@ import {
   getMeta,
   getOutbox,
   putOutboxMutation,
-  putTasks,
-  removeOutboxMutation,
   setMeta,
   type OutboxMutation,
 } from "./db";
@@ -199,36 +197,51 @@ export async function getSyncStatus(userId: string): Promise<SyncStatusSnapshot>
   };
 }
 
+export function canReapplyConflict(mutation: OutboxMutation): boolean {
+  return !mutation.rejected && !!mutation.entityId &&
+    mutation.conflictServerTask?.id === mutation.entityId &&
+    typeof mutation.conflictServerTask.version === "number";
+}
+
 export async function resolveConflict(
   userId: string,
   clientMutationId: string,
   resolution: "keep_server" | "force_local"
 ): Promise<SyncStatusSnapshot> {
-  const outbox = await getOutbox(userId);
-  const mut = outbox.find((m) => m.clientMutationId === clientMutationId);
-  if (!mut) return getSyncStatus(userId);
-
-  if (resolution === "keep_server") {
-    if (mut.conflictServerTask && typeof mut.conflictServerTask.id === "string") {
-      await putTasks(userId, [mut.conflictServerTask]);
-    }
-    await removeOutboxMutation(userId, clientMutationId);
-  } else {
-    // Re-queue with a new clientMutationId and the server's latest version
-    const serverVersion =
-      typeof mut.conflictServerTask?.version === "number" ? mut.conflictServerTask.version : undefined;
-    await localTransaction(userId, ["outbox"], "readwrite", tx => {
-      const store = tx.objectStore("outbox");
-      store.delete(clientMutationId);
-      store.put({
-        ...mut, clientMutationId: generateMutationId(), rejected: false,
-        payload: { ...mut.payload, expectedVersion: serverVersion },
-        conflictServerTask: undefined, lastError: undefined, nextRetryAt: undefined, retries: 0,
-      });
-      return () => undefined;
-    });
-  }
-
+  let invalidRetry = false;
+  await localTransaction(userId, ["outbox", "tasks", "meta"], "readwrite", tx => {
+    const outbox = tx.objectStore("outbox");
+    const mutation = outbox.get(clientMutationId);
+    mutation.onsuccess = () => {
+      const pending = mutation.result as OutboxMutation | undefined;
+      if (!pending || (!pending.conflictServerTask && !pending.rejected)) return;
+      if (resolution === "force_local") {
+        if (!canReapplyConflict(pending)) {
+          invalidRetry = true;
+          return;
+        }
+        outbox.put({
+          ...pending, clientMutationId: generateMutationId(), rejected: false,
+          payload: { ...pending.payload, expectedVersion: pending.conflictServerTask?.version },
+          conflictServerTask: undefined, lastError: undefined, nextRetryAt: undefined, retries: 0,
+        });
+      } else {
+        const server = pending.conflictServerTask;
+        if (server && typeof server.id === "string" && typeof server.version === "number") {
+          const tasks = tx.objectStore("tasks");
+          const current = tasks.get(server.id);
+          const deleted = tx.objectStore("meta").get("deleted:" + server.id);
+          deleted.onsuccess = () => {
+            if (!deleted.result && (!current.result || current.result.version < Number(server.version))) tasks.put(server);
+          };
+        }
+      }
+      outbox.delete(clientMutationId);
+    };
+    return () => undefined;
+  });
+  if (invalidRetry) throw new Error("This change cannot be reapplied. Review or discard it.");
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
   return synchronizeNow(userId);
 }
 

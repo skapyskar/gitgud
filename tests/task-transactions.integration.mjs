@@ -117,6 +117,22 @@ try {
   const { executeAssistantTool } = await jiti.import("../src/lib/assistant/tools.ts");
   const { approveChanges } = await jiti.import("../src/lib/assistant/approval.ts");
   const scene = { screen: "overview" };
+  const quest = await executeAssistantTool(user.id, "create_task", { title: "Assistant daily quest", frequency: 2 }, scene);
+  assert.ok(quest.ok && quest.result.scheduledDate);
+  assert.equal(quest.result.frequency, 2);
+  assert.equal((await executeAssistantTool(user.id, "create_task", { title: "Invalid", scheduledDate: "whenever" }, scene)).ok, false);
+  assert.equal((await executeAssistantTool(user.id, "create_task", { title: "Invalid habit", type: "WEEKLY" }, scene)).ok, false);
+  const productivity = await executeAssistantTool(user.id, "get_productivity", { days: 7 }, scene);
+  assert.ok(productivity.ok && productivity.result.activity.length);
+  const observer = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+  try {
+    const otherProductivity = await executeAssistantTool(observer.id, "get_productivity", { days: 7 }, scene);
+    assert.equal(otherProductivity.result.xp, 0);
+    const otherScene = await executeAssistantTool(observer.id, "get_scene", {}, { ...scene, selectedTaskId: quest.result.id });
+    assert.equal(otherScene.result.selectedTask, null);
+  } finally {
+    await db.user.delete({ where: { id: observer.id } });
+  }
   const ask = args => executeAssistantTool(user.id, "delete_task", args, scene);
   const denied = await ask({ taskId: candidate.entityId, confirmed: true });
   assert.equal(denied.ok, false);
@@ -175,6 +191,23 @@ try {
     globalThis.fetch = originalFetch;
     if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
     if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
+  }
+  const oldModel = process.env.AI_MODEL;
+  try {
+    process.env.AI_PROVIDER = "openrouter";
+    process.env.AI_API_KEY = "mock-provider-key";
+    process.env.AI_MODEL = "paid-model-override";
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
+      assert.equal(JSON.parse(options.body).model, "openrouter/free");
+      return new Response(null, { status: 429 });
+    };
+    assert.match((await runAssistantTurn(user.id, "Show my tasks", scene)).reply, /free limit/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
+    if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
+    if (oldModel == null) delete process.env.AI_MODEL; else process.env.AI_MODEL = oldModel;
   }
   const expired = await ask({ taskId: weekly.id });
   await db.assistantActionLog.update({ where: { id: expired.result.approvalId }, data: { createdAt: new Date(0) } });

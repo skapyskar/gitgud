@@ -2,7 +2,12 @@
 
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
-const speech = registerPlugin<{ listen(): Promise<{ transcript: string }>; stop(): Promise<void> }>("GitGudSpeech");
+const speech = registerPlugin<{
+  listen(): Promise<{ transcript: string }>;
+  stop(): Promise<void>;
+  speak(options: { text: string }): Promise<void>;
+  stopSpeaking(): Promise<void>;
+}>("GitGudSpeech");
 
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking" | "error";
 
@@ -76,6 +81,10 @@ export function startListening(
 }
 
 export function speakText(text: string): void {
+  if (Capacitor.getPlatform() === "android") {
+    void speech.speak({ text: text.slice(0, 4000) }).catch(() => {});
+    return;
+  }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
@@ -84,6 +93,10 @@ export function speakText(text: string): void {
 }
 
 export function stopSpeaking(): void {
+  if (Capacitor.getPlatform() === "android") {
+    void speech.stopSpeaking().catch(() => {});
+    return;
+  }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   window.speechSynthesis.cancel();
 }

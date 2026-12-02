@@ -4,6 +4,9 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.webkit.PermissionRequest;
+import android.view.ViewGroup;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -29,11 +32,25 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(GitGudApi.class);
         registerPlugin(GitGudSpeech.class);
+        registerPlugin(GitGudPlayback.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().setWebChromeClient(new com.getcapacitor.BridgeWebChromeClient(getBridge()) {
+            var webView = getBridge().getWebView();
+            ViewCompat.setOnApplyWindowInsetsListener(webView, (view, insets) -> {
+                var area = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+                var params = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+                if (params.leftMargin != area.left || params.topMargin != area.top ||
+                    params.rightMargin != area.right || params.bottomMargin != area.bottom) {
+                    params.setMargins(area.left, area.top, area.right, area.bottom);
+                    view.setLayoutParams(params);
+                }
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(webView);
+            webView.setWebChromeClient(new com.getcapacitor.BridgeWebChromeClient(getBridge()) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
                     runOnUiThread(() -> {

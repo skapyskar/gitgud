@@ -30,11 +30,29 @@ function base64Url(bytes: Uint8Array) {
 }
 const googlePendingKey = "gitgud.mobile.google-sign-in";
 
+export async function checkMobileBackend() {
+  if (!navigator.onLine) throw new Error("You're offline. Connect to sign in or load your account.");
+  const response = await fetch("/api/mobile/health");
+  if (response.status === 404) throw new Error("The live GitGud site still needs the Android backend update.");
+  const body = await response.json().catch(() => null);
+  if (body?.status === "schema_pending") throw new Error("GitGud's database update is still pending. Try again after the migration.");
+  if (!response.ok || body?.status !== "ready") throw new Error("GitGud's server is temporarily unavailable. Try again shortly.");
+}
+
 export async function openGoogleSignIn() {
   const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   localStorage.setItem(googlePendingKey, JSON.stringify({ verifier, challenge }));
-  await api.openGoogleSignIn({ challenge });
+  try {
+    await api.openGoogleSignIn({ challenge });
+  } catch (error) {
+    localStorage.removeItem(googlePendingKey);
+    throw error;
+  }
+}
+
+export function cancelGoogleSignIn() {
+  localStorage.removeItem(googlePendingKey);
 }
 
 export async function finishGoogleSignIn(link: string) {
@@ -55,6 +73,7 @@ export async function signOut() {
   } finally {
     await api.clearSession();
     localStorage.removeItem(activeKey);
+    localStorage.removeItem(googlePendingKey);
     location.reload();
   }
 }

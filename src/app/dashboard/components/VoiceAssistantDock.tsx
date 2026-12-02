@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { getActiveOfflineUserId } from "./taskApi";
 import { synchronizeNow, getSyncStatus } from "@/lib/offline/syncEngine";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
 import { isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 
@@ -17,12 +17,20 @@ interface Message {
   approvals?: Approval[];
 }
 
-export default function VoiceAssistantDock({ activeScreen, userId }: { activeScreen: string; userId: string }) {
+export default function VoiceAssistantDock({ activeScreen, userId, embedded = false, selectedTask, visible = true, runLocal }: {
+  activeScreen: string; userId: string; embedded?: boolean; visible?: boolean;
+  selectedTask?: { id: string; title: string } | null; runLocal?: (text: string) => string | null;
+}) {
   const router = useRouter();
   const reconcile = async () => {
     const uid = getActiveOfflineUserId();
-    if (uid) await synchronizeNow(uid);
-    router.refresh();
+    try {
+      if (uid) await synchronizeNow(uid);
+    } catch {
+      setMessages(prev => [...prev, { role: "assistant", text: "The change was saved on GitGud. This device will refresh when it syncs." }]);
+    } finally {
+      router.refresh();
+    }
   };
   const approve = async (approvalId: string) => {
     try {
@@ -46,12 +54,29 @@ export default function VoiceAssistantDock({ activeScreen, userId }: { activeScr
   const [messages, setMessages] = useState<Message[]>([]);
   const stopListenRef = useRef<(() => void) | null>(null);
 
+  useEffect(() => {
+    if (!visible) {
+      stopListenRef.current?.();
+      stopListenRef.current = null;
+    }
+    return () => {
+      stopListenRef.current?.();
+      stopListenRef.current = null;
+    };
+  }, [visible]);
+
   const sendMessage = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     const history = messages.slice(-8).map((m) => ({ role: m.role, content: m.text }));
     setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
     setInput("");
+    const localReply = runLocal?.(trimmed.toLowerCase().replace(/[.!?]+$/, ""));
+    if (localReply) {
+      setMessages(prev => [...prev, { role: "assistant", text: localReply }]);
+      setVoiceState("idle");
+      return;
+    }
     setVoiceState("thinking");
 
     try {
@@ -66,30 +91,40 @@ export default function VoiceAssistantDock({ activeScreen, userId }: { activeScr
       const res = await fetch("/api/assistant/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
-        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen, activeDate: new Date().toISOString(), availability: { start: todayAt(availableFrom), end: todayAt(availableUntil) }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, pendingSyncCount }, history }),
+        body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen, selectedTaskId: selectedTask?.id,
+          activeDate: new Date().toISOString(), availability: { start: todayAt(availableFrom), end: todayAt(availableUntil) },
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, pendingSyncCount }, history }),
       });
-      const data = (await res.json()) as { reply?: string; error?: string; toolResults?: Array<{ tool: string; ok: boolean; result?: Partial<Approval> }> };
+      const data = (await res.json()) as { reply?: string; error?: string; toolResults?: Array<{
+        tool: string; ok: boolean; result?: Partial<Approval> & { title?: string; newCompletedFrequency?: number };
+      }> };
       const reply = data.reply ?? data.error ?? "Unable to reach assistant.";
       const results = data.toolResults ?? [];
       const approvals = results.flatMap(r => r.ok && r.result?.approvalId && Array.isArray(r.result.changes)
         ? [r.result as Approval] : []);
-      setMessages((prev) => [...prev, { role: "assistant", text: reply, approvals }]);
-      if (results.some(r => r.ok && ["create_task", "complete_task"].includes(r.tool))) await reconcile();
+      const mutations = results.filter(r => r.ok && ["create_task", "complete_task"].includes(r.tool));
+      const receipts = mutations.map(r => r.tool === "create_task"
+        ? (r.result?.title ? `Created “${r.result.title}”.` : "Created a task.")
+        : "Task progress saved.");
+      setMessages((prev) => [...prev, { role: "assistant", text: [reply, ...receipts].join("\n"), approvals }]);
+      if (mutations.length) await reconcile();
       setVoiceState("speaking");
       speakText(reply);
       window.setTimeout(() => setVoiceState("idle"), 2000);
     } catch {
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", text: "You appear to be offline. Voice LLM requires connectivity." },
+        { role: "assistant", text: navigator.onLine ? "Could not reach the GitGud assistant. Check connectivity and try again." :
+          "The assistant needs an internet connection for this command." },
       ]);
       setVoiceState("error");
     }
   };
 
   const toggleMic = () => {
-    if (voiceState === "listening") {
-      stopListenRef.current?.();
+    if (stopListenRef.current) {
+      stopListenRef.current();
+      stopListenRef.current = null;
       setVoiceState("idle");
       return;
     }
@@ -104,22 +139,24 @@ export default function VoiceAssistantDock({ activeScreen, userId }: { activeScr
     setVoiceState("listening");
     stopListenRef.current = startListening(
       (transcript) => {
+        stopListenRef.current = null;
         void sendMessage(transcript);
       },
       (err) => {
+        stopListenRef.current = null;
         setMessages((prev) => [...prev, { role: "assistant", text: `Mic error: ${err}` }]);
         setVoiceState("error");
       }
     );
   };
 
-  if (!open) {
+  if (!open && !embedded) {
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open GitGud Voice Assistant"
-        className="fixed bottom-20 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-indigo-600/90 text-white shadow-lg backdrop-blur-md transition hover:scale-105 hover:bg-indigo-500 md:bottom-6"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-indigo-600/90 text-white shadow-lg backdrop-blur-md transition hover:scale-105 hover:bg-indigo-500 lg:bottom-6"
       >
         <Sparkles className="h-5 w-5" />
       </button>
@@ -127,7 +164,7 @@ export default function VoiceAssistantDock({ activeScreen, userId }: { activeScr
   }
 
   return (
-    <div className="fixed bottom-20 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-white/15 bg-zinc-950/90 text-white shadow-2xl backdrop-blur-xl md:bottom-6">
+    <div className={embedded ? "glass r-xl flex flex-col h-full min-h-0" : "fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-white/15 bg-zinc-950/90 text-white shadow-2xl backdrop-blur-xl lg:bottom-6"}>
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
           <Sparkles className="h-4 w-4 text-indigo-400" />
@@ -140,13 +177,15 @@ export default function VoiceAssistantDock({ activeScreen, userId }: { activeScr
               <Volume2 className="h-4 w-4" />
             </button>
           )}
-          <button type="button" onClick={() => setOpen(false)} className="p-1 text-white/70 hover:text-white" title="Close">
+          {!embedded && <button type="button" onClick={() => setOpen(false)} className="p-1 text-white/70 hover:text-white" title="Close">
             <X className="h-4 w-4" />
-          </button>
+          </button>}
         </div>
       </div>
 
-      <div className="flex max-h-64 min-h-32 flex-col gap-2 overflow-y-auto p-3 text-xs">
+      {selectedTask && <p className="px-3 pt-2 text-sm text-ink2 truncate">Task: {selectedTask.title}</p>}
+
+      <div className={embedded ? "flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto p-3 text-sm" : "flex max-h-64 min-h-32 flex-col gap-2 overflow-y-auto p-3 text-xs"}>
         {messages.length === 0 && (
           <p className="text-white/50">
             Ask about your schedule, Dump, Habits, Fams, or say &quot;Add finish DBMS assignment to my dump&quot;.
@@ -155,7 +194,7 @@ export default function VoiceAssistantDock({ activeScreen, userId }: { activeScr
         {messages.map((m, i) => (
           <div
             key={i}
-            className={`rounded-xl px-3 py-2 ${
+            className={`whitespace-pre-wrap rounded-xl px-3 py-2 ${
               m.role === "user" ? "ml-6 bg-indigo-600/40 text-white" : "mr-6 bg-white/10 text-white/90"
             }`}
           >
@@ -197,7 +236,7 @@ export default function VoiceAssistantDock({ activeScreen, userId }: { activeScr
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask or command..."
+          aria-label="Assistant command" placeholder="Ask or command..."
           className="flex-1 bg-transparent px-2 py-1 text-xs text-white placeholder-white/40 outline-none"
         />
         <button

@@ -1,6 +1,6 @@
 # GitGud on Android
 
-Capacitor loads a bundled React build of the GitGud dashboard, themes and focus media. Its native bridge sends API requests to the HTTPS origin configured at build time. The backend uses its database session, and the bridge keeps the session cookie out of JavaScript. The local IndexedDB snapshot and mutation queue are scoped to the account. Signing out clears the native session and preserves the account queue for its next sign-in.
+Capacitor bundles the shared mobile dashboard with Today, Tasks, Focus, Fam and Assistant tabs. Task lists paginate to fit the space between the header and tab bar. Android reserves space for system bars, display cutouts and the keyboard around the WebView. Its native bridge sends API requests to the HTTPS origin configured at build time. The backend uses its database session, and the bridge keeps the session cookie out of JavaScript. The local IndexedDB snapshot and mutation queue are scoped to the account. Signing out clears the native session and preserves the account queue for its next sign-in.
 
 Use Node 24, JDK 21, Android SDK 37 and the repository Gradle wrapper. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. Deploy the API and apply Prisma migrations in the target environment first.
 
@@ -11,7 +11,9 @@ android/gradlew -p android assembleDebug
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Use an existing GitGud username and password or tap Continue with Google. Google opens the system browser and uses the existing web OAuth configuration. Tap Open GitGud to finish signing in to the app. New username and password setup uses the website. First sign-in needs connectivity. Fam operations and provider-backed chat require connectivity. Android speech input depends on the installed recognition service and the microphone permission. The app ID is `com.gitgud.app`.
+Use an existing GitGud username and password or tap Continue with Google. Google opens the system browser and uses the existing web OAuth configuration. Tap Open GitGud to finish signing in to the app. New username and password setup uses the website. First sign-in needs connectivity and the build's backend must return `{"status":"ready"}` from `/api/mobile/health`. Fam operations and provider-backed chat require connectivity. Android speech input depends on the installed recognition service and the microphone permission. Speech replies use the installed Android text-to-speech engine. The app ID is `com.gitgud.app`.
+
+Focus audio uses an Android media session for continued playback when switching apps. The Android player supports the bundled playlist and one ambience at a time. Track import and simultaneous ambience mixing remain available through the web player.
 
 ## Disposable emulator acceptance test
 

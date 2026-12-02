@@ -20,15 +20,19 @@ import FamDetailView from "./FamDetailView";
 export default function FamPageClient({
   currentUserId,
   onNavDash,
+  compact = false,
 }: {
   currentUserId: string;
   onNavDash: () => void;
+  compact?: boolean;
 }) {
   const [memberships, setMemberships] = useState<FamMembershipRow[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [selectedFamId, setSelectedFamId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ fam: FamSummary; members: FamMemberDetail[] } | null>(null);
   const [creating, setCreating] = useState(false);
+  const [section, setSection] = useState<"My Fams" | "Invites" | "Rankings">("My Fams");
+  const [showDetail, setShowDetail] = useState(false);
 
   const loadMine = useCallback(async () => {
     const res = await fetchMyFams();
@@ -73,6 +77,7 @@ export default function FamPageClient({
   // panel empty if none remain).
   const handleDeparted = () => {
     setSelectedFamId(null);
+    setShowDetail(false);
     loadMine();
   };
 
@@ -80,35 +85,37 @@ export default function FamPageClient({
 
   return (
     <div
-      className="min-h-screen relative z-10 px-4 sm:px-9 py-8 flex flex-col gap-5 max-w-5xl mx-auto"
+      className={compact ? "relative flex flex-col gap-3 h-full min-h-0" : "min-h-screen relative z-10 px-4 sm:px-9 py-8 flex flex-col gap-5 max-w-5xl mx-auto"}
       style={{ scrollSnapAlign: "start", scrollSnapStop: "always" }}
     >
       <div className="flex items-center gap-3">
-        <button onClick={onNavDash} className="chip chip-hover r-lg w-9 h-9 grid place-items-center shrink-0" title="Back to dashboard">
+        {!compact && <button onClick={onNavDash} className="chip chip-hover r-lg w-9 h-9 grid place-items-center shrink-0" title="Back to dashboard">
           <ArrowLeft className="w-4 h-4" />
-        </button>
+        </button>}
         <h1 className="font-display text-2xl font-extrabold tracking-tight flex-1">Fam</h1>
         <HudButton variant="primary" onClick={() => setCreating(true)}>
           Create Fam
         </HudButton>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <FamListPanel memberships={memberships} selectedFamId={selectedFamId} onSelect={setSelectedFamId} />
-        <PendingInvitesPanel invites={pendingInvites} onResolved={refreshAll} />
+      {compact && <div className="grid grid-cols-3 gap-1">
+        {(["My Fams", "Invites", "Rankings"] as const).map(name => <button key={name}
+          className={"chip r-md min-h-11 px-1 text-xs font-semibold " + (section === name ? "text-acc" : "")}
+          aria-pressed={section === name} onClick={() => { setSection(name); setShowDetail(false); }}>{name}</button>)}
+      </div>}
+      <div className={compact ? "flex-1 min-h-0 overflow-auto" : ""}>
+        <div className="grid gap-5 lg:grid-cols-2">
+          {(!compact || (section === "My Fams" && !showDetail)) &&
+            <FamListPanel memberships={memberships} selectedFamId={selectedFamId} onSelect={id => { setSelectedFamId(id); setShowDetail(true); }} />}
+          {(!compact || section === "Invites") && <PendingInvitesPanel invites={pendingInvites} onResolved={refreshAll} />}
+        </div>
+        {detail && (!compact || (section === "My Fams" && showDetail)) && <>
+          {compact && <button className="chip r-md min-h-11 px-3 mb-3" onClick={() => setShowDetail(false)}>Back to My Fams</button>}
+          <FamDetailView fam={detail.fam} members={detail.members} currentUserId={currentUserId}
+            onChanged={refreshAll} onDeparted={handleDeparted} />
+        </>}
+        {(!compact || section === "Rankings") && <BrowseFamsPanel />}
       </div>
-
-      {detail && (
-        <FamDetailView
-          fam={detail.fam}
-          members={detail.members}
-          currentUserId={currentUserId}
-          onChanged={refreshAll}
-          onDeparted={handleDeparted}
-        />
-      )}
-
-      <BrowseFamsPanel />
 
       {creating && (
         <CreateFamModal

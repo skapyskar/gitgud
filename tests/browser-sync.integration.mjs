@@ -23,6 +23,18 @@ const phone = await browser.newContext({ baseURL: url.origin });
 const username = "qa" + randomUUID().replaceAll("-", "").slice(0, 12);
 const password = randomUUID() + "1aZ!";
 try {
+  const readiness = await web.request.get("/api/mobile/health");
+  assert.equal(readiness.status(), 200);
+  assert.deepEqual(await readiness.json(), { status: "ready" });
+  // Simulate an incomplete change-feed migration in this disposable database.
+  await pool.query('ALTER TABLE "Task" DISABLE TRIGGER gitgud_task_changed');
+  try {
+    const incomplete = await web.request.get("/api/mobile/health");
+    assert.equal(incomplete.status(), 503);
+    assert.deepEqual(await incomplete.json(), { status: "schema_pending" });
+  } finally {
+    await pool.query('ALTER TABLE "Task" ENABLE TRIGGER gitgud_task_changed');
+  }
   const signup = await web.request.post("/api/auth/signup", { data: { username, password } });
   assert.equal(signup.status(), 200);
   const login = await phone.request.post("/api/auth/credentials-login", { data: { username, password } });
@@ -45,7 +57,7 @@ try {
   const id = (await create.json()).task.id;
   const dashboard = await web.newPage();
   await dashboard.goto("/dashboard");
-  const webRow = dashboard.locator(`[data-task-id="${id}"]`);
+  const webRow = dashboard.locator(`[data-task-id="${id}"]`).filter({ visible: true });
   await webRow.getByText("0/2", { exact: true }).waitFor();
   await phone.route("**/test-client", route => route.fulfill({ contentType: "text/html", body: "<body></body>" }));
   const page = await phone.newPage();
@@ -94,6 +106,12 @@ try {
   await webRow.getByText("1/2", { exact: true }).waitFor();
   const xpToday = dashboard.getByText("XP TODAY", { exact: true }).locator("..");
   assert.match(await xpToday.textContent(), /XP TODAY\+30$/);
+  await dashboard.setViewportSize({ width: 360, height: 740 });
+  const navigation = dashboard.getByRole("navigation", { name: "GitGud tabs" });
+  await navigation.getByRole("button", { name: "Tasks", exact: true }).click();
+  await dashboard.getByRole("region", { name: "Tasks", exact: true }).waitFor();
+  assert.equal(await navigation.locator('button[aria-current="page"]').count(), 1);
+  assert.equal(await dashboard.evaluate(() => window.scrollY), 0);
   await dashboard.close();
   await phone.setOffline(true);
   await page.evaluate(id => api.updateTask({ taskId: id, title: "Offline title" }), id);
@@ -103,10 +121,13 @@ try {
   await phone.setOffline(false);
   const conflict = await sync();
   assert.equal(conflict.conflicts.length, 1);
+  const latest = await web.request.patch("/api/tasks/update", { data: { taskId: id, title: "Newer web title" } });
+  assert.equal(latest.status(), 200);
+  await sync();
+  await phone.setOffline(true);
   await page.evaluate(([uid, mid]) => window.sync.resolveConflict(uid, mid, "keep_server"),
     [userId, conflict.conflicts[0].clientMutationId]);
-  assert.equal((await snapshot()).tasks[0].title, "Web title");
-  await phone.setOffline(true);
+  assert.equal((await snapshot()).tasks[0].title, "Newer web title");
   await page.evaluate(id => api.deleteTask(id), id);
   await openClient();
   await page.evaluate(([uid, data]) => window.sync.hydrateLocalSnapshot(uid, data), [userId, authoritative]);

@@ -51,11 +51,42 @@ try {
   assert.equal(created.status(), 200);
   const task = (await created.json()).task;
   let page = await open();
+  await offline();
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByRole("alert").getByText(/You're offline/).waitFor();
+  online();
+  await page.waitForFunction(() => navigator.onLine);
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
+  const passwordField = page.getByLabel("Password", { exact: true });
+  await passwordField.fill(password);
+  await page.getByRole("button", { name: "Show password" }).click();
+  assert.equal(await passwordField.getAttribute("type"), "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  assert.equal(await passwordField.getAttribute("type"), "password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const row = () => page.locator(`[data-task-id="${task.id}"]`);
   await row().getByText("0/2", { exact: true }).waitFor();
+  const tabs = page.getByRole("navigation", { name: "GitGud tabs" });
+  await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
+  await page.getByRole("region", { name: "Tasks", exact: true }).waitFor();
+  assert.equal(await page.getByRole("region", { name: "Today", exact: true }).count(), 0);
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await tabs.getByRole("button", { name: "Focus", exact: true }).click();
+  await page.getByRole("button", { name: "Audio", exact: true }).click();
+  await page.getByRole("button", { name: "Play music" }).click();
+  await page.getByRole("button", { name: "Pause music" }).waitFor();
+  adb("shell", "input", "keyevent", "KEYCODE_HOME");
+  const hasActivePlayer = () => {
+    const sessions = adb("shell", "dumpsys", "media_session");
+    const gitgudSession = sessions.split(/\n {4}\S/).find(block => block.includes("package=com.gitgud.app\n"));
+    return /PlaybackState \{state=(?:PLAYING\(3\)|3),/.test(gitgudSession ?? "");
+  };
+  await until(hasActivePlayer, "GitGud has no playing MediaSession after pressing Home");
+  await wait(2000);
+  assert.ok(hasActivePlayer(), "GitGud stopped playing while in the background");
+  adb("shell", "am", "start", "-n", app + "/.MainActivity");
+  await page.getByRole("button", { name: "Pause music" }).click();
+  await tabs.getByRole("button", { name: "Today", exact: true }).click();
   adb("shell", "cmd", "connectivity", "airplane-mode", "enable");
   adb("shell", "svc", "wifi", "disable");
   await page.waitForFunction(() => !navigator.onLine);
@@ -105,8 +136,9 @@ try {
   await row().getByText(conflictTitle, { exact: true }).waitFor();
   await row().getByText("1/2", { exact: true }).waitFor();
   await offline();
-  await row().getByTitle("Delete").click({ force: true });
-  await page.getByText("Delete", { exact: true }).click();
+  await row().getByText(conflictTitle, { exact: true }).click({ force: true });
+  page.once("dialog", dialog => void dialog.accept());
+  await page.getByRole("dialog", { name: "Edit task" }).getByRole("button", { name: "Delete" }).click();
   await row().waitFor({ state: "hidden" });
   adb("shell", "am", "force-stop", app);
   page = await open();
@@ -119,7 +151,7 @@ try {
   assert.equal(deleted.user.xp, 0);
   assert.equal(deleted.user.coins, 0);
   if (process.env.GITGUD_TEST_MIC_PERMISSION === "1") {
-    await page.getByRole("button", { name: "Open GitGud Voice Assistant" }).click();
+    await page.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant" }).click();
     async function permissionButton(id) {
       const location = await until(() => {
         adb("shell", "uiautomator", "dump", "/data/local/tmp/gitgud-permission.xml");

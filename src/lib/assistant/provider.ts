@@ -24,7 +24,7 @@ async function requestProvider(url: string, init: RequestInit): Promise<Response
 
 /**
  * Configurable LLM provider abstraction with genuine function/tool calling.
- * Supports AI_PROVIDER=openai | gemini | mock.
+ * Supports AI_PROVIDER=openai | openrouter | gemini.
  */
 export async function runAssistantTurn(
   userId: string,
@@ -35,7 +35,7 @@ export async function runAssistantTurn(
   const provider = process.env.AI_PROVIDER ?? "mock";
   const toolResults: AssistantResponse["toolResults"] = [];
 
-  if (!["openai", "gemini"].includes(provider) || !process.env.AI_API_KEY) {
+  if (!["openai", "openrouter", "gemini"].includes(provider) || !process.env.AI_API_KEY) {
     return { reply: "The assistant provider is not configured.", toolResults };
   }
   history = history.filter(h => h && ["user", "assistant"].includes(h.role) && typeof h.content === "string")
@@ -53,8 +53,10 @@ export async function runAssistantTurn(
     }
   }
 
-  if (provider === "openai" && process.env.AI_API_KEY) {
-    const model = process.env.AI_MODEL ?? "gpt-4o-mini";
+  if ((provider === "openai" || provider === "openrouter") && process.env.AI_API_KEY) {
+    const freeRouter = provider === "openrouter";
+    const model = freeRouter ? "openrouter/free" : process.env.AI_MODEL ?? "gpt-4o-mini";
+    const endpoint = freeRouter ? "https://openrouter.ai/api/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
     const messages: Array<Record<string, unknown>> = [
       { role: "system", content: SYSTEM_PROMPT },
       ...history.slice(-8).map((h) => ({ role: h.role, content: h.content })),
@@ -66,7 +68,7 @@ export async function runAssistantTurn(
     }));
 
     for (let step = 0; step < 3; step++) {
-      const res = await requestProvider("https://api.openai.com/v1/chat/completions", {
+      const res = await requestProvider(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -74,8 +76,11 @@ export async function runAssistantTurn(
         },
         body: JSON.stringify({ model, messages, tools, tool_choice: "auto" }),
       });
+      if (res?.status === 429 && freeRouter) {
+        return { reply: "OpenRouter's free limit was reached. Review any completed actions before trying again.", toolResults };
+      }
       if (!res?.ok) break;
-      const json = (await res.json()) as {
+      const json = (await res.json().catch(() => null)) as null | {
         choices?: Array<{
           message?: {
             content?: string | null;
@@ -83,12 +88,13 @@ export async function runAssistantTurn(
           };
         }>;
       };
-      const msg = json.choices?.[0]?.message;
+      const msg = json?.choices?.[0]?.message;
       if (!msg) break;
 
       if (msg.tool_calls && msg.tool_calls.length > 0) {
-        messages.push({ role: "assistant", content: msg.content ?? null, tool_calls: msg.tool_calls });
-        for (const tc of msg.tool_calls.slice(0, 8)) {
+        const calls = msg.tool_calls.slice(0, 8);
+        messages.push({ role: "assistant", content: msg.content ?? null, tool_calls: calls });
+        for (const tc of calls) {
           let parsedArgs: Record<string, unknown> = {};
           try {
             parsedArgs = JSON.parse(tc.function.arguments || "{}") as Record<string, unknown>;
@@ -146,14 +152,14 @@ export async function runAssistantTurn(
         }
       );
       if (!res?.ok) break;
-      const json = (await res.json()) as {
+      const json = (await res.json().catch(() => null)) as null | {
         candidates?: Array<{
           content?: {
             parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }>;
           };
         }>;
       };
-      const parts = json.candidates?.[0]?.content?.parts ?? [];
+      const parts = json?.candidates?.[0]?.content?.parts ?? [];
       const calls = parts.filter((p) => p.functionCall);
       if (calls.length > 0) {
         contents.push({ role: "model", parts });
