@@ -30,3 +30,20 @@ The emulator verified the core native acceptance path against an authenticated l
 Dependencies added for this effort are esbuild for the mobile bundle, Jiti for Prisma TypeScript integration tests and Playwright Core for Chromium. Existing dependency advisories reported by npm require separate triage. Apply the task change feed and reward journal migrations before deploying recovery code.
 
 The browser test also verified that an already open web dashboard shows the new progress and today's XP after synchronization. The test exposed a display discrepancy on the Asia/Kolkata host. PostgreSQL `DATE` values written from local midnight appeared under the previous day when interpreted as timestamps. The dashboard now uses the server-provided business-date key. Historical records produced after a server time-zone change have ambiguous provenance and need separate review.
+# Mobile redesign preview
+
+| Check | Environment and command | Result |
+| --- | --- | --- |
+| Static checks and unit tests | Linux, Node 26. `npm run lint`, `npx tsc --noEmit`, `npm test`, `git diff --check` | Passed, including 20 unit tests |
+| Web release build | `npm run build` with disposable database and NextAuth configuration | Passed |
+| PostgreSQL integration | `node --test tests/task-transactions.integration.mjs` with a migrated local `gitgud_test` | Passed. Covers assistant date validation, account-isolated context and productivity, replay, concurrency, rewards, approvals and controlled provider failures |
+| Browser integration | `node tests/browser-sync.integration.mjs` with Chromium, local Next.js and disposable PostgreSQL | Passed. Covers mobile tab selection, no document scrolling, session exchange, replay, recovery and sync conflicts |
+| Android builds | `GITGUD_API_ORIGIN=https://gitgud-hq.vercel.app npm run mobile:build`, `android/gradlew -p android assembleDebug`, and `bash tests/helpers/build-android-test-apk.sh` with JDK 21 and SDK 37 | Public-origin build and local loopback fixture build passed |
+| Android execution | `GITGUD_TEST_MIC_PERMISSION=1 node tests/android-sync.integration.mjs` with the Android 14 AOSP emulator, loss-injecting TLS relay and disposable backend | Passed. Checked password sign-in, offline Google entry message, tab switches, playback after Home, force-stop, response loss, exactly-once rewards, concurrent-edit conflict, deletion and microphone permission denial and grant |
+| Android system bars | `adb shell uiautomator dump` and `adb shell dumpsys window` on a 720×1280 Android 14 AVD with software navigation | The WebView spanned y=48–1184. The visible status bar ended at 48 and the navigation bar began at 1184 |
+
+During retries, the browser test encountered a duplicate selector for a hidden desktop panel, the Android test met the local signup rate limit, and Android 14 reported a symbolic media state instead of the expected numeric state. The selectors were corrected, the disposable server restarted, and the checks passed on rerun.
+
+The existing production URL responds to the Google sign-in entry route and lists Google as a configured provider. Its mobile readiness endpoint returned 404 during this verification. The redesigned APK requires that endpoint to report ready. This change introduces no Prisma migration. Production database credentials and Google OAuth sign-in with a real account remain unverified.
+
+Wake-by-name, real-device voice input and spoken output, live OpenRouter inference, imported Android audio, mixed Android ambience and broader assistant actions remain open in this preview.

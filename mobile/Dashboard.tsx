@@ -1,0 +1,302 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { App } from "@capacitor/app";
+import { ArrowLeft, Calendar, Check, ChevronLeft, ChevronRight, Flame, Headphones, ListTodo, Plus, Sparkles, Users } from "lucide-react";
+import type { Task } from "../prisma/generated/client";
+import type DashboardShell from "../src/app/dashboard/components/DashboardShell";
+import { dayKey } from "../src/lib/dates";
+import { levelFromXP } from "../src/lib/gamification";
+import { completeTask, createTask, deleteTask, updateTask, uncompleteTask } from "../src/app/dashboard/components/taskApi";
+import { useTheme, SKIN_INFO } from "../src/app/components/theme";
+import { TaskTier } from "../prisma/generated/enums";
+import SyncStatusBadge from "../src/app/dashboard/components/SyncStatusBadge";
+import VoiceAssistantDock from "../src/app/dashboard/components/VoiceAssistantDock";
+import FamPageClient from "../src/app/fam/components/FamPageClient";
+import { Focus } from "./Focus";
+import { signOut } from "./platform";
+
+const tabs = [
+  { name: "Today", Icon: Calendar }, { name: "Tasks", Icon: ListTodo },
+  { name: "Focus", Icon: Headphones }, { name: "Fam", Icon: Users }, { name: "Assistant", Icon: Sparkles },
+] as const;
+type Tab = typeof tabs[number]["name"];
+type Props = React.ComponentProps<typeof DashboardShell> & { native?: boolean; onSignOut?: () => void };
+const control = "chip r-md min-h-11 px-3 text-sm font-semibold";
+const primary = "grad-primary r-md min-h-11 px-4 text-sm font-bold text-white disabled:opacity-50";
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function localDateTime(value: Date | string | null | undefined) {
+  if (!value) return "";
+  const date = new Date(value);
+  return dayKey(date) + "T" + date.toTimeString().slice(0, 5);
+}
+
+export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTemplates, backlogTasks, native = true, onSignOut }: Props) {
+  const [tab, setTab] = useState<Tab>(() => !native && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("scrollTo") === "fam" ? "Fam" : "Today");
+  const [section, setSection] = useState<"Quests" | "Habits" | "Backlog">("Quests");
+  const [settings, setSettings] = useState(false);
+  const [progress, setProgress] = useState(false);
+  const [editing, setEditing] = useState<Task | "new" | null>(null);
+  const [editorSection, setEditorSection] = useState<"Details" | "Schedule">("Details");
+  const [assistantTask, setAssistantTask] = useState<Task | null>(null);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [perPage, setPerPage] = useState(2);
+  const rows = useRef<HTMLDivElement>(null);
+  const busyTask = useRef<string | null>(null);
+  const { skin, mode, update } = useTheme();
+  const today = dayKey();
+  const todaysTasks = dailyTasks.filter(task => task.scheduledDate && dayKey(new Date(task.scheduledDate)) === today);
+  const habitsDue = weeklyTemplates.filter(task => task.repeatDays?.split(",").includes(String(new Date().getDay())))
+    .filter(task => !todaysTasks.some(instance => instance.templateId === task.id));
+  const pending = [...todaysTasks, ...habitsDue].filter(task => !task.isCompleted);
+  const xpToday = dayLogs.find(log => (log as typeof log & { dateKey?: string }).dateKey === today || dayKey(new Date(log.date)) === today)?.totalXP ?? 0;
+
+  useEffect(() => {
+    const list = rows.current;
+    if (!list) return;
+    const observer = new ResizeObserver(([entry]) => setPerPage(Math.max(1, Math.floor(entry.contentRect.height / 66))));
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [settings, progress, tab]);
+
+  useEffect(() => {
+    if (!native) return;
+    const listener = App.addListener("backButton", () => {
+      if (editing) setEditing(null);
+      else if (settings) setSettings(false);
+      else if (progress) setProgress(false);
+      else if (tab !== "Today") setTab("Today");
+      else void App.minimizeApp();
+    });
+    return () => { void listener.then(handle => handle.remove()); };
+  }, [editing, settings, progress, tab, native]);
+
+  function navigate(next: Tab) {
+    if (next !== "Assistant") setAssistantTask(null);
+    setSettings(false); setProgress(false); setError(""); setTab(next); setFilter(""); setPage(0);
+  }
+
+  function edit(task: Task | "new") {
+    setError("");
+    setEditorSection("Details");
+    setEditing(task);
+  }
+
+  function runLocal(command: string): string | null {
+    const match = tabs.find(({ name }) => command === "open " + name.toLowerCase());
+    if (match) { navigate(match.name); return `Opened ${match.name}.`; }
+    if (command === "start focus") {
+      navigate("Focus");
+      window.dispatchEvent(new Event("gitgud:start-focus"));
+      return "Started a 25-minute focus session.";
+    }
+    if (command === "use dark mode" || command === "use light mode") {
+      update({ mode: command === "use dark mode" ? "dark" : "light" });
+      return `Set appearance to ${command === "use dark mode" ? "dark" : "light"}.`;
+    }
+    if (command === "pause music" && native) {
+      window.dispatchEvent(new Event("gitgud:pause-music"));
+      return "Sent the pause command to the player.";
+    }
+    return null;
+  }
+
+  async function toggleTask(task: Task, undo = false) {
+    if (busyTask.current) return;
+    busyTask.current = task.id;
+    setError("");
+    try {
+      const durationMet = !undo && !task.isCompleted && !!task.allocatedDuration &&
+        window.confirm(`Did you spend at least ${task.allocatedDuration} minutes on this task?`);
+      const result = task.isCompleted || undo ? await uncompleteTask(task.id) : await completeTask({ taskId: task.id, durationMet });
+      if (!result?.success) setError("This change could not be applied. Check sync status.");
+    } catch { setError("This change could not be saved on this device."); }
+    finally { busyTask.current = null; }
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const task = typeof editing === "object" ? editing : null;
+    const type = task?.type ?? (tab === "Tasks" && section === "Backlog" ? "BACKLOG" : "DAILY");
+    const title = String(values.get("title")).trim();
+    if (!title) {
+      setEditorSection("Details");
+      setError("Enter a task title.");
+      return;
+    }
+    setError("");
+    try {
+      function getDate(name: string) {
+        const value = String(values.get(name) ?? "");
+        return value ? new Date(name === "scheduledDate" ? value + "T12:00" : value).toISOString() : null;
+      }
+      const repeatDays = values.getAll("repeatDays").join(",");
+      if (type === "WEEKLY" && !repeatDays) {
+        setEditorSection("Schedule");
+        setError("Select at least one repeat day.");
+        return;
+      }
+      const scheduleChanged = !task || values.get("scheduledDate") !== localDateTime(task.scheduledDate).slice(0, 10);
+      const deadlineChanged = !task || values.get("deadline") !== localDateTime(task.deadlineTime);
+      const fields = { title, tier: String(values.get("tier")), type,
+        frequency: Number(values.get("frequency")),
+        allocatedDuration: Number(values.get("duration")) || null,
+        ...(deadlineChanged && { deadlineTime: getDate("deadline") }),
+        ...(type === "WEEKLY" && { repeatDays }),
+        ...(type === "DAILY" && scheduleChanged && { scheduledDate: getDate("scheduledDate") }),
+      };
+      const result = task ? await updateTask({ ...fields, taskId: task.id }) : await createTask(fields);
+      if (!result?.success) throw new Error();
+      setEditing(null);
+    } catch { setError("Could not save this task."); }
+  }
+
+  async function addListItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const title = String(new FormData(form).get("name") ?? "").trim();
+    if (!title) return;
+    try {
+      const record = section === "Habits" ? { title, type: "WEEKLY", repeatDays: "0,1,2,3,4,5,6" } : { title, type: "BACKLOG" };
+      if (!(await createTask(record))?.success) throw new Error();
+      form.reset();
+    } catch { setError("Could not save this task."); }
+  }
+
+  const items = (tab === "Today" ? pending : section === "Habits" ? weeklyTemplates :
+    section === "Backlog" ? backlogTasks : dailyTasks)
+    .filter(task => task.title.toLowerCase().includes(filter.trim().toLowerCase()));
+  const pages = Math.max(1, Math.ceil(items.length / perPage));
+  const current = Math.min(page, pages - 1);
+
+  return <main className="mobile-dashboard text-ink" data-native={native || undefined}>
+    <header className="mobile-top">
+      <button className="text-lg font-display font-black tracking-tight" onClick={() => navigate("Today")}>GitGud</button>
+      <div className="ml-auto flex items-center gap-2">
+        <SyncStatusBadge userId={user.id} inline />
+        <button className="grid size-11 place-items-center rounded-full bg-acc/20 text-acc font-bold" aria-label="Account and appearance"
+          onClick={() => { setSettings(true); setProgress(false); }}>
+          {(user.name || user.username || "G").slice(0, 1).toUpperCase()}
+        </button>
+      </div>
+    </header>
+    <section className="mobile-screen" aria-label={settings ? "Settings" : progress ? "Progress" : tab}>
+      {settings || progress ? <>
+        <button className={control + " self-start flex items-center gap-2"} onClick={() => { setSettings(false); setProgress(false); }}><ArrowLeft size={16} /> Back</button>
+        <h1 className="text-2xl font-bold">{settings ? "Settings" : "Progress"}</h1>
+        {settings ? <>
+          <label className="grid gap-2 text-sm">Theme<select className={control} value={skin} onChange={e => update({ skin: e.target.value as typeof skin })}>
+            {Object.entries(SKIN_INFO).map(([id, info]) => <option key={id} value={id}>{info.label}</option>)}
+          </select></label>
+          <button className={control} onClick={() => update({ mode: mode === "light" ? "dark" : "light" })}>{mode === "light" ? "Use dark mode" : "Use light mode"}</button>
+          <button className={control} onClick={() => onSignOut ? onSignOut() : void signOut()}>Sign out</button>
+        </> : <div className="glass r-xl p-4 grid gap-3">
+          <p>Level {levelFromXP(user.xp)} · {user.xp} lifetime XP</p>
+          <p>{user.streakDays} day streak · {user.coins} coins</p>
+        </div>}
+      </> : tab === "Today" || tab === "Tasks" ? <>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-display text-3xl font-extrabold tracking-tight">{tab}</h1>
+          {(tab === "Today" || section === "Quests") && <button className={primary + " flex items-center gap-1"} onClick={() => edit("new")}><Plus size={16} /> New quest</button>}
+        </div>
+        {tab === "Today" ? <button onClick={() => setProgress(true)} className="glass r-lg flex justify-between items-center gap-2 px-4 py-3 text-sm tabular-nums">
+          <span className="text-acc font-bold">+{xpToday} XP today</span>
+          <span className="flex items-center gap-1"><Flame size={15} className="text-gold" />{user.streakDays} day streak</span>
+        </button> : <>
+          <div className="grid grid-cols-3 gap-1" aria-label="Task lists">
+            {(["Quests", "Habits", "Backlog"] as const).map(group =>
+              <button key={group} className={control + (section === group ? " text-acc" : "")} aria-pressed={section === group}
+                onClick={() => { setSection(group); setPage(0); }}>{group}</button>)}
+          </div>
+          <input className={control} type="search" placeholder="Find a task" aria-label="Find a task" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }} />
+          {section !== "Quests" && <form className="flex gap-2" onSubmit={addListItem}>
+            <input className={control + " min-w-0 flex-1"} name="name" aria-label="New task title" placeholder={section === "Habits" ? "New daily habit" : "New backlog item"} required maxLength={120} />
+            <button className={primary}>Add</button>
+          </form>}
+        </>}
+        <h2 className="text-sm font-semibold text-ink2">{tab === "Today" ? "Up next" : section}</h2>
+        {error && <p role="alert" className="text-sm text-rosy">{error}</p>}
+        <div ref={rows} className="flex-1 min-h-0 overflow-hidden grid content-start gap-2">
+          {items.length === 0 && <p className="glass r-lg p-4 text-sm text-ink2">{filter ? "No matches." : tab === "Today" ? "Nothing due today." : "This list is empty."}</p>}
+          {items.slice(current * perPage, (current + 1) * perPage).map(task => <article key={task.id} className="glass r-lg flex min-w-0 items-center gap-2 h-[58px] px-3" data-task-id={task.id}>
+            <button className="chip r-md grid size-11 shrink-0 place-items-center" aria-label={task.isCompleted ? "Undo completion" : `Log completion ${(task.completedFrequency ?? 0) + 1}`}
+              onClick={() => void toggleTask(task)}><Check size={17} className={task.isCompleted ? "text-acc" : "text-ink3"} /></button>
+            <button className="min-w-0 flex-1 text-left" onClick={() => edit(task)}>
+              <span className="block truncate text-sm font-semibold">{task.title}</span>
+              <span className="flex text-xs text-ink2 gap-1.5">Tier {task.tier}{(task.frequency ?? 1) > 1 && <span>{task.completedFrequency ?? 0}/{task.frequency}</span>}</span>
+            </button>
+            {!task.isCompleted && task.completedFrequency > 0 && <button className="chip r-md min-h-11 px-2 text-xs"
+              aria-label={`Undo completion ${task.completedFrequency}`} onClick={() => void toggleTask(task, true)}>Undo</button>}
+            {"_pendingLocal" in task && task._pendingLocal === true && <span className="text-xs text-acc">Pending sync</span>}
+          </article>)}
+        </div>
+        {pages > 1 && <div className="flex justify-between items-center gap-2 text-sm">
+          <button aria-label="Previous page" className={control} disabled={current === 0} onClick={() => setPage(current - 1)}><ChevronLeft size={18} /></button>
+          <span>{current + 1} / {pages}</span>
+          <button aria-label="Next page" className={control} disabled={current + 1 === pages} onClick={() => setPage(current + 1)}><ChevronRight size={18} /></button>
+        </div>}
+      </> : tab === "Fam" ? <div className="min-h-0 flex-1"><FamPageClient compact currentUserId={user.id} onNavDash={() => navigate("Today")} /></div>
+        : null}
+      <div hidden={tab !== "Assistant" || settings || progress} className="flex-1 min-h-0">
+        <VoiceAssistantDock userId={user.id} activeScreen={assistantTask ? "task" : tab.toLowerCase()}
+          selectedTask={assistantTask} visible={tab === "Assistant" && !settings && !progress} embedded runLocal={runLocal} />
+      </div>
+      <Focus native={native} visible={tab === "Focus" && !settings && !progress} />
+    </section>
+    <nav className="mobile-nav" aria-label="GitGud tabs">
+      {tabs.map(({ name, Icon }) => <button key={name} aria-current={!settings && !progress && tab === name ? "page" : undefined}
+        onClick={() => navigate(name)} className="mobile-tab"><Icon size={19} aria-hidden="true" /><span>{name}</span></button>)}
+    </nav>
+    {editing && <div className="mobile-edit" role="dialog" aria-modal="true" aria-label="Edit task">
+      <form className="mobile-editor glass r-xl p-4 grid gap-3" onSubmit={save}>
+        <h2 className="font-display text-xl font-bold">{editing === "new" ? "New quest" : "Edit task"}</h2>
+        {error && <p role="alert" className="text-sm text-rosy">{error}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          {(["Details", "Schedule"] as const).map(name => <button key={name} type="button" className={control}
+            aria-pressed={editorSection === name} onClick={() => setEditorSection(name)}>{name}</button>)}
+        </div>
+        <div className={editorSection === "Details" ? "grid gap-3" : "hidden"}>
+        <label className="grid gap-1 text-sm">Title<input className={control} name="title" defaultValue={editing === "new" ? "" : editing.title} required={editorSection === "Details"} maxLength={120} /></label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="grid gap-1 text-sm">Tier<select className={control} name="tier" defaultValue={editing === "new" ? "C" : editing.tier}>
+            {Object.keys(TaskTier).map(tier => <option key={tier}>{tier}</option>)}
+          </select></label>
+          <label className="grid gap-1 text-sm">Repetitions<input className={control + " min-w-0"} name="frequency" type="number" min={1} max={50}
+            defaultValue={editing === "new" ? 1 : editing.frequency ?? 1} required /></label>
+        </div>
+        </div>
+        <div className={editorSection === "Schedule" ? "grid gap-2" : "hidden"}>
+          {(editing === "new" || editing.type === "DAILY") && <label className="grid gap-1 text-sm">Scheduled day
+            <input className={control + " min-w-0"} name="scheduledDate" type="date" defaultValue={editing === "new" ? today : localDateTime(editing.scheduledDate).slice(0, 10)} />
+          </label>}
+          {editing !== "new" && editing.type === "WEEKLY" && <fieldset>
+            <legend className="text-sm">Repeat days</legend>
+            <div className="grid grid-cols-4 gap-1">
+              {weekdays.map((name, index) => <label key={name} className="flex min-h-11 items-center gap-1 text-xs">
+                <input type="checkbox" name="repeatDays" value={index} defaultChecked={editing.repeatDays?.split(",").includes(String(index))} />{name}
+              </label>)}
+            </div>
+          </fieldset>}
+          <label className="grid gap-1 text-sm">Deadline<input className={control + " min-w-0"} name="deadline" type="datetime-local"
+            defaultValue={editing === "new" ? "" : localDateTime(editing.deadlineTime)} /></label>
+          <label className="grid gap-1 text-sm">Duration in minutes<input className={control + " min-w-0"} name="duration" type="number" min={1} max={1440}
+            defaultValue={editing === "new" ? "" : editing.allocatedDuration ?? ""} /></label>
+        </div>
+        <div className="flex flex-wrap gap-2 justify-end">
+          {editing !== "new" && <button type="button" className={control}
+            onClick={() => { setAssistantTask(editing); setEditing(null); navigate("Assistant"); }}>Ask assistant</button>}
+          {editing !== "new" && <button type="button" className={control + " mr-auto text-rosy"}
+            onClick={async () => {
+              if (!window.confirm(`Delete “${editing.title}”?`)) return;
+              try { if (!(await deleteTask(editing.id))?.success) throw new Error(); setEditing(null); }
+              catch { setError("Could not delete this task."); }
+            }}>Delete</button>}
+          <button type="button" className={control} onClick={() => setEditing(null)}>Cancel</button>
+          <button className={primary}>Save</button>
+        </div>
+      </form>
+    </div>}
+  </main>;
+}

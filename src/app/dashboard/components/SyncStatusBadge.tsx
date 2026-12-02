@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Cloud, CloudOff, RefreshCw, AlertTriangle, X } from "lucide-react";
 import {
+  canReapplyConflict,
   getSyncStatus,
   resolveConflict,
   synchronizeNow,
@@ -10,11 +11,14 @@ import {
 } from "@/lib/offline/syncEngine";
 import { setActiveOfflineUserId } from "./taskApi";
 
-export default function SyncStatusBadge({ userId }: { userId: string }) {
+export default function SyncStatusBadge({ userId, inline = false }: { userId: string; inline?: boolean }) {
   const [status, setStatus] = useState<SyncStatusSnapshot | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [showConflicts, setShowConflicts] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const [resolutionError, setResolutionError] = useState("");
+  const announced = useRef(new Set<string>());
 
   const refresh = async () => {
     try {
@@ -32,7 +36,8 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
       const s = await synchronizeNow(userId);
       setStatus(s);
       setSyncError(null);
-      if (s.conflicts.length > 0) setShowConflicts(true);
+      if (s.conflicts.some(conflict => !announced.current.has(conflict.clientMutationId))) setShowConflicts(true);
+      announced.current = new Set(s.conflicts.map(conflict => conflict.clientMutationId));
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : "Synchronization failed");
     } finally {
@@ -41,9 +46,18 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
   };
 
   const handleResolve = async (clientMutationId: string, resolution: "keep_server" | "force_local") => {
-    const s = await resolveConflict(userId, clientMutationId, resolution);
-    setStatus(s);
-    if (s.conflicts.length === 0) setShowConflicts(false);
+    setResolving(true);
+    setResolutionError("");
+    try {
+      const s = await resolveConflict(userId, clientMutationId, resolution);
+      setStatus(s);
+      if (s.conflicts.length === 0) setShowConflicts(false);
+    } catch (error) {
+      setResolutionError(error instanceof Error ? error.message : "Could not update sync status.");
+      await refresh();
+    } finally {
+      setResolving(false);
+    }
   };
 
   useEffect(() => {
@@ -64,7 +78,10 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
     window.addEventListener("offline", onOffline);
     window.addEventListener("gitgud:sync-updated", onSyncUpdated);
     document.addEventListener("visibilitychange", onVisibility);
-    const timer = window.setInterval(() => void handleSync(), 30_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) void handleSync();
+      else void refresh();
+    }, 30_000);
 
     return () => {
       window.removeEventListener("online", onOnline);
@@ -89,14 +106,14 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
         onClick={() => (hasConflict ? setShowConflicts(true) : void handleSync())}
         title={syncError ?? (
           status.delayedWarning
-            ? "Offline for >10 minutes. Changes are saved locally and will sync when reconnected."
-            : syncError ? "Sync failed" : hasConflict
+            ? "Changes are saved on this device and will sync when you reconnect."
+            : hasConflict
               ? "Click to resolve sync conflicts"
               : status.lastSyncAt
                 ? `Last synced: ${new Date(status.lastSyncAt).toLocaleTimeString()}`
                 : "Click to synchronize")
         }
-        className="fixed top-3 right-3 z-40 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md transition hover:bg-black/80"
+        className={(inline ? "" : "fixed top-[calc(env(safe-area-inset-top)+0.75rem)] right-3 z-40 ") + "flex items-center gap-1.5 min-h-11 rounded-full border border-line bg-base px-3 py-1.5 text-xs font-medium text-ink transition-colors"}
       >
         {syncing ? (
           <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-400" />
@@ -113,7 +130,7 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
             : syncError ? "Sync failed" : hasConflict
               ? `Conflict (${status.conflicts.length})`
               : status.delayedWarning
-                ? `Offline >10m (${status.pendingCount})`
+                ? `Offline · saved (${status.pendingCount})`
                 : isOffline
                   ? `Offline (${status.pendingCount})`
                   : status.pendingCount > 0
@@ -122,19 +139,20 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
         </span>
       </button>
 
-      {showConflicts && status.conflicts.length > 0 && (
+      {showConflicts && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-zinc-950 p-4 text-white shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-labelledby="sync-heading" className="w-full max-w-md rounded-2xl border border-white/15 bg-zinc-950 p-4 text-white shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Sync Conflict Resolution</h3>
-              <button type="button" onClick={() => setShowConflicts(false)} className="text-white/60 hover:text-white">
+              <h3 id="sync-heading" className="text-base font-semibold">Review sync changes</h3>
+              <button type="button" onClick={() => setShowConflicts(false)} aria-label="Close sync changes" className="grid h-11 w-11 place-items-center rounded-lg text-white/70 hover:text-white">
                 <X className="h-4 w-4" />
               </button>
             </div>
+            {resolutionError && <p role="alert" className="mb-3 text-sm text-amber-200">{resolutionError}</p>}
             <div className="flex max-h-72 flex-col gap-3 overflow-y-auto text-xs">
               {status.conflicts.map((c) => (
                 <div key={c.clientMutationId} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                  <p className="font-medium text-amber-200">{c.operation} — {c.entityId}</p>
+                  <p className="font-medium text-amber-200">{c.rejected ? "Change rejected" : "Changed on another device"}</p>
                   <p>{c.lastError}</p>
                   <p className="mt-1 text-white/70">Local title: {String(c.payload.title ?? "(unchanged)")}</p>
                   <p className="text-white/70">Server title: {String(c.conflictServerTask?.title ?? "(unknown)")}</p>
@@ -142,17 +160,18 @@ export default function SyncStatusBadge({ userId }: { userId: string }) {
                     <button
                       type="button"
                       onClick={() => void handleResolve(c.clientMutationId, "keep_server")}
-                      className="rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
+                      disabled={resolving}
+                      className="min-h-11 rounded-lg bg-white/10 px-3 hover:bg-white/20 disabled:opacity-50"
                     >
-                      Keep Server
+                      {c.rejected ? "Discard change" : "Keep Server"}
                     </button>
-                    <button
-                      type="button"
+                    {canReapplyConflict(c) && <button
+                      type="button" disabled={resolving}
                       onClick={() => void handleResolve(c.clientMutationId, "force_local")}
-                      className="rounded-lg bg-amber-600 px-2.5 py-1 font-medium hover:bg-amber-500"
+                      className="min-h-11 rounded-lg bg-amber-500 px-3 font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
                     >
-                      Force Local
-                    </button>
+                      Reapply my change
+                    </button>}
                   </div>
                 </div>
               ))}

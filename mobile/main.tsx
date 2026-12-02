@@ -1,14 +1,15 @@
 import { useEffect, useState, type ComponentProps, type FormEvent } from "react";
+import { ArrowRight, Eye, EyeOff, LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
 import { App } from "@capacitor/app";
 import { createRoot } from "react-dom/client";
-import DashboardShell from "../src/app/dashboard/components/DashboardShell";
+import MobileDashboard from "./Dashboard";
 import RewardProvider from "../src/app/components/RewardLayer";
 import ThemeProvider from "../src/app/components/theme";
 import { getOfflineSnapshot, synchronizeNow } from "../src/lib/offline/syncEngine";
-import { activeKey, installMobileTransport, openGoogleSignIn, finishGoogleSignIn, signOut } from "./platform";
+import { activeKey, cancelGoogleSignIn, checkMobileBackend, installMobileTransport, openGoogleSignIn, finishGoogleSignIn, signOut } from "./platform";
 
 installMobileTransport();
-type Dashboard = ComponentProps<typeof DashboardShell>;
+type Dashboard = ComponentProps<typeof MobileDashboard>;
 
 async function readSession(response: Response) {
   const body = await response.json().catch(() => null);
@@ -25,7 +26,9 @@ function MobileApp() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [reauth, setReauth] = useState(false);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"password" | "google" | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!account || reauth) return;
@@ -42,9 +45,19 @@ function MobileApp() {
     }
     const refresh = () => { void load().catch(() => live && setError("Could not read account data")); };
     const login = () => { if (live) { setReauth(true); setDashboard(null); } };
-    const sync = () => { void synchronizeNow(account!).catch(() => live && setError("Sync unavailable. Your queue is saved.")); };
+    const sync = async () => {
+      try {
+        const cached = await getOfflineSnapshot(account);
+        if (cached.userProfile?.id !== account) await checkMobileBackend();
+        if (!live) return;
+        await synchronizeNow(account);
+        if (live) setError("");
+      } catch (error) {
+        if (live) setError(error instanceof Error ? error.message : "Sync unavailable. Your changes are saved on this device.");
+      }
+    };
     refresh();
-    sync();
+    void sync();
     window.addEventListener("gitgud:reauthenticate", login);
     window.addEventListener("gitgud:sync-updated", refresh);
     window.addEventListener("online", sync);
@@ -54,7 +67,7 @@ function MobileApp() {
       window.removeEventListener("gitgud:sync-updated", refresh);
       window.removeEventListener("online", sync);
     };
-  }, [account, reauth]);
+  }, [account, reauth, retry]);
 
   function applySession(userId: string) {
     setDashboard(null);
@@ -83,36 +96,84 @@ function MobileApp() {
 
   async function googleLogin() {
     setError("");
-    try { await openGoogleSignIn(); }
+    setBusy("google");
+    try { await checkMobileBackend(); await openGoogleSignIn(); }
     catch (error) { setError(error instanceof Error ? error.message : "Could not open Google sign-in."); }
+    finally { setBusy(null); }
   }
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setBusy(true);
+    cancelGoogleSignIn();
+    setBusy("password");
     setError("");
     try {
+      await checkMobileBackend();
       const response = await fetch("/api/auth/credentials-login", { method: "POST",
         body: JSON.stringify({ username: form.get("username"), password: form.get("password") }) });
       applySession(await readSession(response));
     } catch (e) { setError(e instanceof Error ? e.message : "Login failed"); }
-    finally { setBusy(false); }
+    finally { setBusy(null); }
   }
-  if (account && !reauth && dashboard) return <RewardProvider><DashboardShell key={account} {...dashboard}/></RewardProvider>;
-  return <main className="mx-auto max-w-sm p-6">
-    <h1 className="text-2xl font-bold">GitGud</h1>
-    {account && !reauth ? <section><p>Loading your account…</p>
-      <button onClick={() => location.reload()}>Retry</button> · <button onClick={() => void signOut()}>Sign out</button>
-    </section> : <form className="grid gap-4 mt-6" onSubmit={login}>
-      {reauth && <p>Your session expired. Sign in to sync saved changes.</p>}
-      <label>Username<input className="block chip p-2 w-full" name="username" autoComplete="username" required /></label>
-      <label>Password<input className="block chip p-2 w-full" name="password" autoComplete="current-password" type="password" required /></label>
-      <button type="button" disabled={busy} className="chip p-2 rounded" onClick={() => void googleLogin()}>Continue with Google</button>
-      <button disabled={busy} className="grad-primary p-2 rounded">{busy ? "Signing in…" : "Sign in"}</button>
-    </form>}
-    {error && <p role="alert">{error}</p>}
-  </main>;
+  if (account && !reauth && dashboard) return <RewardProvider><MobileDashboard key={account} {...dashboard}/></RewardProvider>;
+  return (
+    <main className="min-h-dvh grid place-items-center px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <section className="glass r-xl w-full max-w-sm p-6 shadow-2xl sm:p-8" aria-labelledby="auth-title">
+        <header className="mb-6">
+          <div className="r-lg bg-acc/12 flex h-12 w-12 items-center justify-center mb-5">
+            <span aria-hidden="true" className="size-6 bg-[url('/icon.svg')] bg-contain bg-center bg-no-repeat" />
+          </div>
+          <h1 id="auth-title" className="font-display text-3xl font-extrabold tracking-tight text-balance">GitGud</h1>
+          <p className="mt-2 text-sm leading-relaxed text-ink2">
+            {account && !reauth ? "Sync your account to get started." :
+              reauth ? "Sign in again to sync your saved changes." : "Sign in to pick up where you left off."}
+          </p>
+        </header>
+
+        {error && <p role="alert" className="mb-5 flex items-start gap-2 r-md border border-rosy/35 bg-rosy/10 px-3 py-3 text-sm text-ink">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-rosy" aria-hidden="true" />{error}
+        </p>}
+
+        {account && !reauth ? (
+          <div className="grid gap-3">
+            {error ? <button type="button" className="grad-primary min-h-12 r-md text-sm font-bold text-white flex items-center justify-center gap-2"
+              onClick={() => { setError(""); setRetry(value => value + 1); }}><RefreshCw size={16} aria-hidden="true" />Retry sync</button>
+              : <p role="status" className="flex items-center gap-2 text-sm text-ink2"><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />Loading your account…</p>}
+            <button type="button" onClick={() => void signOut()} className="chip min-h-12 r-md text-sm font-semibold">Sign out</button>
+          </div>
+        ) : (
+          <form className="grid gap-4" onSubmit={login} aria-busy={busy !== null}>
+            <button type="button" disabled={busy !== null} className="chip min-h-12 r-md px-4 font-semibold text-sm disabled:opacity-60 flex items-center justify-center gap-2"
+              onClick={() => void googleLogin()}>
+              {busy === "google" && <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" />}
+              {busy === "google" ? "Opening Google…" : "Continue with Google"}
+            </button>
+            <div className="flex items-center gap-3 text-xs text-ink2 before:flex-1 before:border-t before:border-current/20 after:flex-1 after:border-t after:border-current/20">or use your username</div>
+            <label className="grid gap-1.5 text-sm font-medium">Username
+              <input className="chip r-md min-h-12 px-3 w-full text-base focus-visible:outline-2 focus-visible:outline-acc"
+                name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+            </label>
+            <div>
+              <label htmlFor="mobile-password" className="block mb-1.5 text-sm font-medium">Password</label>
+              <div className="relative">
+                <input id="mobile-password" className="chip r-md min-h-12 pl-3 pr-12 w-full text-base focus-visible:outline-2 focus-visible:outline-acc"
+                  name="password" autoComplete="current-password" type={showPassword ? "text" : "password"} required />
+                <button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 grid w-12 place-items-center r-md text-ink2 focus-visible:outline-2 focus-visible:outline-acc">
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
+            <button type="submit" disabled={busy !== null} className="grad-primary min-h-12 r-md text-sm font-bold text-white flex items-center justify-center gap-2 disabled:opacity-60">
+              {busy === "password" ? "Signing in…" : "Sign in"}
+              {busy === "password" ? <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" /> : <ArrowRight size={16} aria-hidden="true" />}
+            </button>
+          </form>
+        )}
+      </section>
+    </main>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(<ThemeProvider><MobileApp/></ThemeProvider>);

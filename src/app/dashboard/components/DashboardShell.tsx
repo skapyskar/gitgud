@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { signOut } from "next-auth/react";
+import MobileDashboard from "../../../../mobile/Dashboard";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LayoutDashboard, Swords, Lightbulb, Users } from "lucide-react";
 import type { Task, DayLog } from "../../../../prisma/generated/client";
@@ -15,6 +17,15 @@ import FamPageClient from "../../fam/components/FamPageClient";
 import SyncStatusBadge from "./SyncStatusBadge";
 import VoiceAssistantDock from "./VoiceAssistantDock";
 import { getOfflineSnapshot, hydrateLocalSnapshot } from "@/lib/offline/syncEngine";
+
+const phoneQuery = "(max-width: 767px)";
+function subscribeToWidth(listener: () => void) {
+  const media = window.matchMedia(phoneQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+function isPhoneWidth() { return window.matchMedia(phoneQuery).matches; }
+function isServerPhoneWidth() { return false; }
 
 interface DashboardShellProps {
   user: { id: string; name: string | null; username: string | null; email: string; xp: number; streakDays: number; coins: number };
@@ -32,10 +43,11 @@ interface DashboardShellProps {
  * profile, audio dock) flows into The Grind (habits, brain dump), then Fam.
  */
 export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemplates, dailyTasks, famSummary, cacheServerProps = true }: DashboardShellProps) {
+  const compact = useSyncExternalStore(subscribeToWidth, isPhoneWidth, isServerPhoneWidth);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { skin, customBg } = useTheme();
-  const [activePage, setActivePage] = useState<0 | 1 | 2>(0);
+  const [activePage, setActivePage] = useState<0 | 1 | 2 | 3>(0);
   const [progress, setProgress] = useState<{ userId: string; xp: number; streakDays: number; dayLogs: DayLog[] } | null>(null);
   const [hydratedDaily, setHydratedDaily] = useState<Task[]>(dailyTasks);
   const [hydratedBacklog, setHydratedBacklog] = useState<Task[]>(backlogTasks);
@@ -90,7 +102,7 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
 
   const scrollToRef = (ref: React.RefObject<HTMLDivElement | null>) => {
     if (!ref.current) return;
-    window.scrollTo({ top: ref.current.offsetTop - 6, behavior: "smooth" });
+    window.scrollTo({ top: ref.current.getBoundingClientRect().top + window.scrollY - 6, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
 
   const handleNav = (target: "dash" | "grind" | "dump" | "fam") => {
@@ -100,7 +112,7 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
   // Deep link from the standalone /fam route (e.g. invite links): land here, scroll to
   // the Fam page, then drop the query param so a refresh/back doesn't re-trigger it.
   useEffect(() => {
-    if (searchParams.get("scrollTo") === "fam") {
+    if (!compact && searchParams.get("scrollTo") === "fam") {
       const id = requestAnimationFrame(() => scrollToRef(famRef));
       router.replace("/dashboard", { scroll: false });
       return () => cancelAnimationFrame(id);
@@ -110,37 +122,47 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
 
   // Page-level scroll-snap for the duration this dashboard is mounted.
   useEffect(() => {
+    if (compact) return;
     const de = document.documentElement;
     const prevSnap = de.style.scrollSnapType;
     const prevBehavior = de.style.scrollBehavior;
-    de.style.scrollSnapType = "y mandatory";
-    de.style.scrollBehavior = "smooth";
+    de.style.scrollSnapType = "y proximity";
+    de.style.scrollBehavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     return () => {
       de.style.scrollSnapType = prevSnap;
       de.style.scrollBehavior = prevBehavior;
     };
-  }, []);
+  }, [compact]);
 
   // Aurora parallax + active-page tracking for the mobile nav highlight.
   useEffect(() => {
+    if (compact) return;
     const onScroll = () => {
       if (auroraRef.current) auroraRef.current.style.transform = `translateY(${window.scrollY * 0.16}px)`;
-      let next: 0 | 1 | 2 = 0;
-      if (famRef.current && window.scrollY > famRef.current.offsetTop - window.innerHeight * 0.55) next = 2;
+      let next: 0 | 1 | 2 | 3 = 0;
+      if (famRef.current && window.scrollY > famRef.current.offsetTop - window.innerHeight * 0.35) next = 3;
+      else if (dumpRef.current && dumpRef.current.getBoundingClientRect().top <= window.innerHeight * 0.35) next = 2;
       else if (grindRef.current && window.scrollY > grindRef.current.offsetTop - window.innerHeight * 0.55) next = 1;
       setActivePage((prev) => (prev === next ? prev : next));
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [compact]);
 
   const mobileNav: Array<{ label: string; icon: typeof Swords; active: boolean; target: "dash" | "grind" | "dump" | "fam" }> = [
     { label: "Overview", icon: LayoutDashboard, active: activePage === 0, target: "dash" },
-    { label: "Habits", icon: Swords, active: activePage === 1, target: "grind" },
-    { label: "Dump", icon: Lightbulb, active: activePage === 1, target: "dump" },
-    { label: "Fam", icon: Users, active: activePage === 2, target: "fam" },
+    { label: "Tasks", icon: Swords, active: activePage === 1, target: "grind" },
+    { label: "Dump", icon: Lightbulb, active: activePage === 2, target: "dump" },
+    { label: "Fam", icon: Users, active: activePage === 3, target: "fam" },
   ];
+
+  if (compact) return <FlashToastProvider>
+    <MobileDashboard key={user.id} native={false} onSignOut={() => void signOut({ callbackUrl: "/" })}
+      user={{ ...user, xp, streakDays: accountProgress?.streakDays ?? user.streakDays }}
+      dayLogs={accountProgress?.dayLogs ?? dayLogs} dailyTasks={hydratedDaily}
+      weeklyTemplates={hydratedWeekly} backlogTasks={hydratedBacklog} isGitHubLinked={false} famSummary={famSummary} />
+  </FlashToastProvider>;
 
   return (
     <FlashToastProvider>
@@ -149,7 +171,7 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
         <div className="noise" />
         <CursorFx />
         <SyncStatusBadge userId={user.id} />
-        <VoiceAssistantDock userId={user.id} activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : "fam"} />
+        <VoiceAssistantDock userId={user.id} activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : activePage === 2 ? "dump" : "fam"} />
 
         <div ref={dashRef}>
           <Overview
@@ -181,16 +203,17 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
         </div>
 
         {/* Phone bottom navigation */}
-        <nav className="lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 glass r-xl px-2 py-1.5 flex gap-1 shadow-[0_12px_40px_rgba(0,0,0,0.4)]">
+        <nav aria-label="Dashboard sections" className="lg:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] left-1/2 -translate-x-1/2 z-40 glass r-xl max-w-[24rem] w-[calc(100%-1.5rem)] px-1.5 py-1.5 grid grid-cols-4 gap-1 shadow-[0_12px_40px_rgba(0,0,0,0.4)]">
           {mobileNav.map((tab) => (
             <button
               key={tab.label}
               onClick={() => handleNav(tab.target)}
-              className={`flex flex-col items-center gap-0.5 px-5 py-1.5 r-lg transition-all ${
+              aria-current={tab.active ? "location" : undefined}
+              className={`flex flex-col items-center gap-0.5 min-w-0 min-h-11 justify-center px-1 py-1.5 r-lg transition-colors ${
                 tab.active ? "grad-primary text-white glow-shadow" : "text-ink3 hover:text-ink"
               }`}
             >
-              <tab.icon className="w-5 h-5" />
+              <tab.icon className="w-5 h-5" aria-hidden="true" />
               <span className="text-[10px] font-semibold">{tab.label}</span>
             </button>
           ))}

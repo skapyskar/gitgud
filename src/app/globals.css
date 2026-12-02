@@ -622,3 +622,23 @@ html[data-mode="light"] .noise {
     animation: none !important;
   }
 }
+
+/* The Android WebView reserves system bars before sizing this shell. */
+body:has(.mobile-dashboard) { overflow: hidden; overscroll-behavior: none; }
+.mobile-dashboard {
+  height: 100dvh;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--base);
+}
+.mobile-top, .mobile-nav { background: var(--base); padding: .5rem .75rem; }
+.mobile-dashboard:not([data-native]) .mobile-top { padding-top: calc(.5rem + env(safe-area-inset-top)); }
+.mobile-dashboard:not([data-native]) .mobile-nav { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
+.mobile-top { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.mobile-screen { width: min(100%, 42rem); margin-inline: auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .625rem; padding: .75rem; }
+.mobile-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .125rem; border-top: 1px solid var(--line); }
+.mobile-tab { min-height: 48px; display: grid; place-content: center; justify-items: center; gap: .25rem; border-radius: .75rem; color: var(--ink2); font-size: .625rem; font-weight: 600; }
+.mobile-tab[aria-current="page"] { background: color-mix(in srgb, var(--acc) 16%, transparent); color: var(--acc); }
+.mobile-edit { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: .75rem; background: #0009; }
+.mobile-editor { width: min(100%, 27rem); max-height: 100%; overflow: auto; }
