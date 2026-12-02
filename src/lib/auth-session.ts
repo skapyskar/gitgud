@@ -34,7 +34,7 @@ export async function createSessionResponse(userId: string): Promise<NextRespons
     data: { sessionToken: randomBytes(32).toString("hex"), userId, expires },
   });
 
-  const res = NextResponse.json({ success: true });
+  const res = NextResponse.json({ success: true, userId });
   res.cookies.set(SESSION_COOKIE_NAME, session.sessionToken, { ...SESSION_COOKIE_OPTIONS, expires });
   return res;
 }

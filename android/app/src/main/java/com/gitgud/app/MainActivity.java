@@ -4,7 +4,6 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.webkit.PermissionRequest;
-import android.webkit.WebChromeClient;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -18,7 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
             if (pendingWebPermissionRequest != null) {
                 if (granted) {
-                    pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
+                    pendingWebPermissionRequest.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
                 } else {
                     pendingWebPermissionRequest.deny();
                 }
@@ -28,19 +27,24 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(GitGudApi.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().setWebChromeClient(new WebChromeClient() {
+            getBridge().getWebView().setWebChromeClient(new com.getcapacitor.BridgeWebChromeClient(getBridge()) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
                     runOnUiThread(() -> {
+                        if (!"https://localhost".equals(request.getOrigin().toString().replaceAll("/$", ""))) {
+                            request.deny();
+                            return;
+                        }
                         for (String res : request.getResources()) {
                             if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
                                 if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
                                         == PackageManager.PERMISSION_GRANTED) {
-                                    request.grant(request.getResources());
+                                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
                                 } else {
                                     pendingWebPermissionRequest = request;
                                     micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
