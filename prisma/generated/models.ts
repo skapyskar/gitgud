@@ -11,6 +11,7 @@
 export type * from './models/TaskChangeClock'
 export type * from './models/TaskChange'
 export type * from './models/User'
+export type * from './models/TaskReward'
 export type * from './models/Task'
 export type * from './models/DayLog'
 export type * from './models/InventoryItem'

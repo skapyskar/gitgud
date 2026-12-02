@@ -387,6 +387,7 @@ export const ModelName = {
   TaskChangeClock: 'TaskChangeClock',
   TaskChange: 'TaskChange',
   User: 'User',
+  TaskReward: 'TaskReward',
   Task: 'Task',
   DayLog: 'DayLog',
   InventoryItem: 'InventoryItem',
@@ -421,7 +422,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "taskChangeClock" | "taskChange" | "user" | "task" | "dayLog" | "inventoryItem" | "fam" | "famMembership" | "famInvite" | "famGoal" | "famGoalVote" | "famAchievement" | "famActivity" | "famChallenge" | "famSeason" | "famDailyStat" | "account" | "session" | "verificationToken" | "syncMutation" | "assistantActionLog" | "taskTombstone"
+    modelProps: "taskChangeClock" | "taskChange" | "user" | "taskReward" | "task" | "dayLog" | "inventoryItem" | "fam" | "famMembership" | "famInvite" | "famGoal" | "famGoalVote" | "famAchievement" | "famActivity" | "famChallenge" | "famSeason" | "famDailyStat" | "account" | "session" | "verificationToken" | "syncMutation" | "assistantActionLog" | "taskTombstone"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -644,6 +645,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.UserCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.UserCountAggregateOutputType> | number
+        }
+      }
+    }
+    TaskReward: {
+      payload: Prisma.$TaskRewardPayload<ExtArgs>
+      fields: Prisma.TaskRewardFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TaskRewardFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TaskRewardFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>
+        }
+        findFirst: {
+          args: Prisma.TaskRewardFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TaskRewardFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>
+        }
+        findMany: {
+          args: Prisma.TaskRewardFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>[]
+        }
+        create: {
+          args: Prisma.TaskRewardCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>
+        }
+        createMany: {
+          args: Prisma.TaskRewardCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TaskRewardCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>[]
+        }
+        delete: {
+          args: Prisma.TaskRewardDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>
+        }
+        update: {
+          args: Prisma.TaskRewardUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>
+        }
+        deleteMany: {
+          args: Prisma.TaskRewardDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TaskRewardUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TaskRewardUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>[]
+        }
+        upsert: {
+          args: Prisma.TaskRewardUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskRewardPayload>
+        }
+        aggregate: {
+          args: Prisma.TaskRewardAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTaskReward>
+        }
+        groupBy: {
+          args: Prisma.TaskRewardGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskRewardGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TaskRewardCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskRewardCountAggregateOutputType> | number
         }
       }
     }
@@ -2131,6 +2206,20 @@ export const UserScalarFieldEnum = {
 export type UserScalarFieldEnum = (typeof UserScalarFieldEnum)[keyof typeof UserScalarFieldEnum]
 
 
+export const TaskRewardScalarFieldEnum = {
+  id: 'id',
+  taskId: 'taskId',
+  day: 'day',
+  tier: 'tier',
+  ticks: 'ticks',
+  xp: 'xp',
+  coins: 'coins',
+  finished: 'finished'
+} as const
+
+export type TaskRewardScalarFieldEnum = (typeof TaskRewardScalarFieldEnum)[keyof typeof TaskRewardScalarFieldEnum]
+
+
 export const TaskScalarFieldEnum = {
   id: 'id',
   userId: 'userId',
@@ -2525,20 +2614,6 @@ export type ListFloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaMode
 
 
 /**
- * Reference to a field of type 'TaskType'
- */
-export type EnumTaskTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TaskType'>
-    
-
-
-/**
- * Reference to a field of type 'TaskType[]'
- */
-export type ListEnumTaskTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TaskType[]'>
-    
-
-
-/**
  * Reference to a field of type 'TaskTier'
  */
 export type EnumTaskTierFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TaskTier'>
@@ -2553,6 +2628,27 @@ export type ListEnumTaskTierFieldRefInput<$PrismaModel> = FieldRefInputType<$Pri
 
 
 /**
+ * Reference to a field of type 'Boolean'
+ */
+export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
+    
+
+
+/**
+ * Reference to a field of type 'TaskType'
+ */
+export type EnumTaskTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TaskType'>
+    
+
+
+/**
+ * Reference to a field of type 'TaskType[]'
+ */
+export type ListEnumTaskTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TaskType[]'>
+    
+
+
+/**
  * Reference to a field of type 'Category'
  */
 export type EnumCategoryFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Category'>
@@ -2563,13 +2659,6 @@ export type EnumCategoryFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaM
  * Reference to a field of type 'Category[]'
  */
 export type ListEnumCategoryFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Category[]'>
-    
-
-
-/**
- * Reference to a field of type 'Boolean'
- */
-export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
     
 
 
@@ -2754,6 +2843,7 @@ export type GlobalOmitConfig = {
   taskChangeClock?: Prisma.TaskChangeClockOmit
   taskChange?: Prisma.TaskChangeOmit
   user?: Prisma.UserOmit
+  taskReward?: Prisma.TaskRewardOmit
   task?: Prisma.TaskOmit
   dayLog?: Prisma.DayLogOmit
   inventoryItem?: Prisma.InventoryItemOmit

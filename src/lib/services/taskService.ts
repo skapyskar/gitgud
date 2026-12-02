@@ -92,6 +92,21 @@ export function withTaskTransaction<T>(
   }, { isolationLevel: "ReadCommitted" });
 }
 
+export function seedTodayLog(userId: string, transaction?: TaskTransaction) {
+  return withTaskTransaction(userId, async tx => {
+    const date = dayStart();
+    const key = { userId_date: { userId, date } };
+    if ((await tx.dayLog.findUnique({ where: key }))?.weeklySeeded) return;
+    const templates = await tx.task.findMany({ where: { userId, type: "WEEKLY" },
+      select: { tier: true, repeatDays: true, allocatedDuration: true } });
+    const possibleXP = templates.filter(t => t.repeatDays?.split(",").map(Number).includes(date.getDay()))
+      .reduce((total, t) => total + possibleXPForTask(t.tier, !!t.allocatedDuration), 0);
+    await tx.dayLog.upsert({ where: key,
+      create: { userId, date, possibleXP, weeklySeeded: true },
+      update: { possibleXP: { increment: possibleXP }, weeklySeeded: true } });
+  }, transaction);
+}
+
 export async function createTaskForUser(userId: string, input: CreateTaskInput, transaction?: TaskTransaction): Promise<Task> {
   const title = input.title?.trim().slice(0, 200);
   if (!title) {
@@ -108,6 +123,7 @@ export async function createTaskForUser(userId: string, input: CreateTaskInput, 
   const basePoints = tierBaseXP(tier);
 
   return withTaskTransaction(userId, async (tx) => {
+    if (type === "WEEKLY") await seedTodayLog(userId, tx);
     const task = await tx.task.create({
       data: {
         ...(input.id ? { id: input.id } : {}),
@@ -246,6 +262,51 @@ export async function updateTaskForUser(userId: string, input: UpdateTaskInput, 
   }, transaction);
 }
 
+async function reverseTaskRewards(tx: TaskTransaction, task: Task, count: number) {
+  const recorded = await tx.taskReward.findMany({ where: { taskId: task.id }, orderBy: { id: "desc" } });
+  let remaining = count;
+  let xpRemoved = 0;
+  let coinsRemoved = 0;
+  async function debit(day: Date, xp: number, coins: number, tier: TaskTier, finished: boolean) {
+    xpRemoved += xp;
+    coinsRemoved += coins;
+    const key = { userId_date: { userId: task.userId, date: day } };
+    const log = await tx.dayLog.findUnique({ where: key });
+    if (log) await tx.dayLog.update({ where: key, data: {
+      totalXP: Math.max(0, log.totalXP - xp),
+      tasksDone: Math.max(0, log.tasksDone - Number(finished)),
+      cTierCount: Math.max(0, log.cTierCount - Number(finished && tier === "C")),
+      sTierCount: Math.max(0, log.sTierCount - Number(finished && tier === "S")),
+    } });
+  }
+  for (const entry of recorded) {
+    if (remaining <= 0) break;
+    const ticks = Math.min(remaining, entry.ticks);
+    const xp = Math.round(entry.xp * ticks / entry.ticks);
+    const coins = Math.round(entry.coins * ticks / entry.ticks);
+    await debit(entry.day, xp, coins, entry.tier, entry.finished);
+    if (ticks === entry.ticks) await tx.taskReward.delete({ where: { id: entry.id } });
+    else await tx.taskReward.update({ where: { id: entry.id }, data: {
+      ticks: entry.ticks - ticks, xp: entry.xp - xp, coins: entry.coins - coins, finished: false,
+    } });
+    remaining -= ticks;
+  }
+  // Older tasks stored only aggregate XP. Preserve their proportional refund.
+  if (remaining > 0) {
+    const oldCount = task.completedFrequency - recorded.reduce((n, r) => n + r.ticks, 0);
+    const oldXP = task.finalPoints - recorded.reduce((n, r) => n + r.xp, 0);
+    const xp = Math.round(oldXP * remaining / Math.max(1, oldCount));
+    await debit(dayStart(task.completedAt ?? task.scheduledDate ?? new Date()), xp, coinsForXP(xp),
+      task.tier, task.isCompleted && !recorded.some(r => r.finished));
+  }
+  const user = await tx.user.findUniqueOrThrow({ where: { id: task.userId } });
+  const nextXP = Math.max(0, user.xp - xpRemoved);
+  await tx.user.update({ where: { id: task.userId }, data: {
+    xp: nextXP, coins: Math.max(0, user.coins - coinsRemoved), level: levelFromXP(nextXP),
+  } });
+  return { xpRemoved, coinsRemoved };
+}
+
 export async function deleteTaskForUser(
   userId: string,
   taskId: string,
@@ -303,33 +364,7 @@ export async function deleteTaskForUser(
     }
 
     // Deleting a task with banked points claws back XP, coins, and DayLog stats.
-    if (task.finalPoints > 0) {
-      const user = await tx.user.findUnique({ where: { id: userId } });
-      if (user) {
-        const logDate = dayStart(new Date(task.completedAt || task.scheduledDate || new Date()));
-        const log = await tx.dayLog.findUnique({
-          where: { userId_date: { userId, date: logDate } },
-        });
-        const newXP = Math.max(0, user.xp - task.finalPoints);
-        await tx.user.update({
-          where: { id: userId },
-          data: {
-            xp: newXP,
-            coins: Math.max(0, user.coins - coinsForXP(task.finalPoints)),
-            level: levelFromXP(newXP),
-          },
-        });
-        if (log) {
-          await tx.dayLog.update({
-            where: { userId_date: { userId, date: logDate } },
-            data: {
-              totalXP: Math.max(0, log.totalXP - task.finalPoints),
-              tasksDone: task.isCompleted ? Math.max(0, log.tasksDone - 1) : log.tasksDone,
-            },
-          });
-        }
-      }
-    }
+    if (task.completedFrequency > 0) await reverseTaskRewards(tx, task, task.completedFrequency);
 
     await tx.task.delete({ where: { id: taskId } });
     await tx.taskTombstone.upsert({
@@ -384,6 +419,7 @@ export async function completeTaskForUser(
     const newCompletedFrequency = completedFrequency + count;
     const isFullyCompleted = newCompletedFrequency >= frequency;
 
+    if (isWeekly) await seedTodayLog(userId, tx);
     const todayLog = await tx.dayLog.findUnique({
       where: { userId_date: { userId, date: today } },
     });
@@ -457,6 +493,9 @@ export async function completeTaskForUser(
           },
         });
 
+    await tx.taskReward.create({ data: { taskId: savedTask.id, day: today, tier,
+      ticks: count, xp: reward.totalXP, coins: reward.coins, finished: isFullyCompleted } });
+
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -522,19 +561,9 @@ export async function uncompleteTaskForUser(userId: string, taskId: string, coun
       throw new TaskDomainError("Task has no progress to undo", 400);
     }
 
-    const user = await tx.user.findUnique({ where: { id: userId } });
-    if (!user) throw new TaskDomainError("User not found", 404);
-
     const countToRemove = Math.min(Math.max(1, count || 1), completedFrequency);
-    const xpToRemove = Math.round(((task.finalPoints || 0) / completedFrequency) * countToRemove);
-    const coinsToRemove = coinsForXP(xpToRemove);
     const newCompletedFrequency = completedFrequency - countToRemove;
-    const newXP = Math.max(0, user.xp - xpToRemove);
-    const dayLogDate = dayStart(new Date(task.completedAt || task.scheduledDate || new Date()));
-
-    const log = await tx.dayLog.findUnique({
-      where: { userId_date: { userId, date: dayLogDate } },
-    });
+    const { xpRemoved, coinsRemoved } = await reverseTaskRewards(tx, task, countToRemove);
 
     const updatedTask = await tx.task.update({
       where: { id: taskId },
@@ -542,40 +571,17 @@ export async function uncompleteTaskForUser(userId: string, taskId: string, coun
         isCompleted: false,
         completedFrequency: newCompletedFrequency,
         completedAt: null,
-        finalPoints: Math.max(0, (task.finalPoints || 0) - xpToRemove),
+        finalPoints: Math.max(0, (task.finalPoints || 0) - xpRemoved),
         durationMet: false,
         version: { increment: 1 },
       },
     });
 
-    await tx.user.update({
-      where: { id: userId },
-      data: {
-        xp: newXP,
-        coins: Math.max(0, user.coins - coinsToRemove),
-        level: levelFromXP(newXP),
-      },
-    });
-
-    if (log) {
-      await tx.dayLog.update({
-        where: { userId_date: { userId, date: dayLogDate } },
-        data: {
-          totalXP: Math.max(0, log.totalXP - xpToRemove),
-          tasksDone: task.isCompleted ? Math.max(0, log.tasksDone - 1) : log.tasksDone,
-          cTierCount:
-            task.tier === "C" && task.isCompleted ? Math.max(0, log.cTierCount - 1) : log.cTierCount,
-          sTierCount:
-            task.tier === "S" && task.isCompleted ? Math.max(0, log.sTierCount - 1) : log.sTierCount,
-        },
-      });
-    }
-
     return {
       success: true,
       task: updatedTask,
-      xpRemoved: xpToRemove,
-      coinsRemoved: coinsToRemove,
+      xpRemoved,
+      coinsRemoved,
     };
   }, transaction);
 }

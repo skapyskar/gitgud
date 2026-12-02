@@ -444,6 +444,7 @@ export type TaskWhereInput = {
   version?: Prisma.IntFilter<"Task"> | number
   createdAt?: Prisma.DateTimeFilter<"Task"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Task"> | Date | string
+  rewards?: Prisma.TaskRewardListRelationFilter
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
 }
 
@@ -478,6 +479,7 @@ export type TaskOrderByWithRelationInput = {
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  rewards?: Prisma.TaskRewardOrderByRelationAggregateInput
   user?: Prisma.UserOrderByWithRelationInput
 }
 
@@ -515,6 +517,7 @@ export type TaskWhereUniqueInput = Prisma.AtLeast<{
   version?: Prisma.IntFilter<"Task"> | number
   createdAt?: Prisma.DateTimeFilter<"Task"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Task"> | Date | string
+  rewards?: Prisma.TaskRewardListRelationFilter
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
 }, "id">
 
@@ -622,6 +625,7 @@ export type TaskCreateInput = {
   version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
+  rewards?: Prisma.TaskRewardCreateNestedManyWithoutTaskInput
   user: Prisma.UserCreateNestedOneWithoutTasksInput
 }
 
@@ -656,6 +660,7 @@ export type TaskUncheckedCreateInput = {
   version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
+  rewards?: Prisma.TaskRewardUncheckedCreateNestedManyWithoutTaskInput
 }
 
 export type TaskUpdateInput = {
@@ -688,6 +693,7 @@ export type TaskUpdateInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rewards?: Prisma.TaskRewardUpdateManyWithoutTaskNestedInput
   user?: Prisma.UserUpdateOneRequiredWithoutTasksNestedInput
 }
 
@@ -722,6 +728,7 @@ export type TaskUncheckedUpdateInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rewards?: Prisma.TaskRewardUncheckedUpdateManyWithoutTaskNestedInput
 }
 
 export type TaskCreateManyInput = {
@@ -830,6 +837,11 @@ export type TaskListRelationFilter = {
 
 export type TaskOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
+}
+
+export type TaskScalarRelationFilter = {
+  is?: Prisma.TaskWhereInput
+  isNot?: Prisma.TaskWhereInput
 }
 
 export type TaskCountOrderByAggregateInput = {
@@ -995,20 +1007,26 @@ export type TaskUncheckedUpdateManyWithoutUserNestedInput = {
   deleteMany?: Prisma.TaskScalarWhereInput | Prisma.TaskScalarWhereInput[]
 }
 
+export type TaskCreateNestedOneWithoutRewardsInput = {
+  create?: Prisma.XOR<Prisma.TaskCreateWithoutRewardsInput, Prisma.TaskUncheckedCreateWithoutRewardsInput>
+  connectOrCreate?: Prisma.TaskCreateOrConnectWithoutRewardsInput
+  connect?: Prisma.TaskWhereUniqueInput
+}
+
+export type TaskUpdateOneRequiredWithoutRewardsNestedInput = {
+  create?: Prisma.XOR<Prisma.TaskCreateWithoutRewardsInput, Prisma.TaskUncheckedCreateWithoutRewardsInput>
+  connectOrCreate?: Prisma.TaskCreateOrConnectWithoutRewardsInput
+  upsert?: Prisma.TaskUpsertWithoutRewardsInput
+  connect?: Prisma.TaskWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.TaskUpdateToOneWithWhereWithoutRewardsInput, Prisma.TaskUpdateWithoutRewardsInput>, Prisma.TaskUncheckedUpdateWithoutRewardsInput>
+}
+
 export type EnumTaskTypeFieldUpdateOperationsInput = {
   set?: $Enums.TaskType
 }
 
-export type EnumTaskTierFieldUpdateOperationsInput = {
-  set?: $Enums.TaskTier
-}
-
 export type EnumCategoryFieldUpdateOperationsInput = {
   set?: $Enums.Category
-}
-
-export type BoolFieldUpdateOperationsInput = {
-  set?: boolean
 }
 
 export type NullableIntFieldUpdateOperationsInput = {
@@ -1049,6 +1067,7 @@ export type TaskCreateWithoutUserInput = {
   version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
+  rewards?: Prisma.TaskRewardCreateNestedManyWithoutTaskInput
 }
 
 export type TaskUncheckedCreateWithoutUserInput = {
@@ -1081,6 +1100,7 @@ export type TaskUncheckedCreateWithoutUserInput = {
   version?: number
   createdAt?: Date | string
   updatedAt?: Date | string
+  rewards?: Prisma.TaskRewardUncheckedCreateNestedManyWithoutTaskInput
 }
 
 export type TaskCreateOrConnectWithoutUserInput = {
@@ -1145,6 +1165,154 @@ export type TaskScalarWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"Task"> | Date | string
 }
 
+export type TaskCreateWithoutRewardsInput = {
+  id?: string
+  title: string
+  description?: string | null
+  type?: $Enums.TaskType
+  tier?: $Enums.TaskTier
+  category?: $Enums.Category
+  plannedDate: Date | string
+  plannedStartTime?: Date | string | null
+  plannedEndTime?: Date | string | null
+  deadline?: Date | string | null
+  scheduledDate?: Date | string | null
+  repeatDays?: string | null
+  templateId?: string | null
+  isCompleted?: boolean
+  completedAt?: Date | string | null
+  basePoints?: number
+  xpWorth?: number
+  isBonus?: boolean
+  timeBonus?: number
+  finalPoints?: number
+  deadlineTime?: Date | string | null
+  allocatedDuration?: number | null
+  durationMet?: boolean
+  isExpired?: boolean
+  frequency?: number
+  completedFrequency?: number
+  version?: number
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  user: Prisma.UserCreateNestedOneWithoutTasksInput
+}
+
+export type TaskUncheckedCreateWithoutRewardsInput = {
+  id?: string
+  userId: string
+  title: string
+  description?: string | null
+  type?: $Enums.TaskType
+  tier?: $Enums.TaskTier
+  category?: $Enums.Category
+  plannedDate: Date | string
+  plannedStartTime?: Date | string | null
+  plannedEndTime?: Date | string | null
+  deadline?: Date | string | null
+  scheduledDate?: Date | string | null
+  repeatDays?: string | null
+  templateId?: string | null
+  isCompleted?: boolean
+  completedAt?: Date | string | null
+  basePoints?: number
+  xpWorth?: number
+  isBonus?: boolean
+  timeBonus?: number
+  finalPoints?: number
+  deadlineTime?: Date | string | null
+  allocatedDuration?: number | null
+  durationMet?: boolean
+  isExpired?: boolean
+  frequency?: number
+  completedFrequency?: number
+  version?: number
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type TaskCreateOrConnectWithoutRewardsInput = {
+  where: Prisma.TaskWhereUniqueInput
+  create: Prisma.XOR<Prisma.TaskCreateWithoutRewardsInput, Prisma.TaskUncheckedCreateWithoutRewardsInput>
+}
+
+export type TaskUpsertWithoutRewardsInput = {
+  update: Prisma.XOR<Prisma.TaskUpdateWithoutRewardsInput, Prisma.TaskUncheckedUpdateWithoutRewardsInput>
+  create: Prisma.XOR<Prisma.TaskCreateWithoutRewardsInput, Prisma.TaskUncheckedCreateWithoutRewardsInput>
+  where?: Prisma.TaskWhereInput
+}
+
+export type TaskUpdateToOneWithWhereWithoutRewardsInput = {
+  where?: Prisma.TaskWhereInput
+  data: Prisma.XOR<Prisma.TaskUpdateWithoutRewardsInput, Prisma.TaskUncheckedUpdateWithoutRewardsInput>
+}
+
+export type TaskUpdateWithoutRewardsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  title?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
+  tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
+  category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
+  plannedDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  plannedStartTime?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  plannedEndTime?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  scheduledDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  repeatDays?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isCompleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  basePoints?: Prisma.IntFieldUpdateOperationsInput | number
+  xpWorth?: Prisma.IntFieldUpdateOperationsInput | number
+  isBonus?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  timeBonus?: Prisma.IntFieldUpdateOperationsInput | number
+  finalPoints?: Prisma.IntFieldUpdateOperationsInput | number
+  deadlineTime?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  allocatedDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  durationMet?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  frequency?: Prisma.IntFieldUpdateOperationsInput | number
+  completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  user?: Prisma.UserUpdateOneRequiredWithoutTasksNestedInput
+}
+
+export type TaskUncheckedUpdateWithoutRewardsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  userId?: Prisma.StringFieldUpdateOperationsInput | string
+  title?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
+  tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
+  category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
+  plannedDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  plannedStartTime?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  plannedEndTime?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  scheduledDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  repeatDays?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isCompleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  basePoints?: Prisma.IntFieldUpdateOperationsInput | number
+  xpWorth?: Prisma.IntFieldUpdateOperationsInput | number
+  isBonus?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  timeBonus?: Prisma.IntFieldUpdateOperationsInput | number
+  finalPoints?: Prisma.IntFieldUpdateOperationsInput | number
+  deadlineTime?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  allocatedDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  durationMet?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isExpired?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  frequency?: Prisma.IntFieldUpdateOperationsInput | number
+  completedFrequency?: Prisma.IntFieldUpdateOperationsInput | number
+  version?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
 export type TaskCreateManyUserInput = {
   id?: string
   title: string
@@ -1207,6 +1375,7 @@ export type TaskUpdateWithoutUserInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rewards?: Prisma.TaskRewardUpdateManyWithoutTaskNestedInput
 }
 
 export type TaskUncheckedUpdateWithoutUserInput = {
@@ -1239,6 +1408,7 @@ export type TaskUncheckedUpdateWithoutUserInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rewards?: Prisma.TaskRewardUncheckedUpdateManyWithoutTaskNestedInput
 }
 
 export type TaskUncheckedUpdateManyWithoutUserInput = {
@@ -1274,6 +1444,35 @@ export type TaskUncheckedUpdateManyWithoutUserInput = {
 }
 
 
+/**
+ * Count Type TaskCountOutputType
+ */
+
+export type TaskCountOutputType = {
+  rewards: number
+}
+
+export type TaskCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  rewards?: boolean | TaskCountOutputTypeCountRewardsArgs
+}
+
+/**
+ * TaskCountOutputType without action
+ */
+export type TaskCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the TaskCountOutputType
+   */
+  select?: Prisma.TaskCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * TaskCountOutputType without action
+ */
+export type TaskCountOutputTypeCountRewardsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.TaskRewardWhereInput
+}
+
 
 export type TaskSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1306,7 +1505,9 @@ export type TaskSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  rewards?: boolean | Prisma.Task$rewardsArgs<ExtArgs>
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  _count?: boolean | Prisma.TaskCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["task"]>
 
 export type TaskSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1412,7 +1613,9 @@ export type TaskSelectScalar = {
 
 export type TaskOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "title" | "description" | "type" | "tier" | "category" | "plannedDate" | "plannedStartTime" | "plannedEndTime" | "deadline" | "scheduledDate" | "repeatDays" | "templateId" | "isCompleted" | "completedAt" | "basePoints" | "xpWorth" | "isBonus" | "timeBonus" | "finalPoints" | "deadlineTime" | "allocatedDuration" | "durationMet" | "isExpired" | "frequency" | "completedFrequency" | "version" | "createdAt" | "updatedAt", ExtArgs["result"]["task"]>
 export type TaskInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  rewards?: boolean | Prisma.Task$rewardsArgs<ExtArgs>
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  _count?: boolean | Prisma.TaskCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type TaskIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -1424,6 +1627,7 @@ export type TaskIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensi
 export type $TaskPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "Task"
   objects: {
+    rewards: Prisma.$TaskRewardPayload<ExtArgs>[]
     user: Prisma.$UserPayload<ExtArgs>
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
@@ -1851,6 +2055,7 @@ readonly fields: TaskFieldRefs;
  */
 export interface Prisma__TaskClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  rewards<T extends Prisma.Task$rewardsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Task$rewardsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$TaskRewardPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   user<T extends Prisma.UserDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.UserDefaultArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
@@ -2304,6 +2509,30 @@ export type TaskDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.Internal
    * Limit how many Tasks to delete.
    */
   limit?: number
+}
+
+/**
+ * Task.rewards
+ */
+export type Task$rewardsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the TaskReward
+   */
+  select?: Prisma.TaskRewardSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the TaskReward
+   */
+  omit?: Prisma.TaskRewardOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.TaskRewardInclude<ExtArgs> | null
+  where?: Prisma.TaskRewardWhereInput
+  orderBy?: Prisma.TaskRewardOrderByWithRelationInput | Prisma.TaskRewardOrderByWithRelationInput[]
+  cursor?: Prisma.TaskRewardWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.TaskRewardScalarFieldEnum | Prisma.TaskRewardScalarFieldEnum[]
 }
 
 /**

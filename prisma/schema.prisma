@@ -137,7 +137,21 @@ model User {
   @@index([username])
 }
 
+model TaskReward {
+  id BigInt @id @default(autoincrement())
+  taskId String
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  day DateTime
+  tier TaskTier
+  ticks Int
+  xp Int
+  coins Int
+  finished Boolean
+  @@index([taskId, id])
+}
+
 model Task {
+  rewards TaskReward[]
   id           String   @id @default(cuid())
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)

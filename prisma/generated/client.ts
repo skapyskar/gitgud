@@ -55,6 +55,11 @@ export type TaskChange = Prisma.TaskChangeModel
  */
 export type User = Prisma.UserModel
 /**
+ * Model TaskReward
+ *
+ */
+export type TaskReward = Prisma.TaskRewardModel
+/**
  * Model Task
  * 
  */

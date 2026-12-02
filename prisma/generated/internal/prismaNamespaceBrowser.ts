@@ -54,6 +54,7 @@ export const ModelName = {
   TaskChangeClock: 'TaskChangeClock',
   TaskChange: 'TaskChange',
   User: 'User',
+  TaskReward: 'TaskReward',
   Task: 'Task',
   DayLog: 'DayLog',
   InventoryItem: 'InventoryItem',
@@ -128,6 +129,20 @@ export const UserScalarFieldEnum = {
 } as const
 
 export type UserScalarFieldEnum = (typeof UserScalarFieldEnum)[keyof typeof UserScalarFieldEnum]
+
+
+export const TaskRewardScalarFieldEnum = {
+  id: 'id',
+  taskId: 'taskId',
+  day: 'day',
+  tier: 'tier',
+  ticks: 'ticks',
+  xp: 'xp',
+  coins: 'coins',
+  finished: 'finished'
+} as const
+
+export type TaskRewardScalarFieldEnum = (typeof TaskRewardScalarFieldEnum)[keyof typeof TaskRewardScalarFieldEnum]
 
 
 export const TaskScalarFieldEnum = {
