@@ -47,3 +47,18 @@ During retries, the browser test encountered a duplicate selector for a hidden d
 The existing production URL responds to the Google sign-in entry route and lists Google as a configured provider. Its mobile readiness endpoint returned 404 during this verification. The redesigned APK requires that endpoint to report ready. This change introduces no Prisma migration. Production database credentials and Google OAuth sign-in with a real account remain unverified.
 
 Wake-by-name, real-device voice input and spoken output, live OpenRouter inference, imported Android audio, mixed Android ambience and broader assistant actions remain open in this preview.
+
+## Android redesign and device QA
+
+The previous layout used similar surfaces for progress, tasks and actions, made the first screen hard to scan, and left the native system bars visually disconnected from the app. The assistant opened with instructions and configuration competing with the composer. Native audio queried Media3 every 1.5 seconds while the app was visible, even when audio was idle. The redesigned shell uses a compact progress card, task search and sections, a focus dial with presets, and actionable empty-chat suggestions. Playback uses Media3 events and refreshes when the app comes to the foreground. The cold startup path reuses the snapshot read to determine whether it needs to check backend readiness.
+
+| Check | Environment and result |
+| --- | --- |
+| `npm run lint`, `npx tsc --noEmit`, `npm test` | Linux. Lint, TypeScript and all 20 unit tests passed. |
+| `node --test tests/task-transactions.integration.mjs` | Disposable PostgreSQL 16. Passed receipt contention and replay, rollback, task rewards, weekly instances and assistant approval checks. |
+| `node tests/browser-sync.integration.mjs` | Chromium, local Next.js and disposable PostgreSQL. Passed rewards, sync recovery, conflicts, reauthentication and offline assistant commands. |
+| `GITGUD_API_ORIGIN=https://gitgud-hq.vercel.app npm run mobile:build`, `GITGUD_ANDROID_ABI=arm64-v8a android/gradlew -p android assembleDebug` | JDK 21 and Android SDK 37. Built and installed on a realme RMX5108 running Android 16 with an existing account. Verified five tabs at 360 CSS pixels with the document stationary, progress, search, task and Fam sections, wallpaper switching, the timer, cross-tab audio and local assistant help. |
+| `bash tests/helpers/build-android-test-apk.sh`, `node tests/android-sync.integration.mjs` | Android 14 x86-64 emulator, loopback TLS relay and disposable PostgreSQL. Verified native audio behind Home, offline partial completion across force-stop, dropped push response and exact replay, rewards, conflict resolution, offline deletion, and the Android microphone and background listening lifecycle. |
+| Live Gemma request | The app used the account’s saved `google/gemma-4-26b-a4b-it:free` setting. Both neutral read-only requests encountered OpenRouter HTTP 429. A successful model reply remains unverified. |
+
+The architecture-specific APK saves roughly 33 MB compared with the earlier universal APK and includes the same bundled music and ambience. Cold-launch samples were not consistent enough to establish a startup speed improvement. Live Google consent, real spoken transcription and wake phrase recognition, and authenticated Fam writes on the physical phone were outside this pass. The emulator microphone check covers permission prompts and the service lifecycle. This redesign introduces no database migration.

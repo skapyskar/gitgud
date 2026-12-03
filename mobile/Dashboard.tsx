@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { App } from "@capacitor/app";
-import { ArrowLeft, Calendar, Check, ChevronLeft, ChevronRight, Flame, Headphones, ListTodo, Plus, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Flame, Headphones, ListTodo, Plus, Search, Sparkles, Users, Zap } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
 import type DashboardShell from "../src/app/dashboard/components/DashboardShell";
 import { dayKey } from "../src/lib/dates";
-import { levelFromXP } from "../src/lib/gamification";
+import { levelProgress, rankForLevel } from "../src/lib/gamification";
 import { completeTask, createTask, deleteTask, updateTask, uncompleteTask } from "../src/app/dashboard/components/taskApi";
 import { isWallpaperSkin, useTheme, SKIN_INFO } from "../src/app/components/theme";
 import { TaskTier } from "../prisma/generated/enums";
@@ -20,8 +20,8 @@ const tabs = [
 ] as const;
 type Tab = typeof tabs[number]["name"];
 type Props = React.ComponentProps<typeof DashboardShell> & { native?: boolean; onSignOut?: () => void };
-const control = "chip r-md min-h-11 px-3 text-sm font-semibold";
-const primary = "grad-primary r-md min-h-11 px-4 text-sm font-bold text-white disabled:opacity-50";
+const control = "mobile-control min-h-11 px-3 text-sm font-semibold";
+const primary = "mobile-primary min-h-11 px-4 text-sm font-bold disabled:opacity-50";
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function localDateTime(value: Date | string | null | undefined) {
@@ -54,6 +54,9 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     .filter(task => !todaysTasks.some(instance => instance.templateId === task.id));
   const pending = [...todaysTasks, ...habitsDue].filter(task => !task.isCompleted);
   const xpToday = dayLogs.find(log => (log as typeof log & { dateKey?: string }).dateKey === today || dayKey(new Date(log.date)) === today)?.totalXP ?? 0;
+  const level = levelProgress(user.xp);
+  const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(new Date());
+  const openBacklog = backlogTasks.filter(task => !task.isCompleted).length;
 
   useEffect(() => {
     const list = rows.current;
@@ -213,16 +216,16 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   return <main className="mobile-dashboard text-ink" data-native={native || undefined} data-wallpaper={hasWallpaper || undefined}>
     {customVideo && <video aria-hidden="true" src={customVideo} autoPlay muted loop playsInline className="mobile-wallpaper-video" />}
     <header className="mobile-top">
-      <button className="text-lg font-display font-black tracking-tight" onClick={() => navigate("Today")}>GitGud</button>
+      <button className="mobile-wordmark" onClick={() => navigate("Today")}><span className="mobile-mark" aria-hidden="true" />Git<span>Gud</span></button>
       <div className="ml-auto flex items-center gap-2">
         <SyncStatusBadge userId={user.id} inline />
-        <button className="grid size-11 place-items-center rounded-full bg-acc/20 text-acc font-bold" aria-label="Account and appearance"
+        <button className="mobile-avatar grid size-11 place-items-center font-bold" aria-label="Account and appearance"
           onClick={() => { setSettings(true); setProgress(false); }}>
           {(user.name || user.username || "G").slice(0, 1).toUpperCase()}
         </button>
       </div>
     </header>
-    <section className="mobile-screen" aria-label={settings ? "Settings" : progress ? "Progress" : tab}>
+    <section className="mobile-screen" data-view={settings ? "settings" : progress ? "progress" : tab.toLowerCase()} aria-label={settings ? "Settings" : progress ? "Progress" : tab}>
       {settings || progress ? <>
         <button className={control + " self-start flex items-center gap-2"} onClick={() => { setSettings(false); setProgress(false); }}><ArrowLeft size={16} /> Back</button>
         <h1 className="text-2xl font-bold">{settings ? "Settings" : "Progress"}</h1>
@@ -238,40 +241,68 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           {wallpaperError && <p role="alert" className="glass r-md p-2 text-sm text-rosy">{wallpaperError}</p>}
           <button className={control} onClick={() => update({ mode: mode === "light" ? "dark" : "light" })}>{mode === "light" ? "Use dark mode" : "Use light mode"}</button>
           <button className={control} onClick={() => onSignOut ? onSignOut() : void signOut()}>Sign out</button>
-        </> : <div className="glass r-xl p-4 grid gap-3">
-          <p>Level {levelFromXP(user.xp)} · {user.xp} lifetime XP</p>
+        </> : <div className="mobile-brief p-5 grid gap-3">
+          <p className="text-sm text-ink2">{rankForLevel(level.level).title}</p>
+          <p className="mobile-display text-4xl">Level {level.level}</p>
+          <progress className="mobile-xp-bar" value={level.percent} max={100} aria-label="Progress to next level" />
+          <p>{user.xp} lifetime XP · {level.remaining} XP to next level</p>
           <p>{user.streakDays} day streak · {user.coins} coins</p>
         </div>}
       </> : tab === "Today" || tab === "Tasks" ? <>
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight">{tab}</h1>
+        <div className="mobile-page-title flex items-end justify-between gap-2">
+          <div>
+            {tab === "Today" && <p className="mobile-date">{dateLabel}</p>}
+            <h1 className="mobile-display">{tab}</h1>
+          </div>
           {(tab === "Today" || section === "Quests") && <button className={primary + " flex items-center gap-1"} onClick={() => edit("new")}><Plus size={16} /> New quest</button>}
         </div>
-        {tab === "Today" ? <button onClick={() => setProgress(true)} className="glass r-lg flex justify-between items-center gap-2 px-4 py-3 text-sm tabular-nums">
-          <span className="text-acc font-bold">+{xpToday} XP today</span>
-          <span className="flex items-center gap-1"><Flame size={15} className="text-gold" />{user.streakDays} day streak</span>
-        </button> : <>
-          <div className="grid grid-cols-3 gap-1" aria-label="Task lists">
+        {tab === "Today" ? <>
+          <button onClick={() => setProgress(true)} className="mobile-brief mobile-progress-card w-full text-left" aria-label="View level progress">
+            <span className="mobile-level-icon"><Zap size={22} aria-hidden="true" /></span>
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-ink2">Level {level.level}</span>
+              <strong className="block truncate text-base">{rankForLevel(level.level).title}</strong>
+            </span>
+            <ArrowRight size={16} className="mobile-progress-arrow" aria-hidden="true" />
+            <progress className="mobile-xp-bar col-span-3" value={level.percent} max={100} aria-label="Progress to next level" />
+            <span className="col-span-3 flex items-center justify-between gap-2 text-xs tabular-nums">
+              <span className="text-acc font-bold">+{xpToday} XP today</span>
+              <span className="flex items-center gap-1"><Flame size={15} className="text-gold" />{user.streakDays} day streak</span>
+            </span>
+          </button>
+          <div className="mobile-quick" aria-label="Quick actions">
+            <button onClick={() => navigate("Focus")}><Headphones size={18} aria-hidden="true" />Focus session</button>
+            <button onClick={() => { setSection("Backlog"); navigate("Tasks"); }}><ListTodo size={18} aria-hidden="true" />Backlog <span>{openBacklog}</span></button>
+          </div>
+        </> : <>
+          <div className="mobile-segments grid grid-cols-3" aria-label="Task lists">
             {(["Quests", "Habits", "Backlog"] as const).map(group =>
               <button key={group} className={control + (section === group ? " text-acc" : "")} aria-pressed={section === group}
                 onClick={() => { setSection(group); setPage(0); }}>{group}</button>)}
           </div>
-          <input className={control} type="search" placeholder="Find a task" aria-label="Find a task" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }} />
+          <label className="mobile-search">
+            <Search size={17} aria-hidden="true" />
+            <input type="search" placeholder="Find a task" aria-label="Find a task" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }} />
+          </label>
           {section !== "Quests" && <form className="flex gap-2" onSubmit={addListItem}>
             <input className={control + " min-w-0 flex-1"} name="name" aria-label="New task title" placeholder={section === "Habits" ? "New daily habit" : "New backlog item"} required maxLength={120} />
             <button className={primary}>Add</button>
           </form>}
         </>}
-        <h2 className="text-sm font-semibold text-ink2">{tab === "Today" ? "Up next" : section}</h2>
+        <div className="mobile-section-title"><h2>{tab === "Today" ? "Up next" : section}</h2><span>{items.length}</span></div>
         {error && <p role="alert" className="text-sm text-rosy">{error}</p>}
         <div ref={rows} className="flex-1 min-h-0 overflow-hidden grid content-start gap-2">
-          {items.length === 0 && <p className="glass r-lg p-4 text-sm text-ink2">{filter ? "No matches." : tab === "Today" ? "Nothing due today." : "This list is empty."}</p>}
-          {items.slice(current * perPage, (current + 1) * perPage).map(task => <article key={task.id} className="glass r-lg flex min-w-0 items-center gap-2 h-[58px] px-3" data-task-id={task.id}>
-            <button className="chip r-md grid size-11 shrink-0 place-items-center" aria-label={task.isCompleted ? "Undo completion" : `Log completion ${(task.completedFrequency ?? 0) + 1}`}
-              onClick={() => void toggleTask(task)}><Check size={17} className={task.isCompleted ? "text-acc" : "text-ink3"} /></button>
+          {items.length === 0 && <div className="mobile-empty">
+            <CircleCheck size={25} aria-hidden="true" />
+            <div><strong>{filter ? "No matches" : tab === "Today" ? "You’re all caught up" : `No ${section.toLowerCase()} yet`}</strong>
+              <p>{filter ? "Try another search." : tab === "Today" ? "Nothing due today." : section === "Quests" ? "Add a quest to make a plan." : "Add an item above when you’re ready."}</p></div>
+          </div>}
+          {items.slice(current * perPage, (current + 1) * perPage).map(task => <article key={task.id} className="mobile-task flex min-w-0 items-center gap-2 h-[58px] px-2.5" data-task-id={task.id}>
+            <button className="mobile-task-check grid size-11 shrink-0 place-items-center" aria-pressed={task.isCompleted} aria-label={task.isCompleted ? "Undo completion" : `Log completion ${(task.completedFrequency ?? 0) + 1}`}
+              onClick={() => void toggleTask(task)}><Check size={17} aria-hidden="true" /></button>
             <button className="min-w-0 flex-1 text-left" onClick={() => edit(task)}>
               <span className="block truncate text-sm font-semibold">{task.title}</span>
-              <span className="flex text-xs text-ink2 gap-1.5">Tier {task.tier}{(task.frequency ?? 1) > 1 && <span>{task.completedFrequency ?? 0}/{task.frequency}</span>}</span>
+              <span className="flex items-center text-xs text-ink2 gap-2"><span className="mobile-tier" data-tier={task.tier}>Tier {task.tier}</span>{(task.frequency ?? 1) > 1 && <span>{task.completedFrequency ?? 0}/{task.frequency}</span>}</span>
             </button>
             {!task.isCompleted && task.completedFrequency > 0 && <button className="chip r-md min-h-11 px-2 text-xs"
               aria-label={`Undo completion ${task.completedFrequency}`} onClick={() => void toggleTask(task, true)}>Undo</button>}
@@ -294,7 +325,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     </section>
     <nav className="mobile-nav" aria-label="GitGud tabs">
       {tabs.map(({ name, Icon }) => <button key={name} aria-current={!settings && !progress && tab === name ? "page" : undefined}
-        onClick={() => navigate(name)} className="mobile-tab"><Icon size={19} aria-hidden="true" /><span>{name}</span></button>)}
+        onClick={() => navigate(name)} className="mobile-tab"><span className="mobile-tab-icon"><Icon size={19} aria-hidden="true" /></span><span>{name}</span></button>)}
     </nav>
     {editing && <div className="mobile-edit" role="dialog" aria-modal="true" aria-label="Edit task">
       <form className="mobile-editor glass r-xl p-4 grid gap-3" onSubmit={save}>

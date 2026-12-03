@@ -19,14 +19,30 @@ import java.util.ArrayList;
 @CapacitorPlugin(name = "GitGudPlayback")
 public final class GitGudPlayback extends Plugin {
     private ListenableFuture<MediaController> controller;
+    private final Player.Listener playbackListener = new Player.Listener() {
+        @Override public void onEvents(Player player, Player.Events events) {
+            if (events.containsAny(Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+                                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYER_ERROR)) {
+                notifyListeners("playbackChanged", playbackState(player));
+            }
+        }
+    };
 
     @PluginMethod public void control(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            if (controller == null) {
+            boolean connecting = controller == null;
+            if (connecting) {
                 var token = new SessionToken(getContext(), new ComponentName(getContext(), GitGudPlaybackService.class));
                 controller = new MediaController.Builder(getContext(), token).buildAsync();
             }
             var connection = controller;
+            if (connecting) {
+                connection.addListener(() -> {
+                    if (connection != controller) return;
+                    try { connection.get().addListener(playbackListener); }
+                    catch (Exception error) { controller = null; }
+                }, ContextCompat.getMainExecutor(getContext()));
+            }
             connection.addListener(() -> {
                 try {
                     var player = connection.get();
@@ -66,17 +82,22 @@ public final class GitGudPlayback extends Plugin {
                     } else if ("pause".equals(action)) {
                         player.pause();
                     }
-                    var result = new JSObject();
-                    result.put("playing", player.getPlayWhenReady());
-                    result.put("asset", player.getCurrentMediaItem() == null ? "" : player.getCurrentMediaItem().mediaId);
-                    result.put("position", player.getCurrentPosition());
-                    result.put("ended", player.getPlaybackState() == Player.STATE_ENDED);
-                    call.resolve(result);
+                    call.resolve(playbackState(player));
                 } catch (Exception error) {
                     call.reject("Audio service could not connect");
                 }
             }, ContextCompat.getMainExecutor(getContext()));
         });
+    }
+
+    private static JSObject playbackState(Player player) {
+        var result = new JSObject();
+        var media = player.getCurrentMediaItem();
+        result.put("playing", player.getPlayWhenReady());
+        result.put("asset", media == null ? "" : media.mediaId);
+        result.put("ended", player.getPlaybackState() == Player.STATE_ENDED);
+        result.put("failed", player.getPlayerError() != null);
+        return result;
     }
 
     private static MediaItem item(String asset, String title) {
@@ -87,6 +108,8 @@ public final class GitGudPlayback extends Plugin {
     }
 
     @Override protected void handleOnDestroy() {
-        if (controller != null) MediaController.releaseFuture(controller);
+        var connection = controller;
+        controller = null;
+        if (connection != null) MediaController.releaseFuture(connection);
     }
 }

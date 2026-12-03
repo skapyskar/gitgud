@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
@@ -41,7 +42,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GitGudSpeech.class);
         registerPlugin(GitGudPlayback.class);
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
+        // Keep white status and navigation icons legible alongside any app wallpaper.
+        EdgeToEdge.enable(this, SystemBarStyle.dark(0xff121915), SystemBarStyle.dark(0xff121915));
+        getWindow().getDecorView().setBackgroundColor(0xff121915);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             var webView = getBridge().getWebView();

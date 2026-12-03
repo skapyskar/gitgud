@@ -14,7 +14,7 @@ type Dashboard = ComponentProps<typeof MobileDashboard>;
 async function readSession(response: Response) {
   const body = await response.json().catch(() => null);
   if (response.status === 404 || (response.ok && body?.success && !body.userId)) {
-    throw new Error("The GitGud server still runs an older version. Switch the Vercel deployment to the Android feature branch.");
+    throw new Error("This GitGud server needs an update to support Android sign-in.");
   }
   if (response.status >= 500) throw new Error("The GitGud server could not finish signing in.");
   if (!response.ok || typeof body?.userId !== "string") throw new Error(body?.error ?? "Login failed");
@@ -33,9 +33,11 @@ function MobileApp() {
   useEffect(() => {
     if (!account || reauth) return;
     let live = true;
+    let hasProfile = false;
     async function load() {
       const snapshot = await getOfflineSnapshot(account!);
       if (!live || snapshot.userProfile?.id !== account) return;
+      hasProfile = true;
       const tasks = snapshot.tasks as unknown as Dashboard["dailyTasks"];
       setDashboard({ user: snapshot.userProfile as Dashboard["user"],
         dailyTasks: tasks.filter(t => t.type === "DAILY" && t.scheduledDate),
@@ -47,8 +49,7 @@ function MobileApp() {
     const login = () => { if (live) { setReauth(true); setDashboard(null); } };
     const sync = async () => {
       try {
-        const cached = await getOfflineSnapshot(account);
-        if (cached.userProfile?.id !== account) await checkMobileBackend();
+        if (!hasProfile) await checkMobileBackend();
         if (!live) return;
         await synchronizeNow(account);
         if (live) setError("");
@@ -56,11 +57,12 @@ function MobileApp() {
         if (live) setError(error instanceof Error ? error.message : "Sync unavailable. Your changes are saved on this device.");
       }
     };
-    refresh();
-    void sync();
     window.addEventListener("gitgud:reauthenticate", login);
     window.addEventListener("gitgud:sync-updated", refresh);
     window.addEventListener("online", sync);
+    void load().then(() => { if (live) return sync(); }).catch(() => {
+      if (live) setError("Could not read account data");
+    });
     return () => {
       live = false;
       window.removeEventListener("gitgud:reauthenticate", login);
@@ -118,13 +120,11 @@ function MobileApp() {
   }
   if (account && !reauth && dashboard) return <RewardProvider><MobileDashboard key={account} {...dashboard}/></RewardProvider>;
   return (
-    <main className="min-h-dvh grid place-items-center px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <section className="glass r-xl w-full max-w-sm p-6 shadow-2xl sm:p-8" aria-labelledby="auth-title">
+    <main className="mobile-entry min-h-dvh grid place-items-center px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <section className="mobile-entry-card w-full max-w-sm p-6 shadow-2xl sm:p-8" aria-labelledby="auth-title">
         <header className="mb-6">
-          <div className="r-lg bg-acc/12 flex h-12 w-12 items-center justify-center mb-5">
-            <span aria-hidden="true" className="size-6 bg-[url('/icon.svg')] bg-contain bg-center bg-no-repeat" />
-          </div>
-          <h1 id="auth-title" className="font-display text-3xl font-extrabold tracking-tight text-balance">GitGud</h1>
+          <span aria-hidden="true" className="mobile-mark block mb-4" />
+          <h1 id="auth-title" className="mobile-display text-balance">GitGud</h1>
           <p className="mt-2 text-sm leading-relaxed text-ink2">
             {account && !reauth ? "Sync your account to get started." :
               reauth ? "Sign in again to sync your saved changes." : "Sign in to pick up where you left off."}

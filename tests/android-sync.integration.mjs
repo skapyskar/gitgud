@@ -75,6 +75,13 @@ try {
   assert.equal(await page.getByRole("region", { name: "Today", exact: true }).count(), 0);
   assert.equal(await page.evaluate(() => window.scrollY), 0);
   await tabs.getByRole("button", { name: "Focus", exact: true }).click();
+  await page.getByRole("button", { name: "15 min", exact: true }).click();
+  await page.getByText("15:00", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Start focus", exact: true }).click();
+  await page.getByText(/^14:[0-5]\d$/).waitFor();
+  await page.getByRole("button", { name: "Pause timer", exact: true }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page.getByText("15:00", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Audio", exact: true }).click();
   await page.getByRole("button", { name: "Play music" }).click();
   await page.getByRole("button", { name: "Pause music" }).waitFor();
@@ -98,8 +105,8 @@ try {
   await row().getByText("Pending sync", { exact: true }).waitFor();
   await page.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant", exact: true }).click();
   const command = page.getByRole("textbox", { name: "Assistant command" });
-  await command.fill("What's left today?");
-  await command.press("Enter");
+  await command.waitFor();
+  await page.getByRole("button", { name: "Show today’s tasks", exact: true }).click();
   await page.getByText(new RegExp(`${title} \\(1/2\\)`)).waitFor();
   adb("shell", "am", "force-stop", app);
   page = await open();

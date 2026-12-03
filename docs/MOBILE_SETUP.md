@@ -11,6 +11,8 @@ android/gradlew -p android assembleDebug
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+For a smaller APK targeting one device architecture, check the device with `adb shell getprop ro.product.cpu.abi` and run `GITGUD_ANDROID_ABI=arm64-v8a android/gradlew -p android assembleDebug` for ARM64 devices. The default build includes all supported architectures. Both builds include the same offline audio.
+
 Use an existing GitGud username and password or tap Continue with Google. Google opens the system browser and uses the existing web OAuth configuration. Tap Open GitGud to finish signing in to the app. New username and password setup uses the website. First sign-in needs connectivity and the build's backend must return `{"status":"ready"}` from `/api/mobile/health`. Fam operations and provider-backed chat require connectivity. Android speech input depends on the installed recognition service and the microphone permission. Speech replies use the installed Android text-to-speech engine. The app ID is `com.gitgud.app`.
 
 Focus audio uses an Android media session for continued playback when switching apps. The Android player supports the bundled playlist and one ambience at a time. Track import and simultaneous ambience mixing remain available through the web player.

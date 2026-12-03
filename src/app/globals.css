@@ -626,15 +626,24 @@ html[data-mode="light"] .noise {
 /* The Android WebView reserves system bars before sizing this shell. */
 body:has(.mobile-dashboard) { overflow: hidden; overscroll-behavior: none; }
 .mobile-dashboard {
+  --mobile-surface: color-mix(in srgb, var(--base) 93%, var(--ink));
+  --mobile-surface-raised: color-mix(in srgb, var(--base) 87%, var(--ink));
+  --mobile-outline: color-mix(in srgb, var(--ink) 13%, transparent);
+  --mobile-cta: var(--acc);
+  --mobile-cta-ink: var(--base);
   position: relative;
   isolation: isolate;
   height: 100dvh;
   overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  background:
-    radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--acc) 19%, transparent), transparent 58%),
-    var(--base);
+  background: radial-gradient(ellipse at 18% 0%, color-mix(in srgb, var(--acc) 12%, transparent), transparent 55%), var(--base);
+  font-family: var(--font-body-active, system-ui), system-ui, sans-serif;
+}
+html[data-skin="aurora"][data-mode="dark"] .mobile-dashboard,
+html[data-skin="aurora"][data-mode="dark"] .mobile-entry {
+  --base: #121915; --ink: #f0f5ed; --ink2: #b3c0b6; --ink3: #9ba99f;
+  --acc: #b2f3a9; --line: #304036;
 }
 .mobile-dashboard[data-wallpaper]::before, .mobile-wallpaper-video {
   position: absolute;
@@ -645,20 +654,80 @@ body:has(.mobile-dashboard) { overflow: hidden; overscroll-behavior: none; }
   content: "";
   z-index: -1;
   background:
-    linear-gradient(color-mix(in srgb, var(--base) 64%, transparent), color-mix(in srgb, var(--base) 42%, transparent)),
-    var(--custom-bg-image, none) center / cover no-repeat;
+    linear-gradient(180deg, color-mix(in srgb, var(--base) 68%, transparent), color-mix(in srgb, var(--base) 39%, transparent) 17%, var(--base) 70%),
+    var(--custom-bg-image, none) center top / cover no-repeat;
 }
 .mobile-wallpaper-video { z-index: -2; width: 100%; height: 100%; object-fit: cover; }
-.mobile-top, .mobile-nav { background: var(--base); padding: .5rem .75rem; }
+.mobile-top, .mobile-nav { background: var(--base); padding: .5rem 1rem; }
 .mobile-dashboard[data-wallpaper] :is(.mobile-top, .mobile-nav) {
   background: color-mix(in srgb, var(--base) 88%, transparent);
 }
 .mobile-dashboard:not([data-native]) .mobile-top { padding-top: calc(.5rem + env(safe-area-inset-top)); }
 .mobile-dashboard:not([data-native]) .mobile-nav { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
-.mobile-top { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
-.mobile-screen { width: min(100%, 42rem); margin-inline: auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .625rem; padding: .75rem; }
-.mobile-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .125rem; border-top: 1px solid var(--line); }
-.mobile-tab { min-height: 48px; display: grid; place-content: center; justify-items: center; gap: .25rem; border-radius: .75rem; color: var(--ink2); font-size: .625rem; font-weight: 600; }
-.mobile-tab[aria-current="page"] { background: color-mix(in srgb, var(--acc) 16%, transparent); color: var(--acc); }
+.mobile-top { display: flex; align-items: center; border-bottom: 1px solid var(--mobile-outline); }
+.mobile-wordmark { display: flex; align-items: center; gap: .05em; min-height: 44px; font-size: 1.19rem; font-weight: 800; letter-spacing: -.055em; }
+.mobile-wordmark > span:last-child { color: var(--acc); }
+.mobile-mark { width: 2.15rem; height: 2.15rem; margin-right: .48rem; flex: none; background: url('/icon.svg') center / contain no-repeat; }
+.mobile-avatar { border-radius: .78rem; border: 1px solid var(--mobile-outline); color: var(--acc); background: var(--mobile-surface-raised); }
+.mobile-screen { width: min(100%, 42rem); margin-inline: auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .7rem; padding: 1rem; }
+.mobile-screen[data-view="settings"], .mobile-screen[data-view="progress"] { overflow-y: auto; }
+.mobile-screen[data-view="settings"] > *, .mobile-screen[data-view="progress"] > * { flex-shrink: 0; }
+.mobile-page-title { margin-bottom: .12rem; }
+.mobile-display { font-family: var(--font-head-active, system-ui), system-ui, sans-serif; font-size: clamp(2rem, 7.75vw, 2.6rem); font-weight: 800; line-height: 1.03; letter-spacing: -.065em; }
+.mobile-date { color: var(--ink2); font-size: .75rem; font-weight: 650; margin-bottom: .3rem; }
+.mobile-control, .mobile-primary, .mobile-quick button { border-radius: .8rem; transition: transform 120ms ease, background 120ms ease; }
+.mobile-control, .mobile-quick button { background: var(--mobile-surface); border: 1px solid var(--mobile-outline); color: var(--ink); }
+.mobile-primary { background: var(--mobile-cta); color: var(--mobile-cta-ink); }
+.mobile-dashboard button:active:not(:disabled) { transform: scale(.97); }
+.mobile-dashboard :is(button, select, input):focus-visible, .mobile-entry :is(button, input):focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.mobile-brief { border: 1px solid var(--mobile-outline); border-radius: 1.1rem; background: linear-gradient(135deg, color-mix(in srgb, var(--mobile-surface) 88%, var(--acc)), var(--mobile-surface)); }
+.mobile-progress-card { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .58rem .72rem; padding: .83rem; }
+.mobile-level-icon { width: 2.6rem; height: 2.6rem; display: grid; place-items: center; border-radius: .8rem; color: var(--mobile-cta-ink); background: var(--mobile-cta); }
+.mobile-progress-arrow { color: var(--ink2); }
+.mobile-xp-bar { width: 100%; height: .31rem; accent-color: var(--acc); border-radius: 1rem; overflow: hidden; }
+.mobile-xp-bar::-webkit-progress-bar { background: var(--mobile-surface-raised); }
+.mobile-xp-bar::-webkit-progress-value { background: var(--acc); }
+.mobile-quick { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+.mobile-quick button { display: flex; min-width: 0; min-height: 2.55rem; align-items: center; gap: .38rem; padding: .3rem .55rem; text-align: left; font-size: .72rem; font-weight: 650; }
+.mobile-quick button svg { flex: none; color: var(--acc); }
+.mobile-quick button span { margin-left: auto; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.mobile-section-title { display:flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .86rem; font-weight: 750; }
+.mobile-section-title span { color: var(--ink2); font-size: .73rem; font-variant-numeric: tabular-nums; }
+.mobile-empty { display:flex; align-items:center; gap:.8rem; padding: .78rem; background: var(--mobile-surface); border: 1px dashed var(--mobile-outline); border-radius: .95rem; font-size: .86rem; }
+.mobile-empty svg { flex: none; color: var(--acc); }
+.mobile-empty p { color: var(--ink2); font-size: .76rem; margin-top:.17rem; }
+.mobile-task { background: var(--mobile-surface); border: 1px solid var(--mobile-outline); border-radius: .9rem; }
+.mobile-task-check { color: var(--ink2); }
+.mobile-task-check svg { width: 1.5rem; height: 1.5rem; padding: .2rem; border: 1px solid var(--mobile-outline); border-radius: .54rem; }
+.mobile-task-check[aria-pressed="true"] svg { background: var(--mobile-cta); color: var(--mobile-cta-ink); border-color: var(--mobile-cta); }
+.mobile-tier[data-tier="S"], .mobile-tier[data-tier="A"] { color: var(--gold); }
+.mobile-search { display:flex; align-items:center; gap:.6rem; background:var(--mobile-surface); border:1px solid var(--mobile-outline); border-radius:.75rem; padding:0 .75rem; color:var(--ink2); }
+.mobile-search input { width:100%; min-height:2.7rem; min-width:0; color:var(--ink); font-size:1rem; }
+.mobile-segments { padding:.2rem; gap:.2rem; background: var(--mobile-surface); border: 1px solid var(--mobile-outline); border-radius:.95rem; }
+.mobile-segments button { background:transparent; border-color:transparent; color:var(--ink2); }
+.mobile-segments button[aria-pressed="true"] { background:var(--mobile-surface-raised); color:var(--acc); }
+.mobile-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .18rem; border-top: 1px solid var(--mobile-outline); padding-inline:.6rem; }
+.mobile-tab { min-height: 48px; display: grid; place-content: center; justify-items: center; gap: .16rem; color: var(--ink2); font-size: .67rem; font-weight: 650; }
+.mobile-tab-icon { display:grid; place-items:center; width:2.55rem; height:1.75rem; border-radius:.72rem; }
+.mobile-tab[aria-current="page"] { color: var(--acc); }
+.mobile-tab[aria-current="page"] .mobile-tab-icon { background: var(--mobile-cta); color: var(--mobile-cta-ink); }
+.mobile-entry { background: radial-gradient(ellipse at 35% 0%, color-mix(in srgb, var(--acc) 18%, transparent), transparent 52%), var(--base); }
+.mobile-entry-card { background: color-mix(in srgb, var(--base) 94%, var(--ink)); border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); border-radius: 1.3rem; }
+.mobile-entry-card .mobile-mark { width: 3rem; height: 3rem; }
+.mobile-timer { position: relative; display: grid; place-items: center; width: clamp(7rem, 24dvh, 10rem); aspect-ratio: 1; margin-inline: auto; }
+.mobile-timer svg { position: absolute; inset: 0; fill: none; stroke: var(--mobile-outline); stroke-width: 5; transform: rotate(-90deg); }
+.mobile-timer circle + circle { stroke: var(--acc); stroke-linecap: round; }
+.mobile-chat { border-radius: 1.05rem; background: var(--mobile-surface); border: 1px solid var(--mobile-outline); }
+.mobile-chat-header, .mobile-chat-composer { border-color: var(--mobile-outline); }
+.mobile-chat-header span:last-child { color: var(--ink2); }
+.mobile-chat-user { background: color-mix(in srgb, var(--mobile-surface) 78%, var(--acc)); color: var(--ink); }
+.mobile-chat-reply { background: var(--mobile-surface-raised); color: var(--ink); }
+.mobile-chat-settings { border-top: 1px solid var(--mobile-outline); max-height: min(39dvh, 13rem); overflow-y: auto; accent-color: var(--acc); }
+.mobile-chat-options { background: var(--mobile-surface-raised); border-radius: .7rem; margin-top: .35rem; }
+.mobile-chat-composer button { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+.mobile-chat-composer button:not([type="submit"]):not(.bg-rose-500) { color: var(--ink); background: var(--mobile-surface-raised); }
+.mobile-chat-composer button[type="submit"] { background: var(--mobile-cta); color: var(--mobile-cta-ink); }
+.mobile-chat-composer input { font-size: 1rem; color: var(--ink); }
+.mobile-chat-composer input::placeholder { color: var(--ink2); }
 .mobile-edit { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: .75rem; background: #0009; }
 .mobile-editor { width: min(100%, 27rem); max-height: 100%; overflow: auto; }

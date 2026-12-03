@@ -92,13 +92,14 @@ export default function FamPageClient({
         {!compact && <button onClick={onNavDash} className="chip chip-hover r-lg w-9 h-9 grid place-items-center shrink-0" title="Back to dashboard">
           <ArrowLeft className="w-4 h-4" />
         </button>}
-        <h1 className="font-display text-2xl font-extrabold tracking-tight flex-1">Fam</h1>
+        <h1 className={compact ? "mobile-display flex-1" : "font-display text-2xl font-extrabold tracking-tight flex-1"}>Fam</h1>
+        {compact ? <button className="mobile-primary min-h-11 px-3 text-sm font-bold" onClick={() => setCreating(true)}>Create Fam</button> :
         <HudButton variant="primary" onClick={() => setCreating(true)}>
           Create Fam
-        </HudButton>
+        </HudButton>}
       </div>
 
-      {compact && <div className="grid grid-cols-3 gap-1">
+      {compact && <div className="mobile-segments grid grid-cols-3">
         {(["My Fams", "Invites", "Rankings"] as const).map(name => <button key={name}
           className={"chip r-md min-h-11 px-1 text-xs font-semibold " + (section === name ? "text-acc" : "")}
           aria-pressed={section === name} onClick={() => { setSection(name); setShowDetail(false); }}>{name}</button>)}

@@ -326,10 +326,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   }
 
   return (
-    <div className={embedded ? "glass r-xl flex flex-col h-full min-h-0" : "fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-white/15 bg-zinc-950/90 text-white shadow-2xl backdrop-blur-xl lg:bottom-6"}>
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
-          <Sparkles className="h-4 w-4 text-indigo-400" />
+    <div className={embedded ? "mobile-chat flex flex-col h-full min-h-0" : "fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-white/15 bg-zinc-950/90 text-white shadow-2xl backdrop-blur-xl lg:bottom-6"}>
+      <div className="mobile-chat-header flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Sparkles className="h-4 w-4 text-acc" />
           <span>GitGud Assistant</span>
           <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/70">{voiceState}</span>
         </div>
@@ -348,7 +348,16 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       {selectedTask && <p className="px-3 pt-2 text-sm text-ink2 truncate">Task: {selectedTask.title}</p>}
 
       <div ref={messageList} aria-live="polite" className={embedded ? "flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto p-3 text-sm" : "flex max-h-64 min-h-32 flex-col gap-2 overflow-y-auto p-3 text-xs"}>
-        {messages.length === 0 && (
+        {messages.length === 0 && embedded ? (
+          <div className="grid gap-2 pt-2">
+            <p className="font-semibold">What are you working on?</p>
+            <p className="text-xs text-ink2">Ask about your day or give GitGud a command.</p>
+            {["Show today’s tasks", "What should I do next?", "Help"].map(prompt => (
+              <button type="button" key={prompt} className="mobile-control min-h-11 px-3 text-left"
+                disabled={voiceState === "thinking" || voiceState === "listening"} onClick={() => void sendMessage(prompt)}>{prompt}</button>
+            ))}
+          </div>
+        ) : messages.length === 0 && (
           <p className="text-white/50">
             Try “show today’s tasks,” “add a task called Finish assignment,” or “help.” Local commands work without an AI account.
           </p>
@@ -357,7 +366,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           <div
             key={i}
             className={`whitespace-pre-wrap rounded-xl px-3 py-2 ${
-              m.role === "user" ? "ml-6 bg-indigo-600/40 text-white" : "mr-6 bg-white/10 text-white/90"
+              m.role === "user" ? "mobile-chat-user ml-6 bg-indigo-600/40 text-white" : "mobile-chat-reply mr-6 bg-white/10 text-white/90"
             }`}
           >
             <p>{m.text}</p>
@@ -388,12 +397,28 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         ))}
       </div>
 
-      <label className="flex items-center gap-2 px-3 py-2 text-xs">
+      <div className={embedded ? "mobile-chat-settings" : undefined}>
+      {embedded && <details className="relative px-3 py-2 text-xs">
+        <summary>Voice and schedule settings</summary>
+        <div className="mobile-chat-options">
+          <label className="flex items-center gap-2 px-3 py-2 text-xs">
+            <input type="checkbox" checked={followUp} onChange={event => {
+              if (!event.target.checked) remainingVoiceTurns.current = 0;
+              setFollowUp(event.target.checked);
+            }} /> Listen for follow-ups after spoken replies
+          </label>
+          {onlineAI && <div className="grid grid-cols-2 gap-2 px-3 pb-2">
+            <label>Available from <input type="time" value={availableFrom} onChange={e => setAvailableFrom(e.target.value)} /></label>
+            <label>Available until <input type="time" value={availableUntil} onChange={e => setAvailableUntil(e.target.value)} /></label>
+          </div>}
+        </div>
+      </details>}
+      {!embedded && <label className="flex items-center gap-2 px-3 py-2 text-xs">
         <input type="checkbox" checked={followUp} onChange={event => {
           if (!event.target.checked) remainingVoiceTurns.current = 0;
           setFollowUp(event.target.checked);
         }} /> Listen for follow-ups after spoken replies
-      </label>
+      </label>}
       {wakeAvailable && <details className="px-3 py-2 text-xs">
         <summary>“Hey GitGud” · {wakeRunning ? wakeState === "preparing" ? "Preparing" : "Listening" : "Off"}</summary>
         <p className="my-2 text-ink2">Listen for up to 30 minutes while you use other apps. The first use downloads a 41 MB offline model. Say “Hey GitGud,” then open the notification to talk.</p>
@@ -410,17 +435,18 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         <input type="checkbox" checked={onlineAI} onChange={event => setOnlineAI(event.target.checked)} /> Use online AI for other requests
       </label>
       <OpenRouterSettings key={userId} userId={userId} onChange={setOnlineAI} />
-      {onlineAI && <details className="px-3 py-2 text-xs"><summary>Available hours today</summary>
+      {!embedded && onlineAI && <details className="px-3 py-2 text-xs"><summary>Available hours today</summary>
         <label>From <input type="time" value={availableFrom} onChange={e => setAvailableFrom(e.target.value)} /></label>
         <label> until <input type="time" value={availableUntil} onChange={e => setAvailableUntil(e.target.value)} /></label>
       </details>}
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           if (voiceState === "speaking") stopVoiceTurn();
           void sendMessage(input);
         }}
-        className="flex items-center gap-1.5 border-t border-white/10 p-2"
+        className="mobile-chat-composer flex items-center gap-1.5 border-t border-white/10 p-2"
       >
         <button
           type="button"
@@ -439,7 +465,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           maxLength={2000}
           onChange={(e) => setInput(e.target.value)}
           aria-label="Assistant command" placeholder="Ask or command..."
-          className="flex-1 bg-transparent px-2 py-1 text-xs text-white placeholder-white/40 outline-none"
+          className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-white placeholder-white/40 outline-none"
         />
         <button
           type="submit"

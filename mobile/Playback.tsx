@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { registerPlugin } from "@capacitor/core";
+import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { Headphones, Pause, Play } from "lucide-react";
 import library from "../src/lib/audio-library.json";
 
-interface PlaybackState { playing: boolean; asset: string; ended: boolean }
+interface PlaybackState { playing: boolean; asset: string; ended: boolean; failed?: boolean }
 const player = registerPlugin<{ control(options: {
   action: "play" | "pause" | "state"; asset?: string; title?: string; playlist?: typeof library.tracks;
-}): Promise<PlaybackState> }>("GitGudPlayback");
+}): Promise<PlaybackState>;
+  addListener(event: "playbackChanged", listener: (state: PlaybackState) => void): Promise<PluginListenerHandle>;
+}>("GitGudPlayback");
 const sources = [...library.tracks, ...Object.values(library.ambience)];
 
 export function Playback({ expanded }: { expanded: boolean }) {
@@ -16,16 +18,22 @@ export function Playback({ expanded }: { expanded: boolean }) {
   const [busy, setBusy] = useState(false);
   const source = sources.find(item => item.src === selection) ?? sources[0];
   const current = sources.find(item => item.src === state.asset);
-  const playing = state.playing && !state.ended;
+  const playing = state.playing && !state.ended && !state.failed;
 
   useEffect(() => {
+    let disposed = false;
+    const receive = (next: PlaybackState) => { if (!disposed) setState(next); };
     const refresh = () => {
-      if (document.visibilityState === "visible") void player.control({ action: "state" }).then(setState).catch(() => {});
+      if (document.visibilityState === "visible") void player.control({ action: "state" }).then(receive).catch(() => {});
     };
-    refresh();
-    const timer = window.setInterval(refresh, 1500);
+    const subscription = player.addListener("playbackChanged", receive);
+    void subscription.then(() => { if (!disposed) refresh(); }).catch(refresh);
     document.addEventListener("visibilitychange", refresh);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+    return () => {
+      disposed = true;
+      void subscription.then(handle => handle.remove()).catch(() => {});
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, []);
 
   async function control(action: "play" | "pause") {
@@ -43,21 +51,21 @@ export function Playback({ expanded }: { expanded: boolean }) {
   }, []);
 
   if (!expanded && !playing) return null;
-  return <section aria-label="Focus audio" className="glass r-xl p-3 grid gap-2">
+  return <section aria-label="Focus audio" className="mobile-brief p-3 grid gap-3">
     {expanded && <label className="grid gap-1 text-sm">Music and ambience
-      <select className="chip r-md min-h-11 px-3" value={selection} onChange={event => setSelection(event.target.value)}>
+      <select className="mobile-control min-h-11 px-3 w-full" value={selection} onChange={event => setSelection(event.target.value)}>
         {sources.map(item => <option key={item.src} value={item.src}>{item.name}</option>)}
       </select>
     </label>}
     <div className="flex items-center gap-2">
       <Headphones size={18} className="text-acc shrink-0" aria-hidden="true" />
       <p className="flex-1 min-w-0 truncate text-sm">{playing ? current?.name : source.name}</p>
-      <button className="chip r-md grid place-items-center size-11 shrink-0" disabled={busy}
+      <button className="mobile-primary grid place-items-center size-11 shrink-0" disabled={busy}
         aria-label={playing && (!expanded || source.src === state.asset) ? "Pause music" : "Play music"}
         onClick={() => void control(playing && (!expanded || source.src === state.asset) ? "pause" : "play")}>
         {playing && (!expanded || source.src === state.asset) ? <Pause size={18} /> : <Play size={18} />}
       </button>
     </div>
-    {error && <p role="alert" className="text-sm text-rosy">{error}</p>}
+    {(error || state.failed) && <p role="alert" className="text-sm text-rosy">{error || "This audio couldn’t play. Try another track."}</p>}
   </section>;
 }
