@@ -233,7 +233,63 @@ try {
   assert.equal(habitSynced[0].id, habitLocal.id);
   assert.equal(habitSynced[0].completedFrequency, 2);
   assert.equal(habitSynced[0]._pendingLocal, undefined);
-  console.log("Chromium and authenticated HTTP verified partial progress, reload, lost response, rewards, conflict, deletion, pagination, IDB abort and reauthentication");
+
+  const assistant = await web.newPage();
+  await assistant.setViewportSize({ width: 360, height: 740 });
+  let onlineAIRequests = 0;
+  await assistant.route("**/api/assistant/chat", route => { onlineAIRequests++; return route.abort(); });
+  try {
+    await assistant.goto("/dashboard");
+    await assistant.getByRole("button", { name: "Synced", exact: true }).waitFor();
+    await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant" }).click();
+    await web.setOffline(true);
+    async function command(input, reply) {
+      const field = assistant.getByRole("textbox", { name: "Assistant command" });
+      await field.fill(input);
+      await field.press("Enter");
+      await assistant.getByText(reply, { exact: true }).last().waitFor();
+    }
+    await assistant.evaluate(() => {
+      window.SpeechRecognition = class {
+        start() { queueMicrotask(() => this.onresult({ results: [[{ transcript: "Show my progress" }]] })); }
+      };
+    });
+    await assistant.getByTitle("Speak", { exact: true }).click();
+    await assistant.getByText(/confirmed XP.*XP to the next level/).waitFor();
+    await command("Add a task called Assistant offline test to my backlog", "Saved “Assistant offline test” to Backlog.");
+    await command("Move Assistant offline test to tomorrow", "Moved “Assistant offline test” to tomorrow.");
+    await command("Rename Assistant offline test to Assistant renamed test", "Renamed “Assistant offline test” to “Assistant renamed test”.");
+    await command("Set Assistant renamed test to high priority", "Set “Assistant renamed test” to tier A.");
+    await command("Complete Assistant renamed test", "Logged one completion for “Assistant renamed test”.");
+    await command("Undo completion of Assistant renamed test", "Undid one completion for “Assistant renamed test”.");
+    await command("Delete Assistant renamed test", "Delete “Assistant renamed test”? Completed progress and its rewards may be removed.");
+    await assistant.getByRole("button", { name: "Cancel", exact: true }).click();
+    await command("Delete Assistant renamed test", "Delete “Assistant renamed test”? Completed progress and its rewards may be removed.");
+    await assistant.getByRole("button", { name: "Confirm deletion" }).click();
+    await assistant.getByText("Deleted “Assistant renamed test”.", { exact: true }).waitFor();
+    await command("Add a task called Duplicate title", "Saved “Duplicate title” for today.");
+    const field = assistant.getByRole("textbox", { name: "Assistant command" });
+    await field.fill("Add a task called Duplicate title");
+    await field.press("Enter");
+    await assistant.getByText("Saved “Duplicate title” for today.", { exact: true }).nth(1).waitFor();
+    await command("Complete Duplicate title", "Several tasks have that exact title. Open the intended task and tap Ask assistant, then use “this task”.");
+    await command("Tell me a joke", "I didn’t recognize that GitGud command. Try “help” for examples.");
+    await command("Create a daily habit called Read nightly", "Saved “Read nightly” as a daily habit.");
+    await field.fill("Start focus for 10 minutes");
+    await field.press("Enter");
+    await assistant.getByRole("button", { name: "Pause timer" }).waitFor();
+    assert.equal(onlineAIRequests, 0);
+    await web.setOffline(false);
+    await assistant.getByRole("button", { name: "Synced", exact: true }).waitFor({ timeout: 60000 });
+    const synced = await (await web.request.get("/api/sync/pull", { headers })).json();
+    assert.equal(synced.tasks.filter(task => task.title === "Duplicate title" && !task.isCompleted).length, 2);
+    assert.equal(synced.tasks.some(task => task.title === "Assistant renamed test"), false);
+    assert.equal(synced.tasks.find(task => task.title === "Read nightly")?.type, "WEEKLY");
+  } finally {
+    await web.setOffline(false);
+    await assistant.close();
+  }
+  console.log("Chromium and authenticated HTTP verified sync recovery, rewards, conflicts, reauthentication and offline assistant commands");
 } finally {
   await browser.close();
   await pool.query('DELETE FROM "User" WHERE username IN ($1, $2)', [username, username + "b"]);

@@ -14,7 +14,12 @@ export function Focus({ visible, native }: { visible: boolean; native: boolean }
   }, [endsAt]);
 
   useEffect(() => {
-    const start = () => { setSeconds(1500); setEndsAt(Date.now() + 1500_000); };
+    const start = (event: Event) => {
+      const duration = Number((event as CustomEvent<number>).detail ?? 25) * 60;
+      setView("Timer");
+      setSeconds(duration);
+      setEndsAt(Date.now() + duration * 1000);
+    };
     window.addEventListener("gitgud:start-focus", start);
     return () => window.removeEventListener("gitgud:start-focus", start);
   }, []);

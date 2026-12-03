@@ -96,6 +96,11 @@ try {
   await row().getByRole("button", { name: "Log completion 1" }).click({ force: true });
   await row().getByText("1/2", { exact: true }).waitFor();
   await row().getByText("Pending sync", { exact: true }).waitFor();
+  await page.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant", exact: true }).click();
+  const command = page.getByRole("textbox", { name: "Assistant command" });
+  await command.fill("What's left today?");
+  await command.press("Enter");
+  await page.getByText(`• ${title} (1/2)`, { exact: true }).waitFor();
   adb("shell", "am", "force-stop", app);
   page = await open();
   await row().getByText("1/2", { exact: true }).waitFor();
@@ -181,7 +186,7 @@ try {
     await until(() => /android.permission.RECORD_AUDIO: granted=true/.test(adb("shell", "dumpsys", "package", app)),
       "Microphone permission was not granted");
     const services = adb("shell", "pm", "query-services", "-a", "android.speech.RecognitionService");
-    if (services.includes("No services found")) await page.getByText(/Speech recognition unavailable/).waitFor();
+    if (services.includes("No services found")) await page.getByText(/On-device speech recognition unavailable/).waitFor();
   }
   console.log("Android verified force-stop recovery, reward convergence, conflict resolution, and offline deletion");
 } finally {

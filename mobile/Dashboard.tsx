@@ -114,14 +114,23 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   function runLocal(command: string): string | null {
     const match = tabs.find(({ name }) => command === "open " + name.toLowerCase());
     if (match) { navigate(match.name); return `Opened ${match.name}.`; }
-    if (command === "start focus") {
+    const focus = command.match(/^start(?: a)? (?:(\d{1,3})[- ]minutes?[- ])?focus(?: session)?$/) ??
+      command.match(/^start (?:a )?focus(?: session)? for (\d{1,3}) minutes?$/);
+    if (focus) {
+      const minutes = Number(focus[1] ?? 25);
+      if (minutes < 1 || minutes > 180) return "Choose a focus session of 1 to 180 minutes.";
       navigate("Focus");
-      window.dispatchEvent(new Event("gitgud:start-focus"));
-      return "Started a 25-minute focus session.";
+      window.dispatchEvent(new CustomEvent("gitgud:start-focus", { detail: minutes }));
+      return `Started a ${minutes}-minute focus session.`;
     }
     if (command === "use dark mode" || command === "use light mode") {
       update({ mode: command === "use dark mode" ? "dark" : "light" });
       return `Set appearance to ${command === "use dark mode" ? "dark" : "light"}.`;
+    }
+    const theme = command.match(/^use (aurora|terminal|zen|wallpaper [1-4])$/)?.[1];
+    if (theme) {
+      update({ skin: theme.replace(" ", "") as typeof skin });
+      return `Set appearance to ${theme}.`;
     }
     if (command === "pause music" && native) {
       window.dispatchEvent(new Event("gitgud:pause-music"));

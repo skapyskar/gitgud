@@ -61,17 +61,25 @@ export function startListening(
   }
 
   const rec = new Ctor();
+  let stopped = false;
   rec.lang = "en-US";
   rec.interimResults = false;
   rec.maxAlternatives = 1;
   rec.onresult = (e) => {
+    if (stopped) return;
     const text = e.results?.[0]?.[0]?.transcript ?? "";
     if (text) onResult(text);
+    else onError("No speech recognized");
   };
-  rec.onerror = (e) => onError(e.error || "Speech recognition error");
-  rec.start();
+  rec.onerror = (e) => { if (!stopped) onError(e.error || "Speech recognition error"); };
+  try {
+    rec.start();
+  } catch {
+    queueMicrotask(() => onError("Could not start browser speech recognition"));
+  }
 
   return () => {
+    stopped = true;
     try {
       rec.stop();
     } catch {

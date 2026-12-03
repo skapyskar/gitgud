@@ -25,11 +25,14 @@ async function call<T>(
   const userId = activeOfflineUserId;
   if (!userId) return null;
   const snapshot = await getOfflineSnapshot(userId);
+  if (activeOfflineUserId !== userId) return null;
   let task = snapshot.tasks.find(t => t.id === entityId);
+  if (body.expectedVersion !== undefined && task?.version !== body.expectedVersion) return null;
   if (operation === "COMPLETE_TASK" && task?.type === "WEEKLY") {
     const instance = snapshot.tasks.find(t => t.templateId === entityId &&
       !!t.scheduledDate && dayKey(new Date(String(t.scheduledDate))) === dayKey());
     if (instance && typeof instance.id === "string") {
+      if (body.expectedVersion !== undefined) return null;
       task = instance;
       entityId = instance.id;
       body = { ...body, taskId: instance.id };
@@ -69,6 +72,7 @@ export function completeTask(payload: {
   taskId: string;
   durationMet?: boolean;
   count?: number;
+  expectedVersion?: number;
 }) {
   return call<CompleteResponse>("COMPLETE_TASK", payload, payload.taskId, {
     success: true, isFullyCompleted: false, newCompletedFrequency: payload.count ?? 1,
@@ -76,12 +80,12 @@ export function completeTask(payload: {
   } as CompleteResponse);
 }
 
-export function uncompleteTask(taskId: string, count = 1) {
-  return call("UNCOMPLETE_TASK", { taskId, count }, taskId, { success: true });
+export function uncompleteTask(taskId: string, count = 1, expectedVersion?: number) {
+  return call("UNCOMPLETE_TASK", { taskId, count, ...(expectedVersion !== undefined && { expectedVersion }) }, taskId, { success: true });
 }
 
-export function deleteTask(taskId: string) {
-  return call("DELETE_TASK", { taskId }, taskId, { success: true });
+export function deleteTask(taskId: string, expectedVersion?: number) {
+  return call("DELETE_TASK", { taskId, ...(expectedVersion !== undefined && { expectedVersion }) }, taskId, { success: true });
 }
 
 export function updateTask(payload: Record<string, unknown> & { taskId: string }) {
