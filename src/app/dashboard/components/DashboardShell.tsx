@@ -148,7 +148,7 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
 
   return (
     <FlashToastProvider>
-      <main className="desktop-workspace">
+      <main className="desktop-workspace field-workspace">
         <VoiceAssistantDock userId={user.id} activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : activePage === 2 ? "dump" : "fam"} />
         {showAnalysis && <Modal wide onClose={() => setShowAnalysis(false)}>
           <ModalTitle>Analysis</ModalTitle>

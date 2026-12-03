@@ -1,0 +1,87 @@
+/* Hallmark · v2.0.0 · theme: Coral (3/3; brand-adapted) · genre: modern-minimal · redesign: full · shape: app screen · draw: 3e834c · signature: GitGud quest ledger */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V4 · weakest: S, keep the ledger tied to real XP tiers and the live quest queue. */
+:root {
+  --field-font: system-ui, sans-serif;
+  --field-figures: ui-monospace, monospace;
+  --field-day-paper: #f0ece5;
+  --field-day-sheet: #fcf9f3;
+  --field-day-well: #e9e3d9;
+  --field-day-hover: #e1d9cc;
+  --field-day-ink: #292420;
+  --field-day-quiet: #564c43;
+  --field-day-muted: #63584e;
+  --field-day-rule: #cfc3b5;
+  --field-day-coral: #9c382d;
+  --field-day-coral-wash: #f5e2db;
+  --field-day-button: #292420;
+  --field-day-button-text: #fffaf2;
+  --field-day-focus: #9c382d;
+  --field-day-warm: #82521f;
+  --field-day-depth: #34271d24;
+  --field-day-scrim: #19130db8;
+  --field-clear: #0000;
+  --field-radius: .625rem;
+  --field-limit: 86rem;
+  --field-space: clamp(1rem, 4vw, 3.5rem);
+  --field-theme-aurora: #a78bfa;
+  --field-theme-aurora-secondary: #e879f9;
+  --field-theme-aurora-tertiary: #22d3ee;
+  --field-theme-terminal: #022c17;
+  --field-theme-terminal-secondary: #00ff88;
+  --field-theme-zen: #62647a;
+  --field-theme-zen-secondary: #b3a6f7;
+  --field-paper: var(--field-day-paper);
+  --field-sheet: var(--field-day-sheet);
+  --field-well: var(--field-day-well);
+  --field-hover: var(--field-day-hover);
+  --field-ink: var(--field-day-ink);
+  --field-quiet: var(--field-day-quiet);
+  --field-muted: var(--field-day-muted);
+  --field-rule: var(--field-day-rule);
+  --field-coral: var(--field-day-coral);
+  --field-coral-wash: var(--field-day-coral-wash);
+  --field-button: var(--field-day-button);
+  --field-button-text: var(--field-day-button-text);
+  --field-focus: var(--field-day-focus);
+  --field-warm: var(--field-day-warm);
+  --field-depth: var(--field-day-depth);
+  --field-scrim: var(--field-day-scrim);
+}
+
+html[data-mode="dark"] {
+  --field-paper: #211d19;
+  --field-sheet: #2a2521;
+  --field-well: #332d27;
+  --field-hover: #40372f;
+  --field-ink: #f6eee2;
+  --field-quiet: #d4c6b7;
+  --field-muted: #c1b09d;
+  --field-rule: #584a3e;
+  --field-coral: #efa28f;
+  --field-coral-wash: #47322b;
+  --field-button: #f3e7d8;
+  --field-button-text: #292420;
+  --field-focus: #efa28f;
+  --field-warm: #e7b779;
+  --field-depth: #110e0b55;
+  --field-scrim: #100c09c7;
+}
+
+.field-site, .field-auth-page {
+  --field-paper: var(--field-day-paper);
+  --field-sheet: var(--field-day-sheet);
+  --field-well: var(--field-day-well);
+  --field-hover: var(--field-day-hover);
+  --field-ink: var(--field-day-ink);
+  --field-quiet: var(--field-day-quiet);
+  --field-muted: var(--field-day-muted);
+  --field-rule: var(--field-day-rule);
+  --field-coral: var(--field-day-coral);
+  --field-coral-wash: var(--field-day-coral-wash);
+  --field-button: var(--field-day-button);
+  --field-button-text: var(--field-day-button-text);
+  --field-focus: var(--field-day-focus);
+  --field-warm: var(--field-day-warm);
+  --field-depth: var(--field-day-depth);
+  --field-scrim: var(--field-day-scrim);
+}

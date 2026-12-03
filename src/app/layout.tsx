@@ -1,4 +1,6 @@
 import "./globals.css";
+import "./hallmark-tokens.css";
+import "./hallmark.css";
 import Providers from "./providers";
 import ThemeProvider, { THEME_BOOT_SCRIPT } from "./components/theme";
 import type { Metadata } from "next";

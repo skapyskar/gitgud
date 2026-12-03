@@ -2,13 +2,12 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Flame, Target, TrendingUp, ChevronDown, Plus, Sun, Moon, Upload, X, Droplets } from "lucide-react";
+import { TrendingUp, Plus, Sun, Moon, Upload, X, Droplets } from "lucide-react";
 import type { Task, DayLog } from "../../../../prisma/generated/client";
 import LogoutButton from "../../components/LogoutButton";
 import { MuteToggle, useRewards } from "../../components/RewardLayer";
 import { useTheme, SKIN_INFO, BUILTIN_WALLPAPERS, isWallpaperSkin, type Skin } from "../../components/theme";
 import { useFlashToast } from "./FlashToast";
-import Reveal from "./Reveal";
 import AudioDock from "./AudioDock";
 import ScheduleTaskModal, { ScheduleValues } from "./ScheduleTaskModal";
 import { completeTask, createTask } from "./taskApi";
@@ -291,6 +290,7 @@ export default function Overview({
               muted
               loop
               playsInline
+              poster="/wallpaper1.jpg"
               className="absolute inset-0 w-full h-full object-cover"
             />
           ) : (
@@ -302,7 +302,7 @@ export default function Overview({
               }}
             />
           )}
-          <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(5,6,12,.45), rgba(5,6,12,.62))" }} />
+          <div className="absolute inset-0" style={{ background: "var(--field-scrim)" }} />
         </div>
       )}
 
@@ -332,7 +332,7 @@ export default function Overview({
               <label className="flex items-center gap-2 px-2 text-sm"><input type="checkbox" checked={showDashboardWallpaper}
                 onChange={event => update({ showDashboardWallpaper: event.target.checked })} /> Show wallpaper</label>
         <div className="flex flex-wrap items-center gap-2 py-1.5 px-2.5">
-          <span className="text-[10px] tracking-widest text-ink3 font-bold">THEME</span>
+          <span className="text-xs text-ink3 font-semibold">Theme</span>
           {THEME_ORDER.map((t) => (
             <button
               key={t}
@@ -343,11 +343,11 @@ export default function Overview({
                 borderColor: "var(--line)",
                 background:
                   t === "aurora"
-                    ? "linear-gradient(135deg,#a78bfa,#e879f9,#22d3ee)"
+                    ? "linear-gradient(135deg,var(--field-theme-aurora),var(--field-theme-aurora-secondary),var(--field-theme-aurora-tertiary))"
                     : t === "terminal"
-                      ? "linear-gradient(135deg,#022c17,#00ff88)"
+                      ? "linear-gradient(135deg,var(--field-theme-terminal),var(--field-theme-terminal-secondary))"
                       : t === "zen"
-                        ? "linear-gradient(135deg,#62647a,#b3a6f7)"
+                        ? "linear-gradient(135deg,var(--field-theme-zen),var(--field-theme-zen-secondary))"
                         : isWallpaperSkin(t)
                           ? `url("${BUILTIN_WALLPAPERS[t]}") center/cover`
                           : "transparent",
@@ -406,65 +406,41 @@ export default function Overview({
       <div className="desktop-overview-grid">
         {/* LEFT: clock + stats + missions/momentum */}
         <div className="desktop-overview-main">
-          <Reveal>
-            <div className="text-sm text-ink2">
-              {now ? greetingFor(now.getHours()) : "Hello"}, <span className="text-acc font-bold">{name}</span> — the grind is waiting.
+          <header className="field-dash-heading">
+            <div><h1>Today</h1>
+              <p>{now ? greetingFor(now.getHours()) : "Hello"}, {name}</p>
             </div>
-            <div className="flex items-baseline gap-3.5 mt-0.5">
-              <span className="font-display font-extrabold tracking-tight leading-none tabular-nums" style={{ fontSize: "clamp(38px,8vh,72px)" }}>
-                {hh}:{mm}
-              </span>
-              <span className="font-display grad-text font-extrabold tabular-nums" style={{ fontSize: "clamp(22px,2.4vw,34px)" }}>
-                :{ss}
-              </span>
+            <div className="field-dash-date">
+              <span className="field-figures">{hh}:{mm}<span className="field-clock-seconds">:{ss}</span></span>
+              <span>{dateLine}</span>
             </div>
-            <div className="text-[12.5px] text-ink3 tracking-[0.22em] uppercase mt-2">{dateLine}</div>
-          </Reveal>
+          </header>
 
-          <Reveal delay={120} className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%,140px), 1fr))", maxWidth: 640 }}>
-            <div className="glass glass-hover r-xl p-4 flex flex-col gap-1">
-              <span className="text-[10.5px] tracking-widest text-ink3 font-bold">XP TODAY</span>
-              <span className="font-display grad-text-warm text-[27px] font-extrabold">+{xpToday}</span>
-            </div>
-            <div className="glass glass-hover r-xl p-4 flex flex-col gap-1">
-              <span className="text-[10.5px] tracking-widest text-ink3 font-bold">DAY STREAK</span>
-              <span className="font-display text-[27px] font-extrabold text-warm flex items-center gap-1.5">
-                <Flame className="w-[18px] h-[18px]" fill="currentColor" /> {user.streakDays}
-              </span>
-            </div>
-            <div className="glass glass-hover r-xl p-4 flex flex-col gap-1">
-              <span className="text-[10.5px] tracking-widest text-ink3 font-bold">OPEN QUESTS</span>
-              <span className="font-display text-[27px] font-extrabold text-acc3">{openCount}</span>
-            </div>
-          </Reveal>
+          <div className="field-dash-metrics">
+            <div><span>XP TODAY</span><strong>+{xpToday}</strong></div>
+            <div><span>Day streak</span><strong>{user.streakDays}</strong></div>
+            <div><span>Open quests</span><strong>{openCount}</strong></div>
+          </div>
 
           <div className="desktop-overview-insights">
             {/* Missions */}
-            <Reveal delay={180} className="glass r-xl flex-[1.8] flex flex-col p-5">
-              <div className="flex items-center gap-2.5 mb-4">
-                <span className="chip r-md w-9 h-9 grid place-items-center text-gold">
-                  <Target className="w-[18px] h-[18px]" />
-                </span>
-                <div className="flex-1">
-                  <div className="font-display text-[17px] font-bold">Today&apos;s missions</div>
-                  <div className="text-xs text-ink3">habits due + top quests</div>
-                </div>
-                <button onClick={() => setCreating(true)} className="text-acc hover:text-acc2 transition-colors p-1.5" title="New quest">
-                  <Plus className="w-4 h-4" />
-                </button>
-                <button onClick={onNavGrind} className="text-[11.5px] font-bold tracking-wide text-acc hover:text-acc2 transition-colors">
-                  VIEW ALL →
+            <section className="field-quest-ledger">
+              <div className="field-ledger-bar">
+                <div><h2>Today&apos;s missions</h2><p>Due habits and top quests</p></div>
+                <button type="button" onClick={onNavGrind} className="field-text-action">View all</button>
+                <button type="button" onClick={() => setCreating(true)} className="field-action field-primary" title="New quest">
+                  <Plus size={15} aria-hidden="true" /> New quest
                 </button>
               </div>
               {missions.length > 0 ? (
-                <div className="flex flex-col gap-2.5 flex-1 min-h-0 overflow-y-auto">
+                <div className="field-ledger-rows">
                   {missions.map((m) => (
-                    <div key={m.id} className="chip chip-hover r-lg flex items-center gap-3.5 px-[18px] py-3.5">
+                    <div key={m.id} className="field-ledger-row">
                       <button
                         onClick={() => handleCompleteMission(m)}
                         disabled={busyIds.includes(m.id)}
                         title="Complete"
-                        className="w-[22px] h-[22px] shrink-0 rounded-[7px] border-2 transition-all disabled:opacity-40"
+                        className="w-[22px] h-[22px] shrink-0 rounded-[7px] border-2 transition-colors disabled:opacity-40"
                         style={{ borderColor: "color-mix(in srgb, var(--acc) 60%, transparent)" }}
                       />
                       <span className="flex-1 min-w-0 text-[15.5px] font-semibold truncate">{m.name}</span>
@@ -480,16 +456,56 @@ export default function Overview({
                 </div>
               ) : (
                 <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center p-3">
-                  <span className="grad-text font-display font-extrabold text-lg">ALL CLEAR.</span>
+                  <span className="grad-text font-display font-extrabold text-lg">All clear</span>
                   <span className="text-[13px] text-ink2 max-w-[280px]">
-                    Every mission done — dump something new and keep the XP flowing.
+                    You have no quests or habits left for today.
                   </span>
                 </div>
               )}
-            </Reveal>
+            </section>
+          </div>
+        </div>
 
-            {/* Momentum */}
-            <Reveal delay={240} className="glass r-xl flex-1 flex flex-col p-[18px]">
+        {/* RIGHT: profile + week + audio */}
+        <div className="desktop-overview-side">
+          <section className="field-profile glass">
+            <div className="flex items-center gap-4 relative">
+              <span className="field-profile-initial">
+                {initialsOf(name)}
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="font-display text-xl font-extrabold truncate">{name}</div>
+                {user.username && (
+                  <div className="text-[12px] text-acc font-semibold truncate">@{user.username}</div>
+                )}
+                <div className="text-[13px] text-ink2">
+                  {rank.title}, {user.xp.toLocaleString()} lifetime XP
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-between items-baseline mt-[18px] mb-2 relative">
+              <button className="text-xs font-semibold text-acc" onClick={onAnalysis}>Level {progress.level}: View stats</button>
+              <span className="text-[12.5px] text-ink2 tabular-nums">
+                {progress.currentLevelXP.toLocaleString()} / {progress.neededLevelXP.toLocaleString()} XP
+              </span>
+            </div>
+            <div className="chip r-md h-3 overflow-hidden relative">
+              <div className="field-xp-progress r-md h-full" style={{ width: `${Math.max(2, progress.percent)}%` }} />
+            </div>
+            <div className="field-profile-stats">
+              <span className="flex-1 text-[11.5px] text-ink2">
+                <b className="text-ink text-sm">{habitCount}</b> habits live
+              </span>
+              <span className="flex-1 text-[11.5px] text-ink2">
+                <b className="text-ink text-sm">{clearedCount}</b> quests cleared
+              </span>
+              <span className="flex-1 text-[11.5px] text-gold">
+                <b className="text-sm">{progress.remaining.toLocaleString()}</b> XP to level
+              </span>
+            </div>
+          </section>
+
+            <section className="field-momentum glass">
               <div className="flex items-baseline gap-2.5 mb-2.5">
                 <span className="font-display text-[17px] font-bold flex items-center gap-1.5">
                   <TrendingUp className="w-4 h-4 text-acc" /> Momentum
@@ -497,13 +513,13 @@ export default function Overview({
                 <span className="text-xs text-ink3">14-day XP flow</span>
                 <div className="flex-1" />
                 <span
-                  className="text-[10px] font-extrabold tracking-wide r-md px-2.5 py-1"
+                  className="text-xs font-semibold"
                   style={{ color: momentum.tagColor, background: `color-mix(in srgb, ${momentum.tagColor} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${momentum.tagColor} 30%, transparent)` }}
                 >
                   {momentum.tag}
                 </span>
               </div>
-              <svg viewBox="0 0 600 220" className="w-full flex-1 block overflow-visible">
+              <svg role="img" aria-label="XP earned over the last 14 days" viewBox="0 0 600 220" className="w-full flex-1 block overflow-visible">
                 <defs>
                   <linearGradient id="ovMomStroke" x1="0" y1="0" x2="1" y2="0">
                     <stop offset="0" style={{ stopColor: "var(--acc)" }} />
@@ -518,98 +534,50 @@ export default function Overview({
                 {momentum.bestVal > 0 && <>
                 <line x1="0" x2="600" y1={momentum.bestY} y2={momentum.bestY} stroke="var(--gold)" strokeWidth="1" strokeDasharray="4 6" opacity="0.55" />
                 <text x="600" y={momentum.bestY - 7} textAnchor="end" fill="var(--gold)" fontSize="10" fontWeight="800">
-                  BEST · {momentum.bestVal} XP
+                  Best: {momentum.bestVal} XP
                 </text>
                 </>}
-                <path d={momentum.area} fill="url(#ovMomFill)" style={{ animation: "fadeUp 1.4s ease .5s both" }} />
+                <path d={momentum.area} fill="url(#ovMomFill)" />
                 <path
                   d={momentum.line}
                   fill="none"
                   stroke="url(#ovMomStroke)"
                   strokeWidth="2.5"
                   strokeLinecap="round"
-                  pathLength={1}
-                  style={{ strokeDasharray: 1, strokeDashoffset: 1, animation: "dashIn 1.8s cubic-bezier(.4,0,.2,1) .25s forwards" }}
                 />
-                <circle cx={momentum.todayPoint[0]} cy={momentum.todayPoint[1]} r="11" fill="var(--acc2)" opacity="0.25" className="animate-pulse" />
                 <circle cx={momentum.todayPoint[0]} cy={momentum.todayPoint[1]} r="4.5" fill="var(--acc2)" stroke="var(--base)" strokeWidth="2" />
               </svg>
               <div className="flex justify-between text-[10.5px] text-ink3 tracking-wide mt-1.5">
-                <span>14 DAYS AGO</span>
-                <span className="text-acc2 font-bold">TODAY</span>
+                <span>14 days ago</span>
+                <span className="text-acc2 font-bold">Today</span>
               </div>
               <div className="flex items-center gap-2 mt-3.5 pt-3.5 border-t border-line text-[13px] text-ink2">
-                <ChevronDown className="w-3.5 h-3.5 shrink-0 rotate-180 text-acc" />
                 {momentum.msg}
               </div>
-            </Reveal>
-          </div>
-        </div>
-
-        {/* RIGHT: profile + week + audio */}
-        <div className="desktop-overview-side">
-          <Reveal delay={80} className="glass r-xl p-6 relative overflow-hidden">
-            <div className="grad-primary absolute -top-[70px] left-[-15%] right-[-15%] h-[120px] blur-[46px] opacity-30 pointer-events-none" />
-            <div className="flex items-center gap-4 relative">
-              <span className="grad-primary glow-shadow font-display w-[66px] h-[66px] rounded-full grid place-items-center text-[22px] font-extrabold text-white">
-                {initialsOf(name)}
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="font-display text-xl font-extrabold truncate">{name}</div>
-                {user.username && (
-                  <div className="text-[12px] text-acc font-semibold truncate">@{user.username}</div>
-                )}
-                <div className="text-[13px] text-ink2">
-                  {rank.title} · {user.xp.toLocaleString()} XP lifetime
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-between items-baseline mt-[18px] mb-2 relative">
-              <button className="text-xs font-semibold text-acc" onClick={onAnalysis}>Level {progress.level} · View stats</button>
-              <span className="text-[12.5px] text-ink2 tabular-nums">
-                {progress.currentLevelXP.toLocaleString()} / {progress.neededLevelXP.toLocaleString()} XP
-              </span>
-            </div>
-            <div className="chip r-md h-3 overflow-hidden relative">
-              <div className="grad-primary xp-shimmer r-md h-full transition-all duration-700" style={{ width: `${Math.max(2, progress.percent)}%` }} />
-            </div>
-            <div className="flex gap-2.5 mt-4 relative">
-              <span className="chip r-md flex-1 text-center py-2 text-[11.5px] text-ink2">
-                <b className="text-ink text-sm">{habitCount}</b> habits live
-              </span>
-              <span className="chip r-md flex-1 text-center py-2 text-[11.5px] text-ink2">
-                <b className="text-ink text-sm">{clearedCount}</b> quests cleared
-              </span>
-              <span className="chip r-md flex-1 text-center py-2 text-[11.5px] text-gold">
-                <b className="text-sm">{progress.remaining.toLocaleString()}</b> XP to level
-              </span>
-            </div>
-          </Reveal>
-
-          <Reveal delay={200} className="glass r-xl p-4">
+            </section>
+          <section className="field-week glass">
             <div className="flex items-baseline gap-2 mb-2.5">
               <span className="font-display text-sm font-bold">This week</span>
               <span className="text-[11px] text-ink3">XP / day</span>
               <div className="flex-1" />
               <span className="grad-text font-display text-[13px] font-extrabold">{weekBars.total} XP</span>
             </div>
-            <div className="grid grid-cols-7 gap-2 items-end h-[84px]">
+            <div className="field-week-bars grid grid-cols-7 gap-2 items-end">
               {weekBars.bars.map((b, i) => (
                 <div key={i} className="flex flex-col items-center gap-1 h-full justify-end">
                   <span className="text-[9.5px] text-ink3 tabular-nums">{b.val || "·"}</span>
                   <div
-                    className="w-full max-w-[30px] rounded-[5px] transition-all duration-500"
+                    className="w-full max-w-[30px] rounded-[3px]"
                     style={{
                       height: `${b.pct}%`,
-                      background: b.isToday ? "linear-gradient(180deg, var(--acc), var(--acc2))" : "color-mix(in srgb, var(--ink) 14%, transparent)",
-                      boxShadow: b.isToday ? "0 0 14px var(--glow)" : "none",
+                      background: b.isToday ? "var(--acc)" : "var(--field-rule)",
                     }}
                   />
                   <span className={`text-[10px] font-bold tracking-wide ${b.isToday ? "text-acc" : "text-ink3"}`}>{b.label}</span>
                 </div>
               ))}
             </div>
-          </Reveal>
+          </section>
 
           <details className="desktop-audio">
             <summary>Focus audio</summary>

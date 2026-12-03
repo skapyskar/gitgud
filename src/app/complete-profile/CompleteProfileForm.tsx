@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, X } from "lucide-react";
 import { inputCls, labelCls, HudButton } from "../components/ui";
-import { GitGudLogo } from "../components/GitGudLogo";
 import { useUsernameAvailability, usePasswordChecklist } from "../components/useAuthValidation";
 
 export default function CompleteProfileForm() {
@@ -45,12 +44,10 @@ export default function CompleteProfileForm() {
   };
 
   return (
-    <div className="glass r-xl w-full max-w-md p-8">
+    <div className="field-auth-card">
       <div className="flex items-center gap-2.5 mb-6">
-        <GitGudLogo className="w-8 h-8" />
-        <span className="font-display text-lg font-extrabold tracking-tight">
-          GIT <span className="grad-text">GUD</span>
-        </span>
+        <span className="mobile-mark" aria-hidden="true" />
+        <span className="field-site-mark">GitGud</span>
       </div>
       <h1 className="font-display text-xl font-bold mb-1">Set up your account</h1>
       <p className="text-sm text-ink3 mb-6">

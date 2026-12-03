@@ -120,7 +120,7 @@ function MobileApp() {
   }
   if (account && !reauth && dashboard) return <RewardProvider><MobileDashboard key={account} {...dashboard}/></RewardProvider>;
   return (
-    <main className="mobile-entry min-h-dvh grid place-items-center px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <main className="mobile-entry field-entry min-h-dvh grid place-items-center px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <section className="mobile-entry-card w-full max-w-sm p-6 shadow-2xl sm:p-8" aria-labelledby="auth-title">
         <header className="mb-6">
           <span aria-hidden="true" className="mobile-mark block mb-4" />

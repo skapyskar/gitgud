@@ -12,7 +12,7 @@ await build({ entryPoints: ["mobile/main.tsx"], outfile: "mobile-dist/app.js", b
   format: "esm", target: "chrome100", alias: { "next/navigation": resolve("mobile/platform.ts"),
     "next-auth/react": resolve("mobile/platform.ts") },
   define: { "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_OFFLINE_WARNING_MINUTES": "undefined" } });
-execFileSync("node_modules/.bin/tailwindcss", ["-i", "src/app/globals.css", "-o", "mobile-dist/app.css", "--minify"], { stdio: "inherit" });
+execFileSync("node_modules/.bin/tailwindcss", ["-i", "mobile/styles.css", "-o", "mobile-dist/app.css", "--minify"], { stdio: "inherit" });
 await cp("public", "mobile-dist", { recursive: true });
 await cp("mobile/index.html", "mobile-dist/index.html");
 execFileSync("node_modules/.bin/cap", ["sync", "android"], { stdio: "inherit" });

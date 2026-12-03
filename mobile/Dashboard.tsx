@@ -246,8 +246,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const pages = Math.max(1, Math.ceil(items.length / perPage));
   const current = Math.min(page, pages - 1);
 
-  return <main className="mobile-dashboard text-ink" data-native={native || undefined} data-wallpaper={hasWallpaper || undefined}>
-    {customVideo && <video aria-hidden="true" src={customVideo} autoPlay muted loop playsInline className="mobile-wallpaper-video" />}
+  return <main className="mobile-dashboard field-workspace text-ink" data-native={native || undefined} data-wallpaper={hasWallpaper || undefined}>
+    {customVideo && <video aria-hidden="true" src={customVideo} autoPlay muted loop playsInline poster="/wallpaper1.jpg" className="mobile-wallpaper-video" />}
     <header className="mobile-top">
       <button className="mobile-wordmark" onClick={() => navigate("Today")}><span className="mobile-mark" aria-hidden="true" />Git<span>Gud</span></button>
       <div className="ml-auto flex items-center gap-2">
@@ -289,7 +289,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           <p>{user.streakDays} day streak · {user.coins} coins</p>
         </div>}
       </> : tab === "Today" || tab === "Tasks" ? <>
-        <div className="mobile-page-title flex items-end justify-between gap-2">
+        <div className="mobile-page-title field-mobile-title flex items-end justify-between gap-2">
           <div>
             {tab === "Today" && <p className="mobile-date">{dateLabel}</p>}
             <h1 className="mobile-display">{tab}</h1>
@@ -297,7 +297,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           {tab === "Today" && <button className={primary + " flex items-center gap-1"} onClick={() => edit("new")}><Plus size={16} /> New quest</button>}
         </div>
         {tab === "Today" ? <>
-          <p className="text-sm text-ink2">+{xpToday} XP today · {user.streakDays} day streak</p>
+          <dl className="field-today-metrics">
+            <div><dt>XP today</dt><dd>+{xpToday.toLocaleString()}</dd></div>
+            <div><dt>Day streak</dt><dd>{user.streakDays}</dd></div>
+          </dl>
           <div className="mobile-quick" aria-label="Quick actions">
             <button onClick={() => navigate("Focus")}><Headphones size={18} aria-hidden="true" />Focus session</button>
             <button onClick={() => { setSection("Backlog"); navigate("Tasks"); }}><ListTodo size={18} aria-hidden="true" />Backlog <span>{openBacklog}</span></button>
@@ -327,9 +330,9 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             <input className={control + " col-span-2 min-w-0"} name="venue" aria-label="New task venue" placeholder="Venue (optional)" maxLength={200} />
           </form>}
         </>}
-        <div className="mobile-section-title"><h2>{tab === "Today" ? "Up next" : section}</h2><span>{items.length}</span></div>
+        <div className="mobile-section-title field-queue-title"><h2>{tab === "Today" ? "Up next" : section}</h2><span>{items.length}</span></div>
         {error && <p role="alert" className="text-sm text-rosy">{error}</p>}
-        <div ref={rows} className="flex-1 min-h-0 overflow-hidden grid content-start gap-2">
+        <div ref={rows} className="field-mobile-queue flex-1 min-h-0 overflow-hidden grid content-start gap-2">
           {items.length === 0 && <div className="mobile-empty">
             <CircleCheck size={25} aria-hidden="true" />
             <div><strong>{filter ? "No matches" : tab === "Today" ? "You’re all caught up" : `No ${section.toLowerCase()} yet`}</strong>
@@ -343,7 +346,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
               <span className="flex items-center text-xs text-ink2 gap-2"><span className="mobile-tier" data-tier={task.tier}>Tier {task.tier}</span>{task.venue && <span className="truncate">{task.venue}</span>}{(task.frequency ?? 1) > 1 && <span>{task.completedFrequency ?? 0}/{task.frequency}</span>}</span>
               {(task.repeatDays || (task.plannedStartTime && task.plannedEndTime)) && <span className="block truncate text-xs text-ink2">
                 {habitWeekdayLabel(task.repeatDays)}
-                {task.repeatDays && task.plannedStartTime && task.plannedEndTime ? " · " : ""}
+                {task.repeatDays && task.plannedStartTime && task.plannedEndTime ? ", " : ""}
                 {task.plannedStartTime && task.plannedEndTime &&
                   `${localDateTime(task.plannedStartTime).slice(11)}–${localDateTime(task.plannedEndTime).slice(11)}`}
               </span>}
@@ -398,7 +401,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         <strong>{durationTask.title}</strong>
         <p>Did you spend at least {durationTask.allocatedDuration} minutes on this task?</p>
         <button className={primary} onClick={() => { setDurationTask(null); void toggleTask(durationTask, false, true); }}>Yes, complete</button>
-        <button className={control} onClick={() => { setDurationTask(null); void toggleTask(durationTask, false, false); }}>Complete without duration bonus</button>
+        <button className={control} onClick={() => { setDurationTask(null); void toggleTask(durationTask, false, false); }}>Complete without bonus</button>
         <button className={control} onClick={() => setDurationTask(null)}>Cancel</button>
       </div>
     </div>}
