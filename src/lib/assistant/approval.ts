@@ -1,4 +1,4 @@
-import { withTaskTransaction, createTaskForUser, deleteTaskForUser, updateTaskForUser, uncompleteTaskForUser,
+import { withTaskTransaction, createTasksForUser, deleteTaskForUser, updateTaskForUser, uncompleteTaskForUser,
   TaskDomainError, type UpdateTaskInput } from "../services/taskService";
 import type { Prisma } from "../../../prisma/generated/client";
 import { timetableTasks } from "./timetable";
@@ -48,13 +48,16 @@ export function proposeChanges(userId: string, changes: Change[], undoLogId?: st
 export function approveChanges(userId: string, approvalId: string) {
   return withTaskTransaction(userId, async tx => {
     const row = await tx.assistantActionLog.findFirst({ where: { id: approvalId, userId,
-      toolName: { in: ["pending_approval", "pending_timetable"] }, undone: false,
-      createdAt: { gt: new Date(Date.now() - 300_000) } } });
-    if (!row) throw new TaskDomainError("Approval unavailable or expired", 409);
+      toolName: { in: ["pending_approval", "pending_timetable", "approved_timetable", "approved"] } } });
+    if (row?.undone && (row.toolName === "approved_timetable" || (row.toolName === "approved" && Array.isArray(row.argsJson)))) {
+      return { appliedCount: timetableTasks(row.argsJson).length };
+    }
+    if (!row || row.undone || row.createdAt.getTime() <= Date.now() - 300_000)
+      throw new TaskDomainError("Approval unavailable or expired. Request a fresh preview.", 409);
     if (row.toolName === "pending_timetable") {
       const tasks = timetableTasks(row.argsJson);
-      for (const task of tasks) await createTaskForUser(userId, task, tx);
-      await tx.assistantActionLog.update({ where: { id: row.id }, data: { undone: true, toolName: "approved" } });
+      await createTasksForUser(userId, tasks, tx);
+      await tx.assistantActionLog.update({ where: { id: row.id }, data: { undone: true, toolName: "approved_timetable" } });
       return { appliedCount: tasks.length };
     }
     const proposal = row.argsJson as unknown as Proposal;
@@ -74,7 +77,7 @@ export function approveChanges(userId: string, approvalId: string) {
     }
     await tx.assistantActionLog.update({ where: { id: row.id }, data: { undone: true, toolName: "approved" } });
     return { appliedCount: current.length };
-  });
+  }, undefined, 20_000);
 }
 
 export function proposeTimetable(userId: string, items: unknown) {

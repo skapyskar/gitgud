@@ -3,7 +3,7 @@ import { App } from "@capacitor/app";
 import { ArrowLeft, ArrowRight, BarChart3, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Flame, Headphones, ListTodo, Plus, Search, Sparkles, Users, Zap } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
 import type DashboardShell from "../src/app/dashboard/components/DashboardShell";
-import { dayKey } from "../src/lib/dates";
+import { compareHabitSchedule, dayKey, habitWeekdayLabel, habitWeekdays, weekdayOrder } from "../src/lib/dates";
 import { levelProgress, rankForLevel } from "../src/lib/gamification";
 import { completeTask, createTask, deleteTask, updateTask, uncompleteTask } from "../src/app/dashboard/components/taskApi";
 import { isWallpaperSkin, useTheme, SKIN_INFO } from "../src/app/components/theme";
@@ -36,6 +36,7 @@ function localDateTime(value: Date | string | null | undefined) {
 export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTemplates, backlogTasks, native = true, onSignOut }: Props) {
   const [tab, setTab] = useState<Tab>(() => !native && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("scrollTo") === "fam" ? "Fam" : "Today");
   const [section, setSection] = useState<"Quests" | "Habits" | "Backlog">("Quests");
+  const [habitDay, setHabitDay] = useState("");
   const [settings, setSettings] = useState(false);
   const [wallpaperError, setWallpaperError] = useState("");
   const [progress, setProgress] = useState(false);
@@ -229,7 +230,9 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     } catch { setError("Could not save this task."); }
   }
 
-  const items = (tab === "Today" ? pending : section === "Habits" ? weeklyTemplates :
+  const items = (tab === "Today" ? pending : section === "Habits" ? weeklyTemplates
+    .filter(task => habitDay === "" || habitWeekdays(task.repeatDays).includes(Number(habitDay)))
+    .sort(compareHabitSchedule) :
     section === "Backlog" ? backlogTasks : dailyTasks)
     .filter(task => task.title.toLowerCase().includes(filter.trim().toLowerCase()));
   const pages = Math.max(1, Math.ceil(items.length / perPage));
@@ -306,6 +309,11 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             <Search size={17} aria-hidden="true" />
             <input type="search" placeholder="Find a task" aria-label="Find a task" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }} />
           </label>
+          {section === "Habits" && <select className={control} aria-label="Habit weekday" value={habitDay}
+            onChange={event => { setHabitDay(event.target.value); setPage(0); }}>
+            <option value="">All weekdays</option>
+            {weekdayOrder.map(day => <option key={day} value={day}>{habitWeekdayLabel(String(day))}</option>)}
+          </select>}
           {section !== "Quests" && <form className="grid grid-cols-[1fr_auto] gap-2" onSubmit={addListItem}>
             <input className={control + " min-w-0 flex-1"} name="name" aria-label="New task title" placeholder={section === "Habits" ? "New daily habit" : "New backlog item"} required maxLength={120} />
             <button className={primary}>Add</button>
@@ -326,8 +334,11 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             <button className="min-w-0 flex-1 text-left" onClick={() => edit(task)}>
               <span className="block truncate text-sm font-semibold">{task.title}</span>
               <span className="flex items-center text-xs text-ink2 gap-2"><span className="mobile-tier" data-tier={task.tier}>Tier {task.tier}</span>{task.venue && <span className="truncate">{task.venue}</span>}{(task.frequency ?? 1) > 1 && <span>{task.completedFrequency ?? 0}/{task.frequency}</span>}</span>
-              {task.plannedStartTime && task.plannedEndTime && <span className="block text-xs text-ink2">
-                {localDateTime(task.plannedStartTime).slice(11)}–{localDateTime(task.plannedEndTime).slice(11)}
+              {(task.repeatDays || (task.plannedStartTime && task.plannedEndTime)) && <span className="block truncate text-xs text-ink2">
+                {habitWeekdayLabel(task.repeatDays)}
+                {task.repeatDays && task.plannedStartTime && task.plannedEndTime ? " · " : ""}
+                {task.plannedStartTime && task.plannedEndTime &&
+                  `${localDateTime(task.plannedStartTime).slice(11)}–${localDateTime(task.plannedEndTime).slice(11)}`}
               </span>}
             </button>
             {!task.isCompleted && task.completedFrequency > 0 && <button className="chip r-md min-h-11 px-2 text-xs"

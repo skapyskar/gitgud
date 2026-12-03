@@ -63,6 +63,16 @@ try {
       assert.equal(timetable.changes.length, 23);
       assert.ok(timetable.changes.every(change => change.input.type === "WEEKLY" && change.input.tier === "S" && change.input.venue));
       assert.equal(await db.task.count({ where: { userId: timetableUser.id } }), 0);
+      const approvals = await Promise.all([
+        approveChanges(timetableUser.id, timetable.approvalId),
+        approveChanges(timetableUser.id, timetable.approvalId),
+      ]);
+      assert.deepEqual(approvals, [{ appliedCount: 23 }, { appliedCount: 23 }]);
+      const habits = await db.task.findMany({ where: { userId: timetableUser.id } });
+      assert.equal(habits.length, 23);
+      assert.deepEqual([...new Set(habits.map(task => task.repeatDays))].sort(), ["1", "2", "3", "4", "5"]);
+      assert.equal(habits.find(task => task.title === "Software Engineering Lab").repeatDays, "5");
+      await db.task.deleteMany({ where: { userId: timetableUser.id } });
       globalThis.fetch = async () => new Response(null, { status: 503 });
       const failure = await runAssistantTurn(timetableUser.id, userRequest, { screen: "assistant" }, [],
         { apiKey: "fake-test-key", model: "nvidia/nemotron-3.5-lightning:free" });
@@ -80,7 +90,7 @@ try {
     assert.equal(await db.task.count({ where: { userId: timetableUser.id } }), 0);
     await assert.rejects(approveChanges(user.id, preview.result.approvalId));
     assert.deepEqual(await approveChanges(timetableUser.id, preview.result.approvalId), { appliedCount: 3 });
-    await assert.rejects(approveChanges(timetableUser.id, preview.result.approvalId));
+    assert.deepEqual(await approveChanges(timetableUser.id, preview.result.approvalId), { appliedCount: 3 });
     await assert.rejects(executeAssistantTool(timetableUser.id, "preview_timetable", {
       items: [{ ...items[0], end: "2030-01-07T09:50+05:30" }],
     }, { screen: "overview" }));

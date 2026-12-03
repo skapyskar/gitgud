@@ -10,7 +10,7 @@ import { ConfirmModal, HudButton, inputCls } from "../../components/ui";
 import { useRewards } from "../../components/RewardLayer";
 import { completeTask, createTask, deleteTask, uncompleteTask, updateTask } from "./taskApi";
 import { tierBaseXP } from "@/lib/gamification";
-import { dayKey, dayStart, taskPeriodLabel } from "@/lib/dates";
+import { compareHabitSchedule, dayKey, dayStart, habitWeekdayLabel, taskPeriodLabel } from "@/lib/dates";
 
 interface TheGrindProps {
   level: number;
@@ -93,7 +93,7 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
     instances.find((t) => t.templateId === habitId && t.scheduledDate && dayKey(new Date(t.scheduledDate)) === todayK);
 
   const habitRows = useMemo(() => {
-    return templates.map((habit) => {
+    return [...templates].sort(compareHabitSchedule).map((habit) => {
       const repeatDays = habit.repeatDays?.split(",").map(Number) ?? [];
       const done = completedDays.get(habit.id) ?? new Set<string>();
       const doneToday = done.has(todayK);
@@ -351,6 +351,7 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
                   <div className="flex-1 min-w-0">
                     <div className={`text-sm font-semibold truncate ${doneToday ? "text-ink3 line-through" : "text-ink"}`}>{habit.title}</div>
                     {habit.venue && <div className="text-xs text-ink2 truncate">{habit.venue}</div>}
+                    {habit.repeatDays && <div className="text-xs text-ink2">{habitWeekdayLabel(habit.repeatDays)}</div>}
                     {habit.plannedStartTime && habit.plannedEndTime && <div className="text-xs text-ink2">{taskPeriodLabel(habit.plannedStartTime, habit.plannedEndTime)}</div>}
                     <div className="text-[11px] font-semibold mt-0.5">
                       <span className="text-acc">+{tierBaseXP(habit.tier)} XP</span>

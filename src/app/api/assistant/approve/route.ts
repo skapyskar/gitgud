@@ -18,6 +18,7 @@ export async function POST(request: Request) {
     return NextResponse.json(await approveChanges(auth.user.id, body.approvalId));
   } catch (error) {
     if (error instanceof TaskDomainError) return NextResponse.json({ error: error.message }, { status: error.status });
-    throw error;
+    console.error("Assistant approval failed", error);
+    return NextResponse.json({ error: "GitGud could not confirm the approval. Try Approve changes again." }, { status: 503 });
   }
 }

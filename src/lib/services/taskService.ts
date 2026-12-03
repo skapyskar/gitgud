@@ -85,13 +85,14 @@ type TaskTransaction = Prisma.TransactionClient;
 export function withTaskTransaction<T>(
   userId: string,
   run: (tx: TaskTransaction) => Promise<T>,
-  transaction?: TaskTransaction
+  transaction?: TaskTransaction,
+  timeout?: number
 ): Promise<T> {
   if (transaction) return run(transaction);
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
     return run(tx);
-  }, { isolationLevel: "ReadCommitted" });
+  }, { isolationLevel: "ReadCommitted", timeout });
 }
 
 export function seedTodayLog(userId: string, transaction?: TaskTransaction) {
@@ -109,7 +110,7 @@ export function seedTodayLog(userId: string, transaction?: TaskTransaction) {
   }, transaction);
 }
 
-export async function createTaskForUser(userId: string, input: CreateTaskInput, transaction?: TaskTransaction): Promise<Task> {
+function taskCreationData(userId: string, input: CreateTaskInput) {
   if (input.venue != null && (typeof input.venue !== "string" || input.venue.trim().length > 200)) {
     throw new TaskDomainError("Venue must be 200 characters or fewer");
   }
@@ -127,57 +128,60 @@ export async function createTaskForUser(userId: string, input: CreateTaskInput, 
     : scheduledDate ?? new Date();
   const basePoints = tierBaseXP(tier);
 
-  return withTaskTransaction(userId, async (tx) => {
-    if (type === "WEEKLY") await seedTodayLog(userId, tx);
-    const task = await tx.task.create({
-      data: {
-        ...(input.id ? { id: input.id } : {}),
-        userId,
-        title,
-        description: input.description ?? null,
-        venue: input.venue?.trim() || null,
-        type,
-        tier,
-        category,
-        plannedDate,
-        plannedStartTime: input.plannedStartTime ? new Date(input.plannedStartTime) : null,
-        plannedEndTime: input.plannedEndTime ? new Date(input.plannedEndTime) : null,
-        deadline: input.deadline ? new Date(input.deadline) : null,
-        scheduledDate,
-        deadlineTime: input.deadlineTime ? new Date(input.deadlineTime) : null,
-        repeatDays: input.repeatDays ?? null,
-        templateId: input.templateId ?? null,
-        allocatedDuration: input.allocatedDuration ?? null,
-        frequency,
-        completedFrequency: 0,
-        basePoints,
-        xpWorth: basePoints,
-        version: 1,
-      },
-    });
+  return {
+    ...(input.id ? { id: input.id } : {}),
+    userId,
+    title,
+    description: input.description ?? null,
+    venue: input.venue?.trim() || null,
+    type,
+    tier,
+    category,
+    plannedDate,
+    plannedStartTime: input.plannedStartTime ? new Date(input.plannedStartTime) : null,
+    plannedEndTime: input.plannedEndTime ? new Date(input.plannedEndTime) : null,
+    deadline: input.deadline ? new Date(input.deadline) : null,
+    scheduledDate,
+    deadlineTime: input.deadlineTime ? new Date(input.deadlineTime) : null,
+    repeatDays: input.repeatDays ?? null,
+    templateId: input.templateId ?? null,
+    allocatedDuration: input.allocatedDuration ?? null,
+    frequency,
+    completedFrequency: 0,
+    basePoints,
+    xpWorth: basePoints,
+    version: 1,
+  } satisfies Prisma.TaskCreateManyInput;
+}
 
-    const possible = possibleXPForTask(tier, !!input.allocatedDuration);
-    const isActiveWeeklyToday =
-      type === "WEEKLY" &&
-      !!input.repeatDays &&
-      input.repeatDays.split(",").map(Number).includes(todayDayIndex());
+export async function createTaskForUser(userId: string, input: CreateTaskInput, transaction?: TaskTransaction): Promise<Task> {
+  const [task] = await createTasksForUser(userId, [input], transaction);
+  return task;
+}
 
-    const logDate =
-      type === "DAILY" && scheduledDate
-        ? dayStart(scheduledDate)
-        : isActiveWeeklyToday
-          ? dayStart()
-          : null;
-
-    if (logDate) {
+export function createTasksForUser(userId: string, inputs: CreateTaskInput[], transaction?: TaskTransaction) {
+  const data = inputs.map(input => taskCreationData(userId, input));
+  return withTaskTransaction(userId, async tx => {
+    if (data.some(task => task.type === "WEEKLY")) await seedTodayLog(userId, tx);
+    const tasks = data.length === 1 ? [await tx.task.create({ data: data[0] })] : await tx.task.createManyAndReturn({ data });
+    const today = dayStart();
+    const increments = new Map<number, number>();
+    for (const task of data) {
+      const dueToday = task.type === "WEEKLY" && task.repeatDays?.split(",").includes(String(today.getDay()));
+      const date = task.type === "DAILY" && task.scheduledDate ? dayStart(task.scheduledDate) : dueToday ? today : null;
+      if (!date) continue;
+      const key = date.getTime();
+      increments.set(key, (increments.get(key) ?? 0) + possibleXPForTask(task.tier, !!task.allocatedDuration));
+    }
+    for (const [timestamp, possibleXP] of increments) {
+      const date = new Date(timestamp);
       await tx.dayLog.upsert({
-        where: { userId_date: { userId, date: logDate } },
-        update: { possibleXP: { increment: possible } },
-        create: { userId, date: logDate, totalXP: 0, tasksDone: 0, possibleXP: possible },
+        where: { userId_date: { userId, date } },
+        update: { possibleXP: { increment: possibleXP } },
+        create: { userId, date, possibleXP },
       });
     }
-
-    return task;
+    return tasks;
   }, transaction);
 }
 

@@ -10,6 +10,7 @@ import { normalizeUtterance, parseLocalCommand, taskReference, type LocalCommand
 import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
 import { approveLocalDelete, runLocalTaskCommand, type DeleteProposal, type FollowUpOffer, type TaskChoice } from "./localAssistant";
 import OpenRouterSettings from "./OpenRouterSettings";
+import { habitWeekdayLabel, weekdayOrder } from "@/lib/dates";
 
 interface Approval {
   approvalId: string;
@@ -24,11 +25,41 @@ interface Message {
   offer?: FollowUpOffer;
 }
 
+function timetableWeekday(change: Approval["changes"][number]) {
+  return new Date(String(change.input?.start).slice(0, 10) + "T00:00:00Z").getUTCDay();
+}
+
+function ApprovalChanges({ changes }: { changes: Approval["changes"] }) {
+  const weekly = changes.every(change => change.kind === "timetable" && change.input?.type === "WEEKLY");
+  if (weekly) return <div>{weekdayOrder.map(day => {
+    const sessions = changes.filter(change => timetableWeekday(change) === day)
+      .sort((a, b) => String(a.input?.start).slice(11, 16).localeCompare(String(b.input?.start).slice(11, 16)));
+    return sessions.length > 0 && <section key={day} className="my-3">
+      <h3 className="font-bold">{habitWeekdayLabel(String(day))}</h3>
+      <ul>{sessions.map((change, index) => <li key={index} className="my-2">
+        <strong>{change.title}</strong>
+        <div>{String(change.input?.start).slice(11, 16)}–{String(change.input?.end).slice(11, 16)} · Tier {String(change.input?.tier)}
+          {change.input?.venue ? ` · ${change.input.venue}` : ""}</div>
+      </li>)}</ul>
+    </section>;
+  })}</div>;
+  return <ul>{changes.map((c, i) => c.kind === "timetable" && c.input ? (
+    <li key={i} className="my-2"><strong>{c.title}</strong>
+      <div>{c.input.type === "WEEKLY" ? habitWeekdayLabel(String(timetableWeekday(c))) : String(c.input.start).slice(0, 10)}
+        {" · "}{String(c.input.start).slice(11, 16)}–{String(c.input.end).slice(11, 16)}</div>
+      <div>{c.input.type === "WEEKLY" ? "Habit" : c.input.type === "BACKLOG" ? "Dump" : "Scheduled task"} · Tier {String(c.input.tier)}{c.input.venue ? ` · ${c.input.venue}` : ""}</div>
+    </li>
+  ) : <li key={i}>{c.kind} · {c.title}
+    {c.input && <pre className="whitespace-pre-wrap">{JSON.stringify(c.input, null, 2)}</pre>}
+    {c.count && ` × ${c.count}`}</li>)}</ul>;
+}
+
 export default function VoiceAssistantDock({ activeScreen, userId, embedded = false, selectedTask, visible = true, runLocal, onWake }: {
   activeScreen: string; userId: string; embedded?: boolean; visible?: boolean;
   selectedTask?: { id: string; title: string } | null; runLocal?: (text: string) => string | null; onWake?: () => void;
 }) {
   const router = useRouter();
+  const [approving, setApproving] = useState<string | null>(null);
   const reconcile = async () => {
     const uid = getActiveOfflineUserId();
     try {
@@ -40,17 +71,23 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     }
   };
   const approve = async (approvalId: string) => {
+    if (approving) return;
+    setApproving(approvalId);
     try {
       const response = await fetch("/api/assistant/approve", { method: "POST",
         headers: { "Content-Type": "application/json", "X-GitGud-Approval": "user", "X-GitGud-Account": userId },
         body: JSON.stringify({ approvalId }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Approval failed");
+      const data = await response.json().catch(() => null);
+      if (!response.ok || typeof data?.appliedCount !== "number") {
+        throw new Error(data?.error || "GitGud could not confirm the approval. Try Approve changes again.");
+      }
       setMessages(prev => [...prev.map(m => ({ ...m, approvals: m.approvals?.filter(a => a.approvalId !== approvalId) })),
         { role: "assistant", text: `Applied ${data.appliedCount} approved change(s).` }]);
       await reconcile();
     } catch (error) {
       setMessages(prev => [...prev, { role: "assistant", text: error instanceof Error ? error.message : "Approval failed" }]);
+    } finally {
+      setApproving(null);
     }
   };
   const [open, setOpen] = useState(false);
@@ -400,15 +437,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
             </div>}
             {m.approvals?.map(action => (
               <div key={action.approvalId} className="mt-2">
-                <ul>{action.changes.map((c,i) => c.kind === "timetable" && c.input ? (
-                  <li key={i} className="my-2"><strong>{c.title}</strong>
-                    <div>{String(c.input.start).slice(0, 10)} · {String(c.input.start).slice(11, 16)}–{String(c.input.end).slice(11, 16)}</div>
-                    <div>{c.input.type === "WEEKLY" ? "Habit" : c.input.type === "BACKLOG" ? "Dump" : "Scheduled task"} · Tier {String(c.input.tier)}{c.input.venue ? ` · ${c.input.venue}` : ""}</div>
-                  </li>
-                ) : <li key={i}>{c.kind} · {c.title}
-                  {c.input && <pre className="whitespace-pre-wrap">{JSON.stringify(c.input, null, 2)}</pre>}
-                  {c.count && ` × ${c.count}`}</li>)}</ul>
-                <button type="button" className="underline" onClick={() => void approve(action.approvalId)}>Approve changes</button>
+                <ApprovalChanges changes={action.changes} />
+                <button type="button" className="underline disabled:opacity-60" disabled={!!approving}
+                  onClick={() => void approve(action.approvalId)}>{approving === action.approvalId ? "Applying changes…" : "Approve changes"}</button>
               </div>
             ))}
           </div>

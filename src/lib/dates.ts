@@ -51,6 +51,31 @@ export function taskPeriodLabel(start?: Date | string | null, end?: Date | strin
   return `${format.format(new Date(start))}–${format.format(new Date(end))}`;
 }
 
+export const weekdayOrder = [1, 2, 3, 4, 5, 6, 0];
+const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export function habitWeekdays(repeatDays: string | null | undefined) {
+  const days = repeatDays?.split(",").map(Number) ?? [];
+  return weekdayOrder.filter(day => days.includes(day));
+}
+
+export function habitWeekdayLabel(repeatDays: string | null | undefined) {
+  const days = habitWeekdays(repeatDays);
+  return days.length === 7 ? "Every day" : days.map(day => weekdayNames[day]).join(", ");
+}
+
+export function compareHabitSchedule(
+  a: { repeatDays?: string | null; plannedStartTime?: Date | string | null },
+  b: { repeatDays?: string | null; plannedStartTime?: Date | string | null },
+) {
+  const order = (value: typeof a) => {
+    const days = habitWeekdays(value.repeatDays);
+    return days.length === 1 ? weekdayOrder.indexOf(days[0]) : 7;
+  };
+  const time = (value: typeof a) => value.plannedStartTime ? new Date(value.plannedStartTime).toTimeString().slice(0, 5) : "24:00";
+  return order(a) - order(b) || time(a).localeCompare(time(b));
+}
+
 /** Recover the business date for a PostgreSQL DATE stored from a server-local midnight. */
 export function dayLogKey(date: Date): string {
   const year = date.getUTCFullYear();

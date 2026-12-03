@@ -344,6 +344,17 @@ try {
     await assistant.getByLabel("New task venue").fill("SJT423");
     await assistant.getByRole("button", { name: "Add", exact: true }).click();
     await assistant.getByText("SJT423", { exact: true }).waitFor();
+    assert.equal((await web.request.post("/api/tasks/create", { headers, data: {
+      title: "Friday-only class", type: "WEEKLY", repeatDays: "5", venue: "SJT316",
+    } })).status(), 200);
+    await assistant.reload();
+    await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Tasks", exact: true }).click();
+    await assistant.getByRole("button", { name: "Habits", exact: true }).click();
+    const weekday = assistant.getByLabel("Habit weekday");
+    await weekday.selectOption("5");
+    await assistant.getByText("Friday-only class", { exact: true }).waitFor();
+    await weekday.selectOption("1");
+    assert.equal(await assistant.getByText("Friday-only class", { exact: true }).count(), 0);
   } finally {
     await web.setOffline(false);
     await assistant.close();
