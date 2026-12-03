@@ -10,7 +10,8 @@ const speech = registerPlugin<{
   stopSpeaking(): Promise<void>;
   startWake(): Promise<void>;
   stopWake(): Promise<void>;
-  wakeState(): Promise<{ status: string; openedFromWake: boolean }>;
+  resumeWake(): Promise<void>;
+  wakeState(): Promise<{ status: string; enabled: boolean; openedFromWake: boolean }>;
 }>("GitGudSpeech");
 
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking" | "error";
@@ -19,6 +20,7 @@ export const androidWake = {
   start: () => speech.startWake(),
   stop: () => speech.stopWake(),
   state: () => speech.wakeState(),
+  resume: () => speech.resumeWake(),
 };
 
 export function isSpeechRecognitionSupported(): boolean {
@@ -114,7 +116,7 @@ function recognizeSegment(
 // Some recognizers close the microphone after a short pause. Keep collecting
 // segments until the app's own silence window expires.
 export function startListening(onResult: (text: string) => void, onError: (error: string) => void): () => void {
-  const silenceMs = 5000;
+  const silenceMs = 2000;
   const segments: string[] = [];
   const filler = /^(?:a+|u+h*|u+m+|e+r+|h+m+|m+|h+|ah+|eh+|oh+)$/i;
   let closed = false;

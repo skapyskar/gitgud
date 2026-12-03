@@ -42,17 +42,8 @@ async function call<T>(
   }
   const payload = task && operation !== "CREATE_TASK"
     ? { expectedVersion: task.version, ...body } : body;
-  const mutation = await enqueueOfflineMutation(userId, operation, "TASK", entityId, payload);
-  if (navigator.onLine) {
-    try {
-      const sync = await synchronizeNow(userId);
-      if (sync.conflicts.some(m => m.clientMutationId === mutation.clientMutationId)) return null;
-      const result = sync.applied?.[mutation.clientMutationId];
-      if (result && operation === "COMPLETE_TASK") return result as T;
-    } catch {
-      // Enqueue has already committed. The same ID will be retried on reconnect.
-    }
-  }
+  await enqueueOfflineMutation(userId, operation, "TASK", entityId, payload);
+  if (navigator.onLine) void synchronizeNow(userId).catch(() => {});
   if (operation === "COMPLETE_TASK" && task) {
     const frequency = Number(task.frequency ?? 1);
     const progress = Math.min(frequency, Number(task.completedFrequency ?? 0) + Number(payload.count ?? 1));

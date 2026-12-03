@@ -40,6 +40,7 @@ public class GitGudApi extends Plugin {
 
     @PluginMethod
     public void clearSession(PluginCall call) {
+        GitGudWakeService.disable(getContext());
         getActivity().runOnUiThread(() -> CookieManager.getInstance().removeAllCookies(removed -> {
             CookieManager.getInstance().flush();
             call.resolve();

@@ -44,10 +44,13 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         // Keep white status and navigation icons legible alongside any app wallpaper.
         EdgeToEdge.enable(this, SystemBarStyle.dark(0xff121915), SystemBarStyle.dark(0xff121915));
-        getWindow().getDecorView().setBackgroundColor(0xff121915);
+        getWindow().getDecorView().setBackgroundColor(0xff18211c);
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             var webView = getBridge().getWebView();
+            webView.setBackgroundColor(0xff18211c);
+            if (webView.getParent() instanceof android.view.View parent) parent.setBackgroundColor(0xff18211c);
             ViewCompat.setOnApplyWindowInsetsListener(webView, (view, insets) -> {
                 var area = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());

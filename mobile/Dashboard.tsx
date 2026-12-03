@@ -51,7 +51,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(2);
   const rows = useRef<HTMLDivElement>(null);
-  const busyTask = useRef<string | null>(null);
+  const busyTasks = useRef(new Set<string>());
+  const [durationTask, setDurationTask] = useState<Task | null>(null);
   const { skin, mode, customBg, update } = useTheme();
   const customVideo = skin === "custom" && customBg?.type === "video" ? customBg.url : null;
   const hasWallpaper = isWallpaperSkin(skin) || (skin === "custom" && customBg !== null);
@@ -169,17 +170,19 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     return null;
   }
 
-  async function toggleTask(task: Task, undo = false) {
-    if (busyTask.current) return;
-    busyTask.current = task.id;
+  async function toggleTask(task: Task, undo = false, durationMet?: boolean) {
+    if (busyTasks.current.has(task.id)) return;
+    if (durationMet === undefined && !undo && !task.isCompleted && task.allocatedDuration) {
+      setDurationTask(task);
+      return;
+    }
+    busyTasks.current.add(task.id);
     setError("");
     try {
-      const durationMet = !undo && !task.isCompleted && !!task.allocatedDuration &&
-        window.confirm(`Did you spend at least ${task.allocatedDuration} minutes on this task?`);
       const result = task.isCompleted || undo ? await uncompleteTask(task.id) : await completeTask({ taskId: task.id, durationMet });
       if (!result?.success) setError("This change could not be applied. Check sync status.");
     } catch { setError("This change could not be saved on this device."); }
-    finally { busyTask.current = null; }
+    finally { busyTasks.current.delete(task.id); }
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -285,7 +288,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             {tab === "Today" && <p className="mobile-date">{dateLabel}</p>}
             <h1 className="mobile-display">{tab}</h1>
           </div>
-          {(tab === "Today" || section === "Quests") && <button className={primary + " flex items-center gap-1"} onClick={() => edit("new")}><Plus size={16} /> New quest</button>}
+          {tab === "Today" && <button className={primary + " flex items-center gap-1"} onClick={() => edit("new")}><Plus size={16} /> New quest</button>}
         </div>
         {tab === "Today" ? <>
           <p className="text-sm text-ink2">+{xpToday} XP today · {user.streakDays} day streak</p>
@@ -301,7 +304,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           </div>
           <div className="flex gap-2">
             <button className={control} onClick={() => setTaskTool(taskTool === "search" ? null : "search")}>Search</button>
-            {section !== "Quests" && <button className={control} onClick={() => setTaskTool(taskTool === "add" ? null : "add")}>Add {section === "Habits" ? "habit" : "item"}</button>}
+            {<button className={control} onClick={() => section === "Quests" ? edit("new") : setTaskTool(taskTool === "add" ? null : "add")}>Add {section === "Habits" ? "habit" : section === "Quests" ? "quest" : "backlog"}</button>}
           </div>
           {taskTool === "search" && <label className="mobile-search">
             <Search size={17} aria-hidden="true" />
@@ -384,6 +387,15 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
       {tabs.map(({ name, Icon }) => <button key={name} aria-current={!settings && !progress && tab === name ? "page" : undefined}
         onClick={() => navigate(name)} className="mobile-tab"><span className="mobile-tab-icon"><Icon size={19} aria-hidden="true" /></span><span>{name}</span></button>)}
     </nav>
+    {durationTask && <div className="mobile-edit" role="dialog" aria-modal="true" aria-label="Confirm task duration">
+      <div className="mobile-editor glass r-xl p-4 grid gap-3">
+        <strong>{durationTask.title}</strong>
+        <p>Did you spend at least {durationTask.allocatedDuration} minutes on this task?</p>
+        <button className={primary} onClick={() => { setDurationTask(null); void toggleTask(durationTask, false, true); }}>Yes, complete</button>
+        <button className={control} onClick={() => { setDurationTask(null); void toggleTask(durationTask, false, false); }}>Complete without duration bonus</button>
+        <button className={control} onClick={() => setDurationTask(null)}>Cancel</button>
+      </div>
+    </div>}
     {editing && <div className="mobile-edit" role="dialog" aria-modal="true" aria-label="Edit task">
       <form className="mobile-editor glass r-xl p-4 grid gap-3" onSubmit={save}>
         <h2 className="font-display text-xl font-bold">{editing === "new" ? "New quest" : "Edit task"}</h2>

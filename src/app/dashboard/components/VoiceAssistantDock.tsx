@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { getActiveOfflineUserId } from "./taskApi";
 import { synchronizeNow, getSyncStatus } from "@/lib/offline/syncEngine";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Copy, Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
+import { Star, Trash2, Pause, Copy, Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
 import { androidWake, isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 import { normalizeUtterance, parseLocalCommand, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
 import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
@@ -98,6 +98,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   const [onlineAI, setOnlineAI] = useState(false);
   const [followUp, setFollowUp] = useState(true);
   const [wakeState, setWakeState] = useState("off");
+  const [wakeEnabled, setWakeEnabled] = useState(false);
   const [wakeError, setWakeError] = useState("");
   const [wakeRequested, setWakeRequested] = useState(false);
   const [availableFrom, setAvailableFrom] = useState("09:00");
@@ -139,20 +140,27 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   const messageList = useRef<HTMLDivElement>(null);
   const stopListenRef = useRef<(() => void) | null>(null);
   const busy = useRef(false);
+  const onlineRequest = useRef<AbortController | null>(null);
   const remainingVoiceTurns = useRef(0);
   const conversation = useRef<{ taskId?: string; recentList?: boolean; request?: TaskCommand; choices?: TaskChoice[];
     moveTarget?: string; offer?: FollowUpOffer; reason?: string }>({});
   const wakeAvailable = embedded && androidWake.supported();
-  const wakeRunning = ["preparing", "listening"].includes(wakeState);
+  const rearmWake = useEffectEvent(() => {
+    if ((voiceState === "idle" || voiceState === "error") && !wakeRequested && !busy.current && !stopListenRef.current) {
+      void androidWake.resume().catch(() => {});
+    }
+  });
   const landedFromWake = useEffectEvent(() => {
     onWake?.();
     setWakeRequested(true);
   });
-  const listenFromWake = useEffectEvent(() => {
+  const listenFromWake = useEffectEvent(async () => {
     setWakeRequested(false);
     if (busy.current || stopListenRef.current) return;
     remainingVoiceTurns.current = followUp ? 4 : 0;
-    beginListening();
+    setVoiceState("speaking");
+    await speakText("What can I help you with?").catch(() => {});
+    if (!document.hidden) beginListening();
   });
   useEffect(() => {
     if (!wakeRequested || !visible) return;
@@ -168,7 +176,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       const status = await androidWake.state().catch(() => null);
       if (!mounted || !status) return;
       setWakeState(status.status);
+      setWakeEnabled(status.enabled);
       if (status.openedFromWake) landedFromWake();
+      else if (status.enabled && status.status === "handoff") rearmWake();
     };
     void refresh();
     const timer = window.setInterval(refresh, 1000);
@@ -177,7 +187,6 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       mounted = false;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
-      void androidWake.stop().catch(() => {});
     };
   }, [wakeAvailable]);
 
@@ -185,7 +194,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     setWakeError("");
     stopVoiceTurn();
     try {
-      if (wakeRunning) await androidWake.stop();
+      if (wakeEnabled) await androidWake.stop();
       else await androidWake.start();
     } catch (error) {
       setWakeError(error instanceof Error ? error.message : String((error as { message?: string })?.message ?? "Background listening could not start."));
@@ -250,9 +259,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     busy.current = true;
     setVoiceState("thinking");
     const history = messages.slice(-ASSISTANT_HISTORY_MAX_MESSAGES).map((m) => ({ role: m.role, content: m.text }));
+    const promptMessage: Message = { role: "user", text: trimmed };
     setMessages((prev) => [...prev.map(message => message.choices || message.deleteProposal || message.offer ?
       { ...message, choices: undefined, deleteProposal: undefined, offer: undefined } : message),
-      { role: "user", text: trimmed }]);
+      promptMessage]);
     setInput("");
 
     try {
@@ -318,7 +328,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         date.setHours(hour, minute, 0, 0);
         return date.toISOString();
       };
+      const controller = new AbortController();
+      onlineRequest.current = controller;
       const res = await fetch("/api/assistant/chat", {
+        signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
         body: JSON.stringify({ message: trimmed, scene: { screen: activeScreen, selectedTaskId: selectedTask?.id,
@@ -340,6 +353,12 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       if (mutations.length) await reconcile();
       speakReply(reply, spoken, approvals.length === 0);
     } catch {
+      if (onlineRequest.current?.signal.aborted) {
+        setMessages(previous => previous.filter(message => message !== promptMessage));
+        setInput(trimmed);
+        setVoiceState("idle");
+        return;
+      }
       setMessages((prev) => [
         ...prev,
         { role: "assistant", text: !onlineAI || parseLocalCommand(trimmed) ? "Could not finish this command. Check your tasks and sync status." :
@@ -347,6 +366,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       ]);
       setVoiceState("error");
     } finally {
+      onlineRequest.current = null;
       busy.current = false;
     }
   };
@@ -434,7 +454,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         <select aria-label="Chat session" value={sessionId} className="mobile-control min-w-0 flex-1" disabled={voiceState === "thinking" || !!approving} onChange={event => switchSession(event.target.value)}>
           {sessions.map((session, index) => <option key={session.id} value={session.id}>{session.starred ? "★ " : ""}{session.messages.find(message => message.role === "user")?.text.slice(0, 35) || `Session ${sessions.length - index}`}</option>)}
         </select>
-        <button type="button" className="chip px-2 py-1" disabled={voiceState === "thinking" || !!approving} onClick={() => setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, starred: !session.starred } : session))}>{sessions.find(session => session.id === sessionId)?.starred ? "Unstar" : "Star"}</button>
+        <button type="button" className="chip px-2 py-1" aria-label="Toggle starred session" aria-pressed={sessions.find(session => session.id === sessionId)?.starred ?? false} disabled={voiceState === "thinking" || !!approving} onClick={() => setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, starred: !session.starred } : session))}><Star size={16} fill={sessions.find(session => session.id === sessionId)?.starred ? "currentColor" : "none"} /></button>
         <button type="button" className="chip px-2 py-1" disabled={voiceState === "thinking" || !!approving} onClick={newSession}>New</button>
       </div>
       {selectedTask && <p className="px-3 pt-2 text-sm text-ink2 truncate">Task: {selectedTask.title}</p>}
@@ -462,6 +482,8 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
             }`}
           >
             <button type="button" aria-label={`Copy ${m.role} message`} title="Copy message" className="float-right ml-2 p-1" onClick={() => void navigator.clipboard.writeText(m.text)}><Copy size={15} /></button>
+            <button type="button" aria-label={`Delete ${m.role} message`} className="float-right ml-1 p-1" disabled={!!approving}
+              onClick={() => setMessages(previous => previous.filter(message => message !== m))}><Trash2 size={15} /></button>
             <p>{m.text}</p>
             {m.offer && <button type="button" className="chip r-md my-1 min-h-11 px-3 text-left"
               disabled={voiceState === "thinking"} onClick={() => { if (m.offer) void sendMessage(m.offer.label); }}>
@@ -514,10 +536,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         }} /> Listen for follow-ups after spoken replies
       </label>}
       {wakeAvailable && <details className="px-3 py-2 text-xs">
-        <summary>“Skar” · {wakeRunning ? wakeState === "preparing" ? "Preparing" : "Listening" : "Off"}</summary>
-        <p className="my-2 text-ink2">Listen for up to 30 minutes while you use other apps. The first use downloads a 41 MB offline model. Say “Skar,” then open the notification to talk.</p>
+        <summary>“Skar” · {wakeState === "preparing" ? "Preparing" : wakeState === "listening" ? "Listening" : wakeEnabled ? "Enabled" : "Off"}</summary>
+        <p className="my-2 text-ink2">Choose GitGud as your Android digital assistant once. The first use downloads a 41 MB offline model. Say “Skar” while your phone is unlocked to open the assistant and talk.</p>
         <button type="button" className="chip r-md min-h-11 px-3" onClick={() => void toggleWake()}>
-          {wakeRunning ? "Stop background listening" : "Start background listening"}
+          {wakeEnabled ? "Turn off hands-free Skar" : "Enable hands-free Skar"}
         </button>
         {(wakeError || ["model_error", "unavailable", "notifications_off"].includes(wakeState)) && <p role="alert" className="mt-2 text-rosy">
           {wakeError || (wakeState === "model_error" ? "Could not prepare the offline model. Connect to the internet and try again." :
@@ -558,7 +580,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           {voiceState === "listening" ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
         </button>
         <textarea
-          rows={1}
+          rows={3}
           value={input}
           maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
           onChange={(e) => setInput(e.target.value)}
@@ -571,6 +593,8 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           aria-label="Assistant command" placeholder="Ask or command..."
           className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-white placeholder-white/40 outline-none"
         />
+        {voiceState === "thinking" && <button type="button" title="Pause online request" aria-label="Pause online request"
+          onClick={() => onlineRequest.current?.abort()}><Pause size={16} /></button>}
         <button
           type="submit"
           disabled={voiceState === "thinking" || voiceState === "listening"}

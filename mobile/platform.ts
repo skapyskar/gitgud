@@ -10,14 +10,25 @@ const api = registerPlugin<NativeRequest>("GitGudApi");
 export const activeKey = "gitgud.mobile.account";
 const browserFetch = globalThis.fetch.bind(globalThis);
 
+function waitForNativeRequest<T>(request: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) return request;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+    void request.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
 export function installMobileTransport() {
   globalThis.fetch = async (input, init) => {
     if (typeof input !== "string" || !input.startsWith("/api/")) return browserFetch(input, init);
+    init?.signal?.throwIfAborted();
     const headers = new Headers(init?.headers);
-    const reply = await api.request({ path: input, method: init?.method ?? "GET",
+    const reply = await waitForNativeRequest(api.request({ path: input, method: init?.method ?? "GET",
       body: typeof init?.body === "string" ? init.body : undefined,
       account: headers.get("X-GitGud-Account") ?? localStorage.getItem(activeKey) ?? undefined,
-      approval: headers.get("X-GitGud-Approval") === "user" });
+      approval: headers.get("X-GitGud-Approval") === "user" }), init?.signal);
     if (reply.status === 401 && !["/api/auth/credentials-login", "/api/auth/mobile-exchange"].includes(input)) {
       window.dispatchEvent(new Event("gitgud:reauthenticate"));
     }

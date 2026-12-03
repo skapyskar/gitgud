@@ -1,6 +1,11 @@
 package com.gitgud.app;
 
 import android.app.Notification;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.ComponentName;
+import android.service.voice.VoiceInteractionService;
+import androidx.core.content.ContextCompat;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -30,9 +35,7 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     static final String STOP = "com.gitgud.app.STOP_WAKE";
     static final String WAKE_TOKEN = "gitgud.wakeToken";
     private static final String LISTEN_CHANNEL = "gitgud-wake-listening";
-    private static final String ALERT_CHANNEL = "gitgud-wake-alert";
     private static final int LISTEN_NOTICE = 5101;
-    private static final int ALERT_NOTICE = 5102;
     private static final String PHRASE = "scar";
     private static final String MODEL_NAME = "vosk-model-small-en-us-0.15";
     private static final int MODEL_BYTES = 41205931;
@@ -42,7 +45,6 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     private static String wakeToken;
     private static long wakeExpires;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable stopAfterWindow = this::stopSelf;
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor();
     private Model model;
     private Recognizer recognizer;
@@ -56,21 +58,60 @@ public final class GitGudWakeService extends Service implements RecognitionListe
         return true;
     }
 
-    static void clearWake(android.content.Context context) {
+    static boolean isSelected(Context context) {
+        return VoiceInteractionService.isActiveService(context, new ComponentName(context, SkarInteractionService.class));
+    }
+
+    static boolean isEnabled(Context context) {
+        return context.getSharedPreferences("skar", MODE_PRIVATE).getBoolean("wakeEnabled", false);
+    }
+
+    static void setEnabled(Context context, boolean enabled) {
+        context.getSharedPreferences("skar", MODE_PRIVATE).edit().putBoolean("wakeEnabled", enabled).apply();
+    }
+
+    static void resumeIfEnabled(Context context) {
+        if (!isEnabled(context) || !isSelected(context) || "preparing".equals(status) ||
+            "listening".equals(status) || (wakeToken != null && System.currentTimeMillis() < wakeExpires)) return;
+        try {
+            ContextCompat.startForegroundService(context, new Intent(context, GitGudWakeService.class));
+        } catch (RuntimeException error) {
+            status = "unavailable";
+        }
+    }
+
+    static boolean pauseForCommand(Context context) {
+        if (!"listening".equals(status) && !"preparing".equals(status)) return false;
+        status = "handoff";
+        context.stopService(new Intent(context, GitGudWakeService.class));
+        return true;
+    }
+
+    static void disable(Context context) {
+        setEnabled(context, false);
+        status = "off";
+        clearWake();
+        context.stopService(new Intent(context, GitGudWakeService.class));
+    }
+
+    static void clearWake() {
         wakeToken = null;
-        context.getSystemService(NotificationManager.class).cancel(ALERT_NOTICE);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || STOP.equals(intent.getAction())) {
+        if (intent != null && STOP.equals(intent.getAction())) {
+            disable(this);
             stopSelf();
             return START_NOT_STICKY;
         }
-        if ("preparing".equals(status) || "listening".equals(status)) return START_NOT_STICKY;
+        if (!isSelected(this) || !isEnabled(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if ("preparing".equals(status) || "listening".equals(status)) return START_STICKY;
         NotificationManager notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(LISTEN_CHANNEL, "Background listening", NotificationManager.IMPORTANCE_LOW));
-        notifications.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, "Assistant wake phrase", NotificationManager.IMPORTANCE_HIGH));
-        clearWake(this);
+        clearWake();
         try {
             Notification notice = ongoing("Preparing the offline wake phrase…");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startForeground(LISTEN_NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
@@ -80,13 +121,11 @@ public final class GitGudWakeService extends Service implements RecognitionListe
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (notifications.getNotificationChannel(LISTEN_CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE ||
-            notifications.getNotificationChannel(ALERT_CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) {
+        if (notifications.getNotificationChannel(LISTEN_CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) {
             fail("notifications_off");
             return START_NOT_STICKY;
         }
         status = "preparing";
-        main.postDelayed(stopAfterWindow, 30 * 60_000L);
         worker.execute(() -> {
             try {
                 File modelDirectory;
@@ -105,7 +144,7 @@ public final class GitGudWakeService extends Service implements RecognitionListe
                 main.post(() -> { if (!destroyed) fail("model_error"); });
             }
         });
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private Notification ongoing(String text) {
@@ -185,14 +224,16 @@ public final class GitGudWakeService extends Service implements RecognitionListe
             String text = new JSONObject(result).optString("text");
             if (!PHRASE.equals(text)) return;
         } catch (org.json.JSONException error) { return; }
+        if (getSystemService(KeyguardManager.class).isDeviceLocked()) return;
         wakeToken = UUID.randomUUID().toString();
         wakeExpires = System.currentTimeMillis() + 120_000L;
-        Intent launch = new Intent(this, MainActivity.class).putExtra(WAKE_TOKEN, wakeToken);
-        var open = PendingIntent.getActivity(this, ALERT_NOTICE, launch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification notice = new Notification.Builder(this, ALERT_CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("GitGud heard you").setContentText("Tap to speak to your assistant.")
-            .setContentIntent(open).setAutoCancel(true).setTimeoutAfter(120_000L).setVisibility(Notification.VISIBILITY_PRIVATE).build();
-        getSystemService(NotificationManager.class).notify(ALERT_NOTICE, notice);
+        status = "handoff";
+        if (!SkarInteractionService.openSession(wakeToken)) {
+            clearWake();
+            status = "listening";
+            return;
+        }
+        if (listener != null) listener.stop();
         stopSelf();
     }
 
@@ -201,12 +242,10 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     @Override public void onError(Exception error) { if (!destroyed) fail("unavailable"); }
     @Override public void onTimeout() { stopSelf(); }
     private void fail(String reason) { status = reason; stopSelf(); }
-    @Override public void onTaskRemoved(Intent rootIntent) { stopSelf(); }
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public void onDestroy() {
         destroyed = true;
-        main.removeCallbacks(stopAfterWindow);
         worker.shutdownNow();
         if (listener != null) { listener.stop(); listener.shutdown(); }
         if (recognizer != null) recognizer.close();

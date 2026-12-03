@@ -142,7 +142,9 @@ export async function runAssistantTurn(
         if (vellore) return { reply: res
           ? `The provider returned HTTP ${res.status} while preparing the timetable.`
           : "The provider did not respond in time or the connection failed while preparing the timetable.", toolResults };
-        break;
+        return { reply: res
+          ? `The assistant provider returned HTTP ${res.status}. Review any action results before retrying.`
+          : "The assistant provider timed out or could not be reached. Review any action results before retrying.", toolResults };
       }
       const json = (await res.json().catch(() => null)) as null | {
         choices?: Array<{
@@ -158,7 +160,7 @@ export async function runAssistantTurn(
       }
       const msg = json?.choices?.[0]?.message;
       if (vellore && !msg) return { reply: "The provider returned no assistant message for the timetable request.", toolResults };
-      if (!msg) break;
+      if (!msg) return { reply: "The provider returned no usable reply. Check that the selected model supports tool calls and review any action results before retrying.", toolResults };
 
       if (msg.tool_calls && msg.tool_calls.length > 0) {
         const calls = msg.tool_calls.slice(0, 8);

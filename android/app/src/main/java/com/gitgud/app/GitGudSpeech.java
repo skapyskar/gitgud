@@ -3,6 +3,9 @@ package com.gitgud.app;
 import android.Manifest;
 import android.content.Intent;
 import android.app.NotificationManager;
+import android.app.role.RoleManager;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
 import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
@@ -37,6 +40,33 @@ public class GitGudSpeech extends Plugin {
 
     @PluginMethod
     public void startWake(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            call.reject("Hands-free Skar requires Android 12 or newer.");
+            return;
+        }
+        var role = getContext().getSystemService(RoleManager.class);
+        if (role == null || !role.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+            call.reject("This device does not offer a default assistant role.");
+            return;
+        }
+        if (!GitGudWakeService.isSelected(getContext())) {
+            startActivityForResult(call, role.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), "afterAssistantRole");
+            return;
+        }
+        requestWakePermissions(call);
+    }
+
+    @ActivityCallback
+    private void afterAssistantRole(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (!GitGudWakeService.isSelected(getContext())) {
+            call.reject("Choose GitGud as your default digital assistant to use hands-free Skar.");
+            return;
+        }
+        requestWakePermissions(call);
+    }
+
+    private void requestWakePermissions(PluginCall call) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState("notifications") != PermissionState.GRANTED) {
             requestPermissionForAliases(new String[]{"mic", "notifications"}, call, "afterWakePermissions");
         } else if (getPermissionState("mic") != PermissionState.GRANTED) {
@@ -54,6 +84,7 @@ public class GitGudSpeech extends Plugin {
             }
             try {
                 finish(null, "Starting background listening");
+                GitGudWakeService.setEnabled(getContext(), true);
                 ContextCompat.startForegroundService(getContext(), new Intent(getContext(), GitGudWakeService.class));
                 call.resolve();
             } catch (RuntimeException error) { call.reject("Open GitGud to start background listening."); }
@@ -63,8 +94,15 @@ public class GitGudSpeech extends Plugin {
     @PluginMethod
     public void stopWake(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            getContext().stopService(new Intent(getContext(), GitGudWakeService.class));
-            GitGudWakeService.clearWake(getContext());
+            GitGudWakeService.disable(getContext());
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void resumeWake(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (pending == null && speechReply == null) GitGudWakeService.resumeIfEnabled(getContext());
             call.resolve();
         });
     }
@@ -74,6 +112,7 @@ public class GitGudSpeech extends Plugin {
         getActivity().runOnUiThread(() -> {
             var result = new JSObject();
             result.put("status", GitGudWakeService.status);
+            result.put("enabled", GitGudWakeService.isEnabled(getContext()) && GitGudWakeService.isSelected(getContext()));
             result.put("openedFromWake", GitGudWakeService.consumeWake(getActivity().getIntent()));
             call.resolve(result);
         });
@@ -171,16 +210,18 @@ public class GitGudSpeech extends Plugin {
                 return;
             }
             pending = call;
-            if (getPermissionState("mic") != PermissionState.GRANTED) {
-                requestPermissionForAlias("mic", call, "afterPermission");
-            } else {
-                afterPermission(call);
-            }
-            if ("listening".equals(GitGudWakeService.status) || "preparing".equals(GitGudWakeService.status)) {
-                finish(null, "Turn off background listening before using the microphone here.");
-                return;
-            }
+            if (GitGudWakeService.pauseForCommand(getContext())) {
+                // Release the wake detector's AudioRecord before starting dictation.
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> requestCommandMic(call), 250);
+            } else requestCommandMic(call);
         });
+    }
+
+    private void requestCommandMic(PluginCall call) {
+        if (pending != call) return;
+        if (getPermissionState("mic") != PermissionState.GRANTED) {
+            requestPermissionForAlias("mic", call, "afterPermission");
+        } else afterPermission(call);
     }
 
     @PermissionCallback

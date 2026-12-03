@@ -731,3 +731,31 @@ html[data-skin="aurora"][data-mode="dark"] .mobile-entry {
 .mobile-chat-composer input::placeholder { color: var(--ink2); }
 .mobile-edit { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: .75rem; background: #0009; }
 .mobile-editor { width: min(100%, 27rem); max-height: 100%; overflow: auto; }
+
+html[data-mode="dark"] .mobile-dashboard {
+  --base: #18211c;
+  --ink: #f1f4ee;
+  --ink2: #becabe;
+  --ink3: #aab9ac;
+  --acc: #b6e2a4;
+  --line: #3a4a3e;
+}
+.mobile-chat-composer {
+  flex-shrink: 0;
+  align-items: flex-end;
+  background: var(--mobile-surface);
+}
+.mobile-chat-composer textarea {
+  min-height: 4.75rem;
+  max-height: min(28dvh, 13rem);
+  field-sizing: content;
+  resize: none;
+  overflow-y: auto;
+  border-radius: .65rem;
+  background: var(--mobile-surface-raised);
+  color: var(--ink);
+  font-size: 1rem;
+  padding: .6rem;
+}
+.mobile-chat-composer textarea::placeholder { color: var(--ink2); }
+.mobile-dashboard:has(.mobile-chat-composer textarea:focus) .mobile-nav { display: none; }
