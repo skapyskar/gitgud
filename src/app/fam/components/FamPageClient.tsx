@@ -16,15 +16,19 @@ import PendingInvitesPanel from "./PendingInvitesPanel";
 import BrowseFamsPanel from "./BrowseFamsPanel";
 import CreateFamModal from "./CreateFamModal";
 import FamDetailView from "./FamDetailView";
+import FamSummaryCard, { type FamSummaryData } from "./FamSummaryCard";
+import FamRankTile from "./FamRankTile";
 
 export default function FamPageClient({
   currentUserId,
   onNavDash,
   compact = false,
+  summary: cachedSummary,
 }: {
   currentUserId: string;
   onNavDash: () => void;
   compact?: boolean;
+  summary?: FamSummaryData | null;
 }) {
   const [memberships, setMemberships] = useState<FamMembershipRow[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
@@ -81,6 +85,7 @@ export default function FamPageClient({
     loadMine();
   };
 
+  const summary = cachedSummary && memberships.some(member => member.fam.id === cachedSummary.id) ? cachedSummary : null;
   const ownedCount = memberships.filter((m) => m.role === "OWNER").length;
 
   return (
@@ -104,7 +109,18 @@ export default function FamPageClient({
           className={"chip r-md min-h-11 px-1 text-xs font-semibold " + (section === name ? "text-acc" : "")}
           aria-pressed={section === name} onClick={() => { setSection(name); setShowDetail(false); }}>{name}</button>)}
       </div>}
-      <div className={compact ? "flex-1 min-h-0 overflow-auto" : ""}>
+      <div className={compact ? "flex-1 min-h-0 overflow-auto overscroll-contain" : ""}>
+        {summary && (!compact || (section === "My Fams" && !showDetail)) &&
+          <div className="mb-4"><FamSummaryCard fam={summary} onOpen={() => {
+            setSelectedFamId(summary.id);
+            setShowDetail(true);
+          }} /></div>}
+        {summary && compact && section === "Rankings" &&
+          <div className="mb-4"><FamRankTile fam={summary} onOpen={() => {
+            setSection("My Fams");
+            setSelectedFamId(summary.id);
+            setShowDetail(true);
+          }} /></div>}
         <div className="grid gap-5 lg:grid-cols-2">
           {(!compact || (section === "My Fams" && !showDetail)) &&
             <FamListPanel memberships={memberships} selectedFamId={selectedFamId} onSelect={id => { setSelectedFamId(id); setShowDetail(true); }} />}

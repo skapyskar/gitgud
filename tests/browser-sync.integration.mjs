@@ -346,6 +346,22 @@ try {
     await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Analysis" }).click();
     await assistant.getByRole("heading", { name: "Analysis" }).waitFor();
     await assistant.getByRole("progressbar", { name: "Progress to next level" }).waitFor();
+    const analysis = assistant.locator('[data-view="analysis"]');
+    assert.equal(await analysis.locator(":scope > .mobile-brief").count(), 2);
+    assert.ok(await analysis.evaluate(node => node.scrollHeight <= node.clientHeight + 1));
+    await analysis.getByRole("button", { name: "Month-wise" }).click();
+    await analysis.getByLabel("Monthly XP", { exact: true }).waitFor();
+    await analysis.getByRole("button", { name: "Last 30 days" }).click();
+    assert.equal(await analysis.getByLabel("Daily activity").getByRole("img").count(), 30);
+    await analysis.getByRole("button", { name: "View history" }).click();
+    const historyDialog = assistant.getByRole("dialog", { name: "Performance log" });
+    await historyDialog.waitFor();
+    assert.ok(await historyDialog.evaluate(node => {
+      const metrics = node.querySelector(".performance-metrics").getBoundingClientRect();
+      const chart = node.querySelector(".performance-chart").getBoundingClientRect();
+      return chart.height > metrics.height * 2;
+    }));
+    await historyDialog.getByRole("button", { name: "Close performance log" }).click();
     await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Tasks", exact: true }).click();
     await assistant.getByRole("button", { name: "Habits", exact: true }).click();
     await assistant.getByRole("button", { name: "Add habit" }).click();
@@ -368,6 +384,36 @@ try {
     await web.setOffline(false);
     await assistant.close();
   }
+  for (const type of ["WEEKLY", "BACKLOG"]) {
+    for (let item = 0; item < 12; item++) {
+      assert.equal((await web.request.post("/api/tasks/create", { headers, data: {
+        title: `Layout fixture ${type} ${item}`, type, ...(type === "WEEKLY" && { repeatDays: "1,2,3,4,5" }),
+      } })).status(), 200);
+    }
+  }
+  const layoutPage = await web.newPage();
+  await layoutPage.setViewportSize({ width: 1024, height: 700 });
+  await layoutPage.goto("/dashboard");
+  const desktopNav = layoutPage.getByRole("navigation", { name: "Dashboard sections" });
+  assert.deepEqual(await desktopNav.getByRole("button").allTextContents(), ["Overview", "Habits", "Backlog", "Fam"]);
+  assert.equal(await layoutPage.getByRole("button", { name: "Analysis", exact: true }).count(), 0);
+  assert.ok(await layoutPage.locator(".desktop-top").evaluate(header => {
+    const nav = header.querySelector("nav").getBoundingClientRect();
+    const account = header.querySelector(".desktop-account").getBoundingClientRect();
+    return nav.right <= account.left && account.right <= header.getBoundingClientRect().right;
+  }));
+  for (const label of ["Habits", "Backlog"]) {
+    await desktopNav.getByRole("button", { name: label }).click();
+    await desktopNav.locator('button[aria-current="location"]').filter({ hasText: label }).waitFor();
+    const list = layoutPage.getByLabel(`${label} list`, { exact: true });
+    assert.ok(await list.evaluate(node => node.clientHeight > 0 && node.scrollHeight > node.clientHeight));
+    await list.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    assert.ok(await list.evaluate(node => node.scrollTop > 0));
+  }
+  const overview = layoutPage.locator(".desktop-overview-grid");
+  assert.equal(await overview.getByText(/join a Fam|no Fam yet|rankings/i).count(), 0);
+  await desktopNav.getByRole("button", { name: "Fam" }).click();
+  await layoutPage.getByRole("button", { name: "Rankings", exact: true }).waitFor();
   console.log("Chromium and authenticated HTTP verified sync recovery, rewards, conflicts, reauthentication and offline assistant commands");
 } finally {
   await browser.close();

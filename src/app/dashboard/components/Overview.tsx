@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Flame, Target, TrendingUp, ChevronDown, Plus, Sun, Moon, Upload, X, Droplets } from "lucide-react";
 import type { Task, DayLog } from "../../../../prisma/generated/client";
-import { GitGudLogo } from "../../components/GitGudLogo";
 import LogoutButton from "../../components/LogoutButton";
 import { MuteToggle, useRewards } from "../../components/RewardLayer";
 import { useTheme, SKIN_INFO, BUILTIN_WALLPAPERS, isWallpaperSkin, type Skin } from "../../components/theme";
@@ -16,8 +15,7 @@ import { completeTask, createTask } from "./taskApi";
 import { levelProgress, rankForLevel, tierBaseXP } from "@/lib/gamification";
 import { dayKey, todayAt, todayDayIndex } from "@/lib/dates";
 import { buildDayMap, trailingDays, smoothPath } from "./momentum";
-import FamSummaryCard, { type FamSummaryData } from "../../fam/components/FamSummaryCard";
-import FamRankTile from "../../fam/components/FamRankTile";
+import SyncStatusBadge from "./SyncStatusBadge";
 
 interface OverviewProps {
   user: { name: string | null; username: string | null; email: string; xp: number; streakDays: number };
@@ -25,7 +23,9 @@ interface OverviewProps {
   dailyTasks: Task[];
   weeklyTemplates: Task[];
   backlogTasks: Task[];
-  famSummary: FamSummaryData | null;
+  userId: string;
+  activePage: number;
+  onAnalysis: () => void;
   onNavGrind: () => void;
   onNavDump: () => void;
   onNavFam: () => void;
@@ -69,14 +69,16 @@ export default function Overview({
   dailyTasks,
   weeklyTemplates,
   backlogTasks,
-  famSummary,
+  userId,
+  activePage,
+  onAnalysis,
   onNavGrind,
   onNavDump,
   onNavFam,
 }: OverviewProps) {
   const router = useRouter();
   const { celebrate } = useRewards();
-  const { skin, mode, customBg, glassOpacity, update } = useTheme();
+  const { skin, mode, customBg, glassOpacity, showDashboardWallpaper, update } = useTheme();
   const { flash } = useFlashToast();
 
   const [now, setNow] = useState<Date | null>(null);
@@ -203,17 +205,17 @@ export default function Overview({
   const momentum = useMemo(() => {
     const vals = trailingDays(dayMap, 14);
     const { line, area, points, y } = smoothPath(vals, 600, 220, 12, 32);
-    const bestVal = Math.max(1, ...vals.slice(0, -1));
+    const bestVal = Math.max(0, ...vals.slice(0, -1));
     const todayVal = vals[vals.length - 1];
     const isRecord = todayVal >= bestVal && todayVal > 0;
     const avg = (a: number[]) => a.reduce((x, v) => x + v, 0) / a.length;
-    const rising = avg(vals.slice(-3)) >= avg(vals.slice(-6, -3));
-    const bestPct = Math.min(100, Math.round((todayVal / bestVal) * 100));
-    const tag = isRecord ? "★ NEW RECORD" : rising ? "▲ RISING" : "◆ RELOADING";
+    const rising = avg(vals.slice(-3)) > avg(vals.slice(-6, -3));
+    const bestPct = bestVal > 0 ? Math.min(100, Math.round((todayVal / bestVal) * 100)) : 0;
+    const tag = isRecord ? "New best" : rising ? "Rising" : bestVal ? "Tracking" : "No XP yet";
     const tagColor = isRecord ? "var(--gold)" : rising ? "var(--acc)" : "var(--acc3)";
     const msg = isRecord
-      ? "Today is your best day on record. Ride the wave — every extra check makes history."
-      : `You're ${bestPct}% of the way to your best day (${bestVal} XP). ${rising ? "The curve is climbing — keep feeding it." : "One check restarts the climb."}`;
+      ? "Today is your best day in the last two weeks."
+      : bestVal ? `Today: ${bestPct}% of your best day (${bestVal} XP).` : "Complete a quest or habit to start tracking XP.";
     return { line, area, bestY: y(bestVal), todayPoint: points[points.length - 1], bestVal, tag, tagColor, msg };
   }, [dayMap]);
 
@@ -243,14 +245,14 @@ export default function Overview({
     if (!f) return;
     if (f.type.startsWith("video")) {
       const url = URL.createObjectURL(f);
-      update({ skin: "custom", customBg: { type: "video", url, persist: false } });
+      update({ skin: "custom", showDashboardWallpaper: true, customBg: { type: "video", url, persist: false } });
       flash("VIDEO BACKDROP SET · lives until reload");
     } else {
       const reader = new FileReader();
       reader.onload = () => {
         const url = reader.result as string;
         const persist = url.length < 3_500_000;
-        update({ skin: "custom", customBg: { type: "image", url, persist } });
+        update({ skin: "custom", showDashboardWallpaper: true, customBg: { type: "image", url, persist } });
         flash(persist ? "BACKGROUND SAVED" : "BACKGROUND SET · too big to save, session only");
       };
       reader.readAsDataURL(f);
@@ -262,7 +264,7 @@ export default function Overview({
       onPickFile();
       return;
     }
-    update({ skin: t });
+    update({ skin: t, showDashboardWallpaper: isWallpaperSkin(t) || t === "custom" });
     if (t === "custom" && !customBg) flash("BLANK MODE — upload a background →");
   };
 
@@ -275,13 +277,13 @@ export default function Overview({
   const name = user.name || user.email;
   const hasCustomBg = skin === "custom" && !!customBg;
   const wallpaperUrl = isWallpaperSkin(skin) ? BUILTIN_WALLPAPERS[skin] : null;
-  const showBgLayer = hasCustomBg || !!wallpaperUrl;
+  const showBgLayer = showDashboardWallpaper && (hasCustomBg || !!wallpaperUrl);
 
   return (
-    <section className="min-h-screen relative z-10 flex flex-col" style={{ scrollSnapAlign: "start", scrollSnapStop: "always" }}>
+    <section className="desktop-overview">
       {/* Custom / built-in background layer */}
       {showBgLayer && (
-        <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+        <div className="desktop-wallpaper">
           {hasCustomBg && customBg?.type === "video" ? (
             <video
               src={customBg.url}
@@ -307,34 +309,29 @@ export default function Overview({
       <input ref={fileRef} type="file" accept="image/*,video/mp4,video/webm" className="hidden" onChange={onFileChange} />
 
       {/* Header */}
-      <header className="flex items-center gap-3.5 flex-wrap px-4 sm:px-9 py-3 sm:py-[18px]">
-        <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center gap-2.5 group">
-          <span className="transition-transform group-hover:-rotate-6 group-hover:scale-105 inline-block">
-            <GitGudLogo className="w-[34px] h-[34px]" />
-          </span>
-          <span className="font-display text-lg font-extrabold tracking-tight">
-            GIT <span className="grad-text">GUD</span>
-          </span>
+      <header className="desktop-top">
+        <button type="button" aria-label="GitGud home" onClick={() => window.scrollTo({ top: 0 })} className="mobile-wordmark">
+          <span className="mobile-mark" aria-hidden="true" />Git<span>Gud</span>
         </button>
 
-        <nav className="hidden md:flex gap-1.5 chip r-lg p-1">
-          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="text-[12.5px] font-semibold text-ink2 hover:text-ink hover:bg-[var(--chip-hover)] px-3.5 py-2 rounded-[calc(var(--radius)*.7)] transition-colors">
-            Overview
-          </button>
-          <button onClick={onNavGrind} className="text-[12.5px] font-semibold text-ink2 hover:text-ink hover:bg-[var(--chip-hover)] px-3.5 py-2 rounded-[calc(var(--radius)*.7)] transition-colors">
-            Habits
-          </button>
-          <button onClick={onNavDump} className="text-[12.5px] font-semibold text-ink2 hover:text-ink hover:bg-[var(--chip-hover)] px-3.5 py-2 rounded-[calc(var(--radius)*.7)] transition-colors">
-            Brain dump
-          </button>
-          <button onClick={onNavFam} className="text-[12.5px] font-semibold text-ink2 hover:text-ink hover:bg-[var(--chip-hover)] px-3.5 py-2 rounded-[calc(var(--radius)*.7)] transition-colors">
-            Fam
-          </button>
+        <nav className="desktop-tabs" aria-label="Dashboard sections">
+          {[
+            { label: "Overview", open: () => window.scrollTo({ top: 0 }) },
+            { label: "Habits", open: onNavGrind },
+            { label: "Backlog", open: onNavDump },
+            { label: "Fam", open: onNavFam },
+          ].map(({ label, open }, index) => (
+            <button key={label} aria-current={index === activePage ? "location" : undefined} onClick={open}>{label}</button>
+          ))}
         </nav>
-
-        <div className="flex-1" />
-
-        <div className="chip r-lg flex items-center gap-2 py-1.5 px-2.5">
+        <div className="desktop-account">
+          <SyncStatusBadge userId={userId} inline />
+          <details className="desktop-appearance">
+            <summary>Appearance</summary>
+            <div className="desktop-appearance-menu">
+              <label className="flex items-center gap-2 px-2 text-sm"><input type="checkbox" checked={showDashboardWallpaper}
+                onChange={event => update({ showDashboardWallpaper: event.target.checked })} /> Show wallpaper</label>
+        <div className="flex flex-wrap items-center gap-2 py-1.5 px-2.5">
           <span className="text-[10px] tracking-widest text-ink3 font-bold">THEME</span>
           {THEME_ORDER.map((t) => (
             <button
@@ -398,27 +395,23 @@ export default function Overview({
           {mode === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
         </button>
         <MuteToggle />
+            </div>
+          </details>
 
-        <div className="chip chip-hover r-lg flex items-center gap-2.5 py-1 pl-1 pr-3">
-          <span className="grad-primary font-display w-7 h-7 rounded-full grid place-items-center text-[11px] font-extrabold text-white">
-            {initialsOf(name)}
-          </span>
-          <span className="text-[12.5px] font-semibold hidden sm:inline">{name}</span>
-          <span className="r-md text-[10px] font-extrabold text-acc bg-acc/12 px-1.5 py-0.5">LV {progress.level}</span>
+          <LogoutButton />
         </div>
-        <LogoutButton />
       </header>
 
       {/* Content */}
-      <div className="flex-1 flex flex-wrap gap-5 px-4 sm:px-9 pt-3 pb-2.5 items-stretch">
+      <div className="desktop-overview-grid">
         {/* LEFT: clock + stats + missions/momentum */}
-        <div className="flex-[1.5] flex flex-col gap-5 min-w-[320px]" style={{ flexBasis: 460 }}>
+        <div className="desktop-overview-main">
           <Reveal>
             <div className="text-sm text-ink2">
               {now ? greetingFor(now.getHours()) : "Hello"}, <span className="text-acc font-bold">{name}</span> — the grind is waiting.
             </div>
             <div className="flex items-baseline gap-3.5 mt-0.5">
-              <span className="font-display font-extrabold tracking-tight leading-none tabular-nums" style={{ fontSize: "clamp(56px,7vw,104px)" }}>
+              <span className="font-display font-extrabold tracking-tight leading-none tabular-nums" style={{ fontSize: "clamp(38px,8vh,72px)" }}>
                 {hh}:{mm}
               </span>
               <span className="font-display grad-text font-extrabold tabular-nums" style={{ fontSize: "clamp(22px,2.4vw,34px)" }}>
@@ -445,27 +438,9 @@ export default function Overview({
             </div>
           </Reveal>
 
-          <Reveal delay={150}>
-            {famSummary ? (
-              <FamSummaryCard fam={famSummary} onOpen={onNavFam} />
-            ) : (
-              <button
-                onClick={onNavFam}
-                className="glass glass-hover r-xl p-4 flex items-center gap-3 text-left w-full"
-              >
-                <span className="text-base shrink-0">⚡</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[13px] font-semibold text-ink2">No Fam yet</span>
-                  <span className="block text-[11.5px] text-ink3">Create or join one to see your squad here</span>
-                </span>
-                <span className="text-[11px] font-bold text-acc shrink-0">Open →</span>
-              </button>
-            )}
-          </Reveal>
-
-          <div className="flex flex-wrap gap-[18px] w-full flex-1 items-stretch">
+          <div className="desktop-overview-insights">
             {/* Missions */}
-            <Reveal delay={180} className="glass r-xl flex-[1.8] flex flex-col p-5" style={{ flexBasis: 440, minHeight: 360 }}>
+            <Reveal delay={180} className="glass r-xl flex-[1.8] flex flex-col p-5">
               <div className="flex items-center gap-2.5 mb-4">
                 <span className="chip r-md w-9 h-9 grid place-items-center text-gold">
                   <Target className="w-[18px] h-[18px]" />
@@ -514,7 +489,7 @@ export default function Overview({
             </Reveal>
 
             {/* Momentum */}
-            <Reveal delay={240} className="glass r-xl flex-1 flex flex-col p-[18px]" style={{ flexBasis: 280, minHeight: 280 }}>
+            <Reveal delay={240} className="glass r-xl flex-1 flex flex-col p-[18px]">
               <div className="flex items-baseline gap-2.5 mb-2.5">
                 <span className="font-display text-[17px] font-bold flex items-center gap-1.5">
                   <TrendingUp className="w-4 h-4 text-acc" /> Momentum
@@ -540,10 +515,12 @@ export default function Overview({
                     <stop offset="1" style={{ stopColor: "var(--acc)", stopOpacity: 0 }} />
                   </linearGradient>
                 </defs>
+                {momentum.bestVal > 0 && <>
                 <line x1="0" x2="600" y1={momentum.bestY} y2={momentum.bestY} stroke="var(--gold)" strokeWidth="1" strokeDasharray="4 6" opacity="0.55" />
                 <text x="600" y={momentum.bestY - 7} textAnchor="end" fill="var(--gold)" fontSize="10" fontWeight="800">
                   BEST · {momentum.bestVal} XP
                 </text>
+                </>}
                 <path d={momentum.area} fill="url(#ovMomFill)" style={{ animation: "fadeUp 1.4s ease .5s both" }} />
                 <path
                   d={momentum.line}
@@ -570,7 +547,7 @@ export default function Overview({
         </div>
 
         {/* RIGHT: profile + week + audio */}
-        <div className="flex-[0.7] flex flex-col gap-4 min-w-[280px]" style={{ flexBasis: 280, maxWidth: 400 }}>
+        <div className="desktop-overview-side">
           <Reveal delay={80} className="glass r-xl p-6 relative overflow-hidden">
             <div className="grad-primary absolute -top-[70px] left-[-15%] right-[-15%] h-[120px] blur-[46px] opacity-30 pointer-events-none" />
             <div className="flex items-center gap-4 relative">
@@ -588,7 +565,7 @@ export default function Overview({
               </div>
             </div>
             <div className="flex justify-between items-baseline mt-[18px] mb-2 relative">
-              <span className="text-[11.5px] tracking-widest font-extrabold text-ink3">LEVEL {progress.level}</span>
+              <button className="text-xs font-semibold text-acc" onClick={onAnalysis}>Level {progress.level} · View stats</button>
               <span className="text-[12.5px] text-ink2 tabular-nums">
                 {progress.currentLevelXP.toLocaleString()} / {progress.neededLevelXP.toLocaleString()} XP
               </span>
@@ -634,32 +611,12 @@ export default function Overview({
             </div>
           </Reveal>
 
-          {famSummary ? (
-            <Reveal delay={260}>
-              <FamRankTile fam={famSummary} onOpen={onNavFam} />
-            </Reveal>
-          ) : (
-            <Reveal delay={260}>
-              <button onClick={onNavFam} className="glass glass-hover r-xl p-4 flex items-center gap-3 text-left w-full">
-                <span className="text-lg shrink-0">🏆</span>
-                <span className="flex-1 min-w-0 text-[12.5px] text-ink2">Join a Fam to see rankings</span>
-              </button>
-            </Reveal>
-          )}
-
-          <Reveal delay={280} className="mt-auto">
-            <AudioDock />
-          </Reveal>
+          <details className="desktop-audio">
+            <summary>Focus audio</summary>
+            <div><AudioDock /></div>
+          </details>
         </div>
       </div>
-
-      <button
-        onClick={onNavGrind}
-        className="relative z-10 text-ink3 hover:text-acc transition-colors flex flex-col items-center gap-1 py-2.5 mx-auto text-[11px] tracking-[0.24em]"
-      >
-        HABITS &amp; BRAIN DUMP
-        <ChevronDown className="w-4 h-4" style={{ animation: "cue 1.8s ease-in-out infinite" }} />
-      </button>
 
       {creating && (
         <ScheduleTaskModal

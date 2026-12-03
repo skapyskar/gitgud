@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import DailyBoard from "./DailyBoard";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Lightbulb, X, ChevronUp } from "lucide-react";
+import { CheckCircle2, Lightbulb, X } from "lucide-react";
 import type { Task } from "../../../../prisma/generated/client";
 import type { TaskTier } from "../../../../prisma/generated/enums";
 import { ConfirmModal, HudButton, inputCls } from "../../components/ui";
@@ -13,11 +13,10 @@ import { tierBaseXP } from "@/lib/gamification";
 import { compareHabitSchedule, dayKey, dayStart, habitWeekdayLabel, taskPeriodLabel } from "@/lib/dates";
 
 interface TheGrindProps {
-  level: number;
   weeklyTemplates: Task[];
   backlogTasks: Task[];
   dailyTasks: Task[];
-  onNavDash: () => void;
+  grindRef?: React.RefObject<HTMLDivElement | null>;
   dumpRef?: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -32,7 +31,7 @@ function last7Days(): Date[] {
   });
 }
 
-export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTasks, onNavDash, dumpRef }: TheGrindProps) {
+export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, grindRef, dumpRef }: TheGrindProps) {
   const router = useRouter();
   const { celebrate } = useRewards();
 
@@ -291,28 +290,12 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
   };
 
   return (
-    <section className="min-h-screen relative z-10 px-4 sm:px-9 pt-9 sm:pt-14 pb-24 lg:pb-11 flex flex-col gap-5" style={{ scrollSnapAlign: "start", scrollSnapStop: "always" }}>
-      <div className="flex items-end gap-4 flex-wrap">
-        <div>
-          <div className="text-[11px] tracking-[0.26em] text-ink3 font-bold">PAGE 02</div>
-          <h2 className="font-display font-extrabold tracking-tight mt-1" style={{ fontSize: "clamp(30px,3.6vw,44px)" }}>
-            The <span className="grad-text">Grind</span>
-          </h2>
-        </div>
-        <div className="flex-1" />
-        <span className="chip r-lg px-3.5 py-2 text-xs text-ink2">
-          Every check feeds <b className="grad-text-warm">Level {level}</b>
-        </span>
-        <HudButton variant="ghost" onClick={onNavDash} className="flex items-center gap-1.5 py-2">
-          <ChevronUp className="w-3.5 h-3.5" /> Back to dashboard
-        </HudButton>
-      </div>
-
-      <DailyBoard dailyTasks={dailyTasks} weeklyTemplates={weeklyTemplates} />
-
-      <div className="flex flex-wrap gap-5 items-start">
-        {/* HABITS */}
-        <div className="glass r-xl p-5 flex-[1.35] min-w-0" style={{ flexBasis: 440 }}>
+    <>
+      <section ref={grindRef} className="desktop-snap-page desktop-list-page" aria-labelledby="habits-title">
+        <h1 id="habits-title">Habits</h1>
+        <div className="desktop-habits-grid">
+          <div className="desktop-quest-pane"><DailyBoard dailyTasks={dailyTasks} weeklyTemplates={weeklyTemplates} /></div>
+          <div className="glass desktop-list-card">
           <div className="flex items-center gap-2.5 mb-4">
             <span className="chip r-md w-[34px] h-[34px] grid place-items-center text-acc">
               <CheckCircle2 className="w-4 h-4" />
@@ -326,7 +309,7 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
             </span>
           </div>
 
-          <div className="flex flex-col gap-2">
+          <div className="desktop-list-rows" tabIndex={0} aria-label="Habits list">
             {habitRows.length === 0 ? (
               <p className="text-sm text-ink3 py-4">No habits yet — forge one below.</p>
             ) : (
@@ -404,14 +387,17 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
           </div>
         </div>
 
-        {/* BRAIN DUMP */}
-        <div ref={dumpRef} className="glass r-xl p-5 flex-1 min-w-0" style={{ flexBasis: 320 }}>
+        </div>
+      </section>
+      <section ref={dumpRef} className="desktop-snap-page desktop-list-page" aria-labelledby="backlog-title">
+        <h1 id="backlog-title">Backlog</h1>
+        <div className="glass desktop-list-card desktop-backlog-card">
           <div className="flex items-center gap-2.5 mb-4">
             <span className="chip r-md w-[34px] h-[34px] grid place-items-center text-acc2">
               <Lightbulb className="w-4 h-4" />
             </span>
             <div className="flex-1">
-              <div className="font-display text-[17px] font-extrabold">Brain dump</div>
+              <div className="font-display text-[17px] font-extrabold">Tasks in backlog</div>
               <div className="text-[11.5px] text-ink3">get it out of your head — tier it later</div>
             </div>
             {doneDumps.length > 0 && (
@@ -431,7 +417,7 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
             className={`${inputCls} border-dashed mb-3`}
           />
 
-          <div className="flex flex-col gap-2">
+          <div className="desktop-list-rows" tabIndex={0} aria-label="Backlog list">
             {sortedPendingDumps.map((t) => (
               <div key={t.id} className="chip chip-hover r-lg flex items-center gap-3 px-3.5 py-2.5">
                 <button
@@ -496,11 +482,7 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
             {pendingDumps.length} open · S=100 · A=60 · B=30 · C=10 XP — tap the tier badge to re-rank
           </div>
         </div>
-      </div>
-
-      <div className="flex items-center gap-2.5 justify-center pt-2 text-ink3 text-[11px] tracking-[0.2em]">
-        GIT GUD · KEEP GRINDING
-      </div>
+      </section>
 
       {deletingHabit && (
         <ConfirmModal
@@ -538,6 +520,6 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
           onCancel={() => setConfirmingClearDone(false)}
         />
       )}
-    </section>
+    </>
   );
 }

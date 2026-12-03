@@ -33,6 +33,7 @@ export interface ThemePrefs {
   mode: Mode;
   view: View;
   showSeconds: boolean;
+  showDashboardWallpaper: boolean;
   /** Only meaningful when skin === "custom" — the uploaded wallpaper. */
   customBg: CustomBg | null;
   /** 0 (fully see-through) – 1 (opaque) opacity of glass/chip surfaces. */
@@ -44,6 +45,7 @@ export const THEME_DEFAULTS: ThemePrefs = {
   mode: "dark",
   view: "board",
   showSeconds: true,
+  showDashboardWallpaper: false,
   customBg: null,
   glassOpacity: 1,
 };

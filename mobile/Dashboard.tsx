@@ -11,9 +11,9 @@ import { TaskTier } from "../prisma/generated/enums";
 import SyncStatusBadge from "../src/app/dashboard/components/SyncStatusBadge";
 import VoiceAssistantDock from "../src/app/dashboard/components/VoiceAssistantDock";
 import FamPageClient from "../src/app/fam/components/FamPageClient";
-import { buildDayMap, trailingDays, smoothPath } from "../src/app/dashboard/components/momentum";
+import { buildDayMap, trailingDays } from "../src/app/dashboard/components/momentum";
 import FullPerformanceGraph from "../src/app/dashboard/components/FullPerformanceGraph";
-import Heatmap from "../src/app/components/Heatmap";
+import ActivityChart from "../src/app/dashboard/components/ActivityChart";
 import { Focus } from "./Focus";
 import { signOut } from "./platform";
 
@@ -33,7 +33,7 @@ function localDateTime(value: Date | string | null | undefined) {
   return dayKey(date) + "T" + date.toTimeString().slice(0, 5);
 }
 
-export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTemplates, backlogTasks, native = true, onSignOut }: Props) {
+export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTemplates, backlogTasks, famSummary, native = true, onSignOut }: Props) {
   const [tab, setTab] = useState<Tab>(() => !native && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("scrollTo") === "fam" ? "Fam" : "Today");
   const [section, setSection] = useState<"Quests" | "Habits" | "Backlog">("Quests");
   const [habitDay, setHabitDay] = useState("");
@@ -53,9 +53,9 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const rows = useRef<HTMLDivElement>(null);
   const busyTasks = useRef(new Set<string>());
   const [durationTask, setDurationTask] = useState<Task | null>(null);
-  const { skin, mode, customBg, update } = useTheme();
-  const customVideo = skin === "custom" && customBg?.type === "video" ? customBg.url : null;
-  const hasWallpaper = isWallpaperSkin(skin) || (skin === "custom" && customBg !== null);
+  const { skin, mode, customBg, showDashboardWallpaper, update } = useTheme();
+  const customVideo = showDashboardWallpaper && skin === "custom" && customBg?.type === "video" ? customBg.url : null;
+  const hasWallpaper = showDashboardWallpaper && (isWallpaperSkin(skin) || (skin === "custom" && customBg !== null));
   const today = dayKey();
   const todaysTasks = dailyTasks.filter(task => task.scheduledDate && dayKey(new Date(task.scheduledDate)) === today);
   const habitsDue = weeklyTemplates.filter(task => task.repeatDays?.split(",").includes(String(new Date().getDay())))
@@ -78,7 +78,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   }, [0, 0]);
   const weekChange = weekXP - priorWeekXP;
   const xpSeries = trailingDays(buildDayMap(dayLogs), 7);
-  const xpChart = smoothPath(xpSeries, 300, 90, 8, 8);
+  const peakXP = Math.max(1, ...xpSeries);
+  const xpLine = xpSeries.map((xp, index) => `${2 + 296 * index / 6},${82 - 74 * xp / peakXP}`).join(" ");
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(new Date());
   const openBacklog = backlogTasks.filter(task => !task.isCompleted).length;
 
@@ -134,7 +135,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
       image.src = url;
       try {
         await image.decode();
-        update({ skin: "custom", customBg: { type: "image", url, persist: true } });
+        update({ skin: "custom", showDashboardWallpaper: true, customBg: { type: "image", url, persist: true } });
       } catch {
         setWallpaperError("This image format could not be opened.");
       }
@@ -160,7 +161,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     }
     const theme = command.match(/^use (aurora|terminal|zen|wallpaper [1-4])$/)?.[1];
     if (theme) {
-      update({ skin: theme.replace(" ", "") as typeof skin });
+      update({ skin: theme.replace(" ", "") as typeof skin, showDashboardWallpaper: theme.startsWith("wallpaper") });
       return `Set appearance to ${theme}.`;
     }
     if (command === "pause music" && native) {
@@ -262,9 +263,14 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         <button className={control + " self-start flex items-center gap-2"} onClick={() => { setSettings(false); setProgress(false); }}><ArrowLeft size={16} /> Back</button>
         <h1 className="text-2xl font-bold">{settings ? "Settings" : "Progress"}</h1>
         {settings ? <>
-          <label className="grid gap-2 text-sm">Theme<select className={control} value={skin} onChange={e => update({ skin: e.target.value as typeof skin })}>
+          <label className="grid gap-2 text-sm">Theme<select className={control} value={skin} onChange={e => {
+            const nextSkin = e.target.value as typeof skin;
+            update({ skin: nextSkin, showDashboardWallpaper: isWallpaperSkin(nextSkin) || nextSkin === "custom" });
+          }}>
             {Object.entries(SKIN_INFO).map(([id, info]) => <option key={id} value={id}>{id === "custom" ? "Custom wallpaper" : info.label}</option>)}
           </select></label>
+          <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={showDashboardWallpaper}
+            onChange={event => update({ showDashboardWallpaper: event.target.checked })} /> Show wallpaper</label>
           <label className={control + " relative grid place-items-center focus-within:outline focus-within:outline-acc"}>
             Upload wallpaper
             <input className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Upload wallpaper"
@@ -354,27 +360,27 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         </div>}
       </> : tab === "Analysis" ? <>
         <h1 className="mobile-display">Analysis</h1>
-        <div className="mobile-brief p-4 grid gap-2">
-          <p className="text-sm text-ink2">{rankForLevel(level.level).title}</p>
-          <p className="text-2xl font-bold">Level {level.level}</p>
-          <progress className="mobile-xp-bar" value={level.percent} max={100} aria-label="Progress to next level" />
-          <p className="text-sm">{user.xp} lifetime XP · {level.remaining} XP to next level</p>
-          <p className="text-sm">{user.streakDays} day streak · {user.coins} coins</p>
-        </div>
-        <div className="mobile-brief p-4 grid gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-bold">XP earned · 7 days</h2>
+        <section className="mobile-brief analysis-xp" aria-labelledby="xp-title">
+          <div className="analysis-heading">
+            <div><h2 id="xp-title">XP earned</h2><p>Last 7 days</p></div>
             <button className={control} onClick={() => setFullGraph(true)}>View history</button>
           </div>
-          <p className="text-sm text-ink2">{weekXP} XP over the last 7 days · {weekChange >= 0 ? "+" : ""}{weekChange} XP vs. the prior 7 days</p>
-          <div className="h-28"><svg role="img" aria-label={`Daily XP: ${xpSeries.join(", ")}`} viewBox="0 0 300 90" className="h-full w-full" preserveAspectRatio="none"><path d={xpChart.line} fill="none" stroke="var(--acc)" strokeWidth="3" vectorEffect="non-scaling-stroke" /></svg></div>
-        </div>
-        <div className="mobile-brief p-4">
-          <h2 className="font-bold mb-2">Activity</h2>
-          <Heatmap dayLogs={dayLogs} weeks={12} />
-        </div>
+          <div className="analysis-total"><strong>{weekXP.toLocaleString()} XP</strong>
+            <span>{weekChange >= 0 ? "+" : ""}{weekChange} vs. previous week</span></div>
+          <svg role="img" aria-label={`Daily XP: ${xpSeries.join(", ")}`} viewBox="0 0 300 90" preserveAspectRatio="none">
+            <path d="M0 24H300 M0 52H300 M0 82H300" fill="none" stroke="var(--line)" vectorEffect="non-scaling-stroke" />
+            <polyline points={xpLine} fill="none" stroke="var(--acc)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <div className="analysis-axis"><span>6 days ago</span><span>Today</span></div>
+          <div className="analysis-level">
+            <div><strong>Level {level.level}</strong><span>{rankForLevel(level.level).title}</span></div>
+            <progress className="mobile-xp-bar" value={level.percent} max={100} aria-label="Progress to next level" />
+            <div><span>{user.xp.toLocaleString()} lifetime XP</span><span>{level.remaining.toLocaleString()} XP to next level</span></div>
+          </div>
+        </section>
+        <ActivityChart dayLogs={dayLogs} streak={user.streakDays} coins={user.coins} />
         {fullGraph && <FullPerformanceGraph dayLogs={analysisLogs} onClose={() => setFullGraph(false)} />}
-      </> : tab === "Fam" ? <div className="min-h-0 flex-1"><FamPageClient compact currentUserId={user.id} onNavDash={() => navigate("Today")} /></div>
+      </> : tab === "Fam" ? <div className="min-h-0 flex-1"><FamPageClient compact summary={famSummary} currentUserId={user.id} onNavDash={() => navigate("Today")} /></div>
         : null}
       <div hidden={tab !== "Assistant" || settings || progress} className="flex-1 min-h-0">
         <VoiceAssistantDock key={user.id} settingsContainer={assistantSettings} userId={user.id} activeScreen={assistantTask ? "task" : tab.toLowerCase()}
