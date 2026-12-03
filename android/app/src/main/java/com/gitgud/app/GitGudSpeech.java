@@ -2,12 +2,14 @@ package com.gitgud.app;
 
 import android.Manifest;
 import android.content.Intent;
+import android.app.NotificationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -16,11 +18,13 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import androidx.core.content.ContextCompat;
 import java.util.ArrayList;
 import java.util.Locale;
 
 @CapacitorPlugin(name = "GitGudSpeech", permissions = {
-    @Permission(alias = "mic", strings = {Manifest.permission.RECORD_AUDIO})
+    @Permission(alias = "mic", strings = {Manifest.permission.RECORD_AUDIO}),
+    @Permission(alias = "notifications", strings = {Manifest.permission.POST_NOTIFICATIONS})
 })
 public class GitGudSpeech extends Plugin {
     private SpeechRecognizer recognizer;
@@ -28,6 +32,52 @@ public class GitGudSpeech extends Plugin {
     private TextToSpeech voice;
     private boolean voiceReady;
     private String queuedSpeech;
+    private PluginCall speechReply;
+    private int utteranceSequence;
+
+    @PluginMethod
+    public void startWake(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAliases(new String[]{"mic", "notifications"}, call, "afterWakePermissions");
+        } else if (getPermissionState("mic") != PermissionState.GRANTED) {
+            requestPermissionForAlias("mic", call, "afterWakePermissions");
+        } else afterWakePermissions(call);
+    }
+
+    @PermissionCallback
+    private void afterWakePermissions(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            var notifications = getContext().getSystemService(NotificationManager.class);
+            if (getPermissionState("mic") != PermissionState.GRANTED || !notifications.areNotificationsEnabled()) {
+                call.reject("Enable microphone and notifications to use background listening.");
+                return;
+            }
+            try {
+                finish(null, "Starting background listening");
+                ContextCompat.startForegroundService(getContext(), new Intent(getContext(), GitGudWakeService.class));
+                call.resolve();
+            } catch (RuntimeException error) { call.reject("Open GitGud to start background listening."); }
+        });
+    }
+
+    @PluginMethod
+    public void stopWake(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            getContext().stopService(new Intent(getContext(), GitGudWakeService.class));
+            GitGudWakeService.clearWake(getContext());
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void wakeState(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            var result = new JSObject();
+            result.put("status", GitGudWakeService.status);
+            result.put("openedFromWake", GitGudWakeService.consumeWake(getActivity().getIntent()));
+            call.resolve(result);
+        });
+    }
 
     @PluginMethod
     public void speak(PluginCall call) {
@@ -37,24 +87,46 @@ public class GitGudSpeech extends Plugin {
             return;
         }
         getActivity().runOnUiThread(() -> {
+            finishSpeech(false);
+            speechReply = call;
+            utteranceSequence++;
             queuedSpeech = text;
             if (voice == null) {
                 voice = new TextToSpeech(getContext(), status -> getActivity().runOnUiThread(() -> {
                     if (voice == null) return;
                     voiceReady = status == TextToSpeech.SUCCESS && useOfflineVoice();
                     if (voiceReady) {
+                        voice.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                            @Override public void onStart(String id) {}
+                            @Override public void onDone(String id) { finishUtterance(id, true); }
+                            @Override public void onError(String id) { finishUtterance(id, false); }
+                            @Override public void onStop(String id, boolean interrupted) { finishUtterance(id, false); }
+                        });
                         speakQueued();
                     } else {
                         voice.shutdown();
                         voice = null;
-                        queuedSpeech = null;
+                        finishSpeech(false);
                     }
                 }));
             } else {
                 speakQueued();
             }
-            call.resolve();
         });
+    }
+
+    private void finishUtterance(String id, boolean done) {
+        getActivity().runOnUiThread(() -> {
+            if (String.valueOf(utteranceSequence).equals(id)) finishSpeech(done);
+        });
+    }
+
+    private void finishSpeech(boolean done) {
+        queuedSpeech = null;
+        PluginCall reply = speechReply;
+        speechReply = null;
+        if (reply == null) return;
+        if (done) reply.resolve(); else reply.reject("Speech output stopped or unavailable");
     }
 
     private static Locale commandLanguage() {
@@ -75,14 +147,17 @@ public class GitGudSpeech extends Plugin {
 
     private void speakQueued() {
         if (!voiceReady || queuedSpeech == null) return;
-        voice.speak(queuedSpeech, TextToSpeech.QUEUE_FLUSH, null, "gitgud-assistant");
+        String text = queuedSpeech;
         queuedSpeech = null;
+        if (voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(utteranceSequence)) == TextToSpeech.ERROR) {
+            finishSpeech(false);
+        }
     }
 
     @PluginMethod
     public void stopSpeaking(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            queuedSpeech = null;
+            finishSpeech(false);
             if (voiceReady) voice.stop();
             call.resolve();
         });
@@ -100,6 +175,10 @@ public class GitGudSpeech extends Plugin {
                 requestPermissionForAlias("mic", call, "afterPermission");
             } else {
                 afterPermission(call);
+            }
+            if ("listening".equals(GitGudWakeService.status) || "preparing".equals(GitGudWakeService.status)) {
+                finish(null, "Turn off background listening before using the microphone here.");
+                return;
             }
         });
     }
@@ -135,8 +214,10 @@ public class GitGudSpeech extends Plugin {
                                 finish(null, "Install or enable offline English speech in Android settings, then try again.");
                                 break;
                             case SpeechRecognizer.ERROR_NO_MATCH:
-                            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
                                 finish(null, "I didn’t catch that. Try speaking again.");
+                                break;
+                            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                                finish(null, "no-speech");
                                 break;
                             default:
                                 finish(null, "On-device speech recognition failed (" + code + "). You can still type commands.");
@@ -186,7 +267,7 @@ public class GitGudSpeech extends Plugin {
     protected void handleOnDestroy() {
         getActivity().runOnUiThread(() -> {
             finish(null, "Listening stopped");
-            queuedSpeech = null;
+            finishSpeech(false);
             if (voice != null) {
                 voice.shutdown();
                 voice = null;

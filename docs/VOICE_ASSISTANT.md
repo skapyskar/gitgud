@@ -1,12 +1,16 @@
 # GitGud assistant
 
-GitGud runs recognized commands locally by default. Type or tap the microphone in Assistant. Say “help” for examples. Commands read the signed-in account’s local snapshot. Task changes use the same durable queue as the task editor and sync when connectivity returns.
+GitGud runs recognized commands locally by default. Type or tap the microphone in Assistant. Say “help” for examples. Commands read the signed-in account’s local snapshot. Task changes use the same durable queue as the task editor and sync when connectivity returns. Ask “Where should I start?”, then say “Move it” and answer “Tomorrow,” or ask “What’s on my agenda today?” followed by “What about tomorrow?”
 
-Ask for today’s tasks, tomorrow’s tasks, overdue tasks, the backlog, the next task, or level progress. Add tasks and daily habits, move tasks between today and tomorrow, rename them, set priority, or log and undo one completion. Delete requires the on-screen confirmation, which expires after five minutes and applies only to the unchanged task. Task commands resolve exact titles. For duplicate titles, open the intended task, tap **Ask assistant**, and refer to “this task.” On the compact dashboard the assistant can also open a tab, change themes or wallpapers, and start a focus session.
+Ask for today’s tasks, tomorrow’s tasks, overdue tasks, the backlog, the next task, or level progress. Add tasks and daily habits, move tasks between today and tomorrow, rename them, set priority, or log and undo one completion. Delete requires on-screen confirmation bound to the task version for five minutes. If a title is incomplete or matches multiple tasks, GitGud asks you to choose and checks the task again before applying the change. On the compact dashboard the assistant can also open a tab, change themes or wallpapers, and start a focus session.
 
 ## Voice input
 
-Android uses the system on-device English recognizer when available on Android 12 or later. The first attempt requests microphone permission. A phone without the recognizer or the installed language pack still supports typed commands. Spoken replies use an installed offline English text-to-speech voice when available. Web uses the browser’s speech recognition and synthesis, which can depend on the browser’s network service. Background wake-by-name remains open. [Android SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer)
+Android uses the system on-device English recognizer when available on Android 12 or later. Spoken replies use an installed offline English voice. With **Listen for follow-ups after spoken replies** enabled, GitGud follows a completed spoken reply with up to four more listening turns. Leaving Assistant, stopping speech, silence, or an approval request can end the conversation. Web uses the browser’s speech recognition and synthesis, which can depend on the browser’s network service. [Android SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer)
+
+## Background wake phrase on Android
+
+Open **Assistant → Hey GitGud → Start background listening** while GitGud is visible. Allow microphone access and notification delivery. First use downloads the 41 MB Vosk English model and checks its SHA-256. The listener detects the wake phrase locally and keeps a visible notification with **Stop**. Say “Hey GitGud,” then tap the new notification to open Assistant and speak. Background audio is used to detect the phrase. Transcription and task actions start in the opened Assistant. Listening ends when the phrase is detected, after 30 minutes, or when you stop it. [Vosk models](https://alphacephei.com/vosk/models) · [Android microphone service requirements](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone)
 
 ## Optional online AI
 

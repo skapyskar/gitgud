@@ -100,7 +100,7 @@ try {
   const command = page.getByRole("textbox", { name: "Assistant command" });
   await command.fill("What's left today?");
   await command.press("Enter");
-  await page.getByText(`• ${title} (1/2)`, { exact: true }).waitFor();
+  await page.getByText(new RegExp(`${title} \\(1/2\\)`)).waitFor();
   adb("shell", "am", "force-stop", app);
   page = await open();
   await row().getByText("1/2", { exact: true }).waitFor();
@@ -187,6 +187,28 @@ try {
       "Microphone permission was not granted");
     const services = adb("shell", "pm", "query-services", "-a", "android.speech.RecognitionService");
     if (services.includes("No services found")) await page.getByText(/On-device speech recognition unavailable/).waitFor();
+  }
+  if (process.env.GITGUD_WAKE_TEST_TAR) {
+    adb("shell", "pm", "grant", app, "android.permission.RECORD_AUDIO");
+    adb("shell", "pm", "grant", app, "android.permission.POST_NOTIFICATIONS");
+    const folder = "no_backup/assistant-wake-v1";
+    adb("shell", "run-as", app, "mkdir", "-p", folder);
+    execFileSync("adb", ["-s", serial, "shell", "-T", "run-as", app, "tar", "-xf", "-", "-C", folder], {
+      input: readFileSync(process.env.GITGUD_WAKE_TEST_TAR),
+    });
+    adb("shell", "run-as", app, "touch", folder + "/vosk-model-small-en-us-0.15/.ready");
+    await page.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant" }).click();
+    await page.getByText("“Hey GitGud” · Off", { exact: true }).click();
+    await page.getByRole("button", { name: "Start background listening", exact: true }).click();
+    await page.getByText("“Hey GitGud” · Listening", { exact: true }).waitFor({ timeout: 30000 });
+    adb("shell", "input", "keyevent", "KEYCODE_HOME");
+    await wait(1200);
+    const service = app + "/.GitGudWakeService";
+    assert.match(adb("shell", "dumpsys", "activity", "services", service), /isForeground=true/);
+    adb("shell", "am", "start", "-n", app + "/.MainActivity");
+    await page.getByRole("button", { name: "Stop background listening", exact: true }).click();
+    await page.getByText("“Hey GitGud” · Off", { exact: true }).waitFor();
+    console.log("Android verified microphone wake service remains active behind Home and stops from Assistant");
   }
   console.log("Android verified force-stop recovery, reward convergence, conflict resolution, and offline deletion");
 } finally {

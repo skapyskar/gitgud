@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { getActiveOfflineUserId } from "./taskApi";
 import { synchronizeNow, getSyncStatus } from "@/lib/offline/syncEngine";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
-import { isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
-import { parseLocalCommand } from "@/lib/assistant/localCommands";
-import { approveLocalDelete, runLocalTaskCommand, type DeleteProposal } from "./localAssistant";
+import { androidWake, isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
+import { normalizeUtterance, parseLocalCommand, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
+import { approveLocalDelete, runLocalTaskCommand, type DeleteProposal, type FollowUpOffer, type TaskChoice } from "./localAssistant";
 
 interface Approval {
   approvalId: string;
@@ -18,11 +18,13 @@ interface Message {
   text: string;
   approvals?: Approval[];
   deleteProposal?: DeleteProposal;
+  choices?: TaskChoice[];
+  offer?: FollowUpOffer;
 }
 
-export default function VoiceAssistantDock({ activeScreen, userId, embedded = false, selectedTask, visible = true, runLocal }: {
+export default function VoiceAssistantDock({ activeScreen, userId, embedded = false, selectedTask, visible = true, runLocal, onWake }: {
   activeScreen: string; userId: string; embedded?: boolean; visible?: boolean;
-  selectedTask?: { id: string; title: string } | null; runLocal?: (text: string) => string | null;
+  selectedTask?: { id: string; title: string } | null; runLocal?: (text: string) => string | null; onWake?: () => void;
 }) {
   const router = useRouter();
   const reconcile = async () => {
@@ -52,6 +54,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   const [open, setOpen] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [onlineAI, setOnlineAI] = useState(false);
+  const [followUp, setFollowUp] = useState(true);
+  const [wakeState, setWakeState] = useState("off");
+  const [wakeError, setWakeError] = useState("");
+  const [wakeRequested, setWakeRequested] = useState(false);
   const [availableFrom, setAvailableFrom] = useState("09:00");
   const [availableUntil, setAvailableUntil] = useState("18:00");
   const [input, setInput] = useState("");
@@ -59,19 +65,76 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   const messageList = useRef<HTMLDivElement>(null);
   const stopListenRef = useRef<(() => void) | null>(null);
   const busy = useRef(false);
+  const remainingVoiceTurns = useRef(0);
+  const conversation = useRef<{ taskId?: string; recentList?: boolean; request?: TaskCommand; choices?: TaskChoice[];
+    moveTarget?: string; offer?: FollowUpOffer; reason?: string }>({});
+  const wakeAvailable = embedded && androidWake.supported();
+  const wakeRunning = ["preparing", "listening"].includes(wakeState);
+  const landedFromWake = useEffectEvent(() => {
+    onWake?.();
+    setWakeRequested(true);
+  });
+  const listenFromWake = useEffectEvent(() => {
+    setWakeRequested(false);
+    if (busy.current || stopListenRef.current) return;
+    remainingVoiceTurns.current = followUp ? 4 : 0;
+    beginListening();
+  });
+  useEffect(() => {
+    if (!wakeRequested || !visible) return;
+    const timer = window.setTimeout(() => listenFromWake(), 300);
+    return () => window.clearTimeout(timer);
+  }, [wakeRequested, visible]);
+
+  useEffect(() => {
+    if (!wakeAvailable) return;
+    let mounted = true;
+    const refresh = async () => {
+      if (document.hidden) return;
+      const status = await androidWake.state().catch(() => null);
+      if (!mounted || !status) return;
+      setWakeState(status.status);
+      if (status.openedFromWake) landedFromWake();
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 1000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      void androidWake.stop().catch(() => {});
+    };
+  }, [wakeAvailable]);
+
+  async function toggleWake() {
+    setWakeError("");
+    stopVoiceTurn();
+    try {
+      if (wakeRunning) await androidWake.stop();
+      else await androidWake.start();
+    } catch (error) {
+      setWakeError(error instanceof Error ? error.message : String((error as { message?: string })?.message ?? "Background listening could not start."));
+    }
+  }
 
   useEffect(() => {
     if (visible && messageList.current) messageList.current.scrollTop = messageList.current.scrollHeight;
   }, [visible, messages]);
 
   useEffect(() => {
-    if (!visible) {
+    function endListening() {
+      remainingVoiceTurns.current = 0;
       stopListenRef.current?.();
       stopListenRef.current = null;
+      stopSpeaking();
     }
+    function onVisibilityChange() { if (document.hidden) endListening(); }
+    if (!visible) endListening();
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      stopListenRef.current?.();
-      stopListenRef.current = null;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      endListening();
     };
   }, [visible]);
 
@@ -91,31 +154,74 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     }
   }
 
-  function speakReply(reply: string, spoken: boolean) {
+  function speakReply(reply: string, spoken: boolean, allowFollowUp = true) {
     setVoiceState(spoken ? "speaking" : "idle");
     if (spoken) {
-      speakText(reply);
-      window.setTimeout(() => setVoiceState(current => current === "speaking" ? "idle" : current), 4000);
+      void speakText(reply).then(() => {
+        setVoiceState("idle");
+        if (allowFollowUp && remainingVoiceTurns.current > 0 && !document.hidden && !busy.current) {
+          remainingVoiceTurns.current--;
+          beginListening();
+        }
+      }).catch(() => {
+        remainingVoiceTurns.current = 0;
+        setVoiceState(current => current === "speaking" ? "idle" : current);
+      });
     }
   }
 
-  const sendMessage = async (text: string, spoken = false) => {
+  const sendMessage = async (text: string, spoken = false, buttonChoice?: TaskChoice) => {
     const trimmed = text.trim();
     if (!trimmed || busy.current) return;
     busy.current = true;
     setVoiceState("thinking");
     const history = messages.slice(-8).map((m) => ({ role: m.role, content: m.text }));
-    setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
+    setMessages((prev) => [...prev.map(message => message.choices || message.deleteProposal || message.offer ?
+      { ...message, choices: undefined, deleteProposal: undefined, offer: undefined } : message),
+      { role: "user", text: trimmed }]);
     setInput("");
 
     try {
-      const deviceReply = runLocal?.(trimmed.toLowerCase().replace(/^(?:hey git\s*gud[,!]?\s+)?(?:please\s+)?/, "").replace(/[.!?]+$/, ""));
-      const command = parseLocalCommand(trimmed);
-      if (deviceReply || command || !onlineAI) {
-        const reply = deviceReply ? { text: deviceReply } : command ? await runLocalTaskCommand(userId, command, selectedTask?.id) :
-          { text: "I didn’t recognize that GitGud command. Try “help” for examples." };
+      const phrase = normalizeUtterance(trimmed);
+      const lower = phrase.toLowerCase();
+      const context = conversation.current;
+      const reference = taskReference(phrase);
+      const affirmative = /^(?:yes|sure|that one|go ahead)$/.test(lower);
+      const candidate = buttonChoice ? context.choices?.find(item => item === buttonChoice) :
+        typeof reference === "number" ? context.choices?.[reference] :
+        affirmative && context.choices?.length === 1 ? context.choices[0] : undefined;
+      let command: LocalCommand | null = candidate && context.request ? context.request : parseLocalCommand(trimmed);
+      if (!command && affirmative && !context.choices && context.offer) command = context.offer.command;
+      const day = lower.match(/^(?:(?:and|what about|how about|for) )?(today|tomorrow)$/)?.[1] as "today" | "tomorrow" | undefined;
+      if (!command && day) {
+        if (context.moveTarget) command = { kind: "move", target: context.moveTarget, day };
+        else if (context.recentList) command = { kind: "list", list: day };
+      }
+      const moveTarget = !command && (phrase.match(/^put (.+) off$/i)?.[1] ??
+        phrase.match(/^push (.+) back$/i)?.[1] ?? phrase.match(/^(?:move|reschedule|push|put off|bump) (.+)$/i)?.[1]);
+      const deviceReply = !command && runLocal?.(lower);
+      const explanation = /^(?:why|why that one|how did you pick that)$/.test(lower) ? context.reason : undefined;
+      if (deviceReply || command || moveTarget || context.choices || explanation || !onlineAI) {
+        const reply = explanation ? { text: explanation } : deviceReply ? { text: deviceReply } : command ?
+          await runLocalTaskCommand(userId, command,
+            "target" in command && /^this\b/i.test(command.target) ? selectedTask?.id ?? context.taskId : context.taskId ?? selectedTask?.id,
+            candidate) :
+          moveTarget ? { text: "When should I move it, today or tomorrow?" } :
+          /^(?:no|cancel|never mind)$/.test(lower) ? { text: "Okay. I’ll leave it as it is." } :
+          context.choices && !/^(?:no|cancel|never mind)$/.test(lower) ?
+            { text: "Which of those tasks did you mean? Say its number or tap it.", choices: context.choices, command: context.request } :
+            { text: "I’m not sure what you’d like me to do. I can find your next task, change your plans, or add something to your list. Which would help?" };
+        conversation.current = {
+          taskId: reply.taskId ?? context.taskId,
+          recentList: command?.kind === "list",
+          request: reply.command,
+          choices: reply.choices,
+          moveTarget: moveTarget || undefined,
+          offer: reply.offer,
+          reason: reply.reason,
+        };
         setMessages(prev => [...prev, { role: "assistant", ...reply }]);
-        speakReply(reply.text, spoken);
+        speakReply(reply.text, spoken, !reply.deleteProposal && !deviceReply);
         return;
       }
       const uid = getActiveOfflineUserId();
@@ -146,7 +252,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         : "Task progress saved.");
       setMessages((prev) => [...prev, { role: "assistant", text: [reply, ...receipts].join("\n"), approvals }]);
       if (mutations.length) await reconcile();
-      speakReply(reply, spoken);
+      speakReply(reply, spoken, approvals.length === 0);
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -159,14 +265,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     }
   };
 
-  const toggleMic = () => {
-    if (busy.current) return;
-    if (stopListenRef.current) {
-      stopListenRef.current();
-      stopListenRef.current = null;
-      setVoiceState("idle");
-      return;
-    }
+  function beginListening() {
     if (!isSpeechRecognitionSupported()) {
       setMessages((prev) => [
         ...prev,
@@ -183,11 +282,34 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       },
       (err) => {
         stopListenRef.current = null;
+        remainingVoiceTurns.current = 0;
+        if (err === "no-speech") {
+          setVoiceState("idle");
+          return;
+        }
         setMessages((prev) => [...prev, { role: "assistant", text: `Mic error: ${err}` }]);
         setVoiceState("error");
       }
     );
-  };
+  }
+
+  function stopVoiceTurn() {
+    remainingVoiceTurns.current = 0;
+    stopListenRef.current?.();
+    stopListenRef.current = null;
+    stopSpeaking();
+    setVoiceState("idle");
+  }
+
+  function toggleMic() {
+    if (busy.current) return;
+    if (stopListenRef.current || voiceState === "speaking") {
+      stopVoiceTurn();
+      return;
+    }
+    remainingVoiceTurns.current = followUp ? 4 : 0;
+    beginListening();
+  }
 
   if (!open && !embedded) {
     return (
@@ -212,11 +334,11 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         </div>
         <div className="flex items-center gap-1">
           {voiceState === "speaking" && (
-            <button type="button" onClick={stopSpeaking} className="p-1 text-white/70 hover:text-white" title="Stop speaking">
+            <button type="button" onClick={stopVoiceTurn} className="p-1 text-white/70 hover:text-white" title="Stop speaking">
               <Volume2 className="h-4 w-4" />
             </button>
           )}
-          {!embedded && <button type="button" onClick={() => { stopListenRef.current?.(); stopListenRef.current = null; setVoiceState("idle"); setOpen(false); }} className="p-1 text-white/70 hover:text-white" title="Close">
+          {!embedded && <button type="button" onClick={() => { stopVoiceTurn(); setOpen(false); }} className="p-1 text-white/70 hover:text-white" title="Close">
             <X className="h-4 w-4" />
           </button>}
         </div>
@@ -238,6 +360,15 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
             }`}
           >
             <p>{m.text}</p>
+            {m.offer && <button type="button" className="chip r-md my-1 min-h-11 px-3 text-left"
+              disabled={voiceState === "thinking"} onClick={() => { if (m.offer) void sendMessage(m.offer.label); }}>
+              {m.offer.label}
+            </button>}
+            {m.choices?.map(choice => <button key={choice.taskId} type="button"
+              className="chip r-md my-1 block min-h-11 w-full px-3 text-left"
+              disabled={voiceState === "thinking"} onClick={() => void sendMessage(choice.title, false, choice)}>
+              {choice.label}
+            </button>)}
             {m.deleteProposal && <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" className="chip r-md min-h-11 px-3 text-rosy" disabled={voiceState === "thinking"}
                 onClick={() => { if (m.deleteProposal) void confirmDelete(m.deleteProposal); }}>Confirm deletion</button>
@@ -257,6 +388,24 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       </div>
 
       <label className="flex items-center gap-2 px-3 py-2 text-xs">
+        <input type="checkbox" checked={followUp} onChange={event => {
+          if (!event.target.checked) remainingVoiceTurns.current = 0;
+          setFollowUp(event.target.checked);
+        }} /> Listen for follow-ups after spoken replies
+      </label>
+      {wakeAvailable && <details className="px-3 py-2 text-xs">
+        <summary>“Hey GitGud” · {wakeRunning ? wakeState === "preparing" ? "Preparing" : "Listening" : "Off"}</summary>
+        <p className="my-2 text-ink2">Listen for up to 30 minutes while you use other apps. The first use downloads a 41 MB offline model. Say “Hey GitGud,” then open the notification to talk.</p>
+        <button type="button" className="chip r-md min-h-11 px-3" onClick={() => void toggleWake()}>
+          {wakeRunning ? "Stop background listening" : "Start background listening"}
+        </button>
+        {(wakeError || ["model_error", "unavailable", "notifications_off"].includes(wakeState)) && <p role="alert" className="mt-2 text-rosy">
+          {wakeError || (wakeState === "model_error" ? "Could not prepare the offline model. Connect to the internet and try again." :
+            wakeState === "notifications_off" ? "Enable GitGud’s background listening and wake phrase notifications in Android settings." :
+            "Could not access background listening on this device.")}
+        </p>}
+      </details>}
+      <label className="flex items-center gap-2 px-3 py-2 text-xs">
         <input type="checkbox" checked={onlineAI} onChange={event => setOnlineAI(event.target.checked)} /> Use online AI for other requests
       </label>
       {onlineAI && <details className="px-3 py-2 text-xs"><summary>Available hours today</summary>
@@ -266,6 +415,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (voiceState === "speaking") stopVoiceTurn();
           void sendMessage(input);
         }}
         className="flex items-center gap-1.5 border-t border-white/10 p-2"

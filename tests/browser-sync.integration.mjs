@@ -250,17 +250,26 @@ try {
       await assistant.getByText(reply, { exact: true }).last().waitFor();
     }
     await assistant.evaluate(() => {
+      const transcripts = ["Show my progress", "Where should I start?"];
       window.SpeechRecognition = class {
-        start() { queueMicrotask(() => this.onresult({ results: [[{ transcript: "Show my progress" }]] })); }
+        start() {
+          const transcript = transcripts.shift();
+          queueMicrotask(() => transcript ? this.onresult({ results: [[{ transcript }]] }) : this.onerror({ error: "no-speech" }));
+        }
       };
+      window.speechSynthesis.speak = utterance => queueMicrotask(() => utterance.onend());
     });
     await assistant.getByTitle("Speak", { exact: true }).click();
     await assistant.getByText(/confirmed XP.*XP to the next level/).waitFor();
+    await assistant.getByText("Where should I start?", { exact: true }).waitFor();
+    await assistant.getByTitle("Speak", { exact: true }).waitFor();
     await command("Add a task called Assistant offline test to my backlog", "Saved “Assistant offline test” to Backlog.");
-    await command("Move Assistant offline test to tomorrow", "Moved “Assistant offline test” to tomorrow.");
+    await command("Could you put it off?", "When should I move it, today or tomorrow?");
+    await command("Tomorrow", "Moved “Assistant offline test” to tomorrow.");
     await command("Rename Assistant offline test to Assistant renamed test", "Renamed “Assistant offline test” to “Assistant renamed test”.");
     await command("Set Assistant renamed test to high priority", "Set “Assistant renamed test” to tier A.");
-    await command("Complete Assistant renamed test", "Logged one completion for “Assistant renamed test”.");
+    await command("I finished Renamed test", "Did you mean “Assistant renamed test”?");
+    await command("Yes", "Logged one completion for “Assistant renamed test”.");
     await command("Undo completion of Assistant renamed test", "Undid one completion for “Assistant renamed test”.");
     await command("Delete Assistant renamed test", "Delete “Assistant renamed test”? Completed progress and its rewards may be removed.");
     await assistant.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -272,8 +281,10 @@ try {
     await field.fill("Add a task called Duplicate title");
     await field.press("Enter");
     await assistant.getByText("Saved “Duplicate title” for today.", { exact: true }).nth(1).waitFor();
-    await command("Complete Duplicate title", "Several tasks have that exact title. Open the intended task and tap Ask assistant, then use “this task”.");
-    await command("Tell me a joke", "I didn’t recognize that GitGud command. Try “help” for examples.");
+    await command("Check Duplicate title off", "Which task did you mean? Pick one below or say its number.");
+    await command("The second one", "Logged one completion for “Duplicate title”.");
+    await command("Undo completion of it", "Undid one completion for “Duplicate title”.");
+    await command("Tell me a joke", "I’m not sure what you’d like me to do. I can find your next task, change your plans, or add something to your list. Which would help?");
     await command("Create a daily habit called Read nightly", "Saved “Read nightly” as a daily habit.");
     await field.fill("Start focus for 10 minutes");
     await field.press("Enter");

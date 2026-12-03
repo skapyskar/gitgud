@@ -1,6 +1,7 @@
 package com.gitgud.app;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.webkit.PermissionRequest;
@@ -14,6 +15,12 @@ import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.hasExtra(GitGudWakeService.WAKE_TOKEN)) setIntent(intent);
+    }
+
     private PermissionRequest pendingWebPermissionRequest;
 
     private final ActivityResultLauncher<String> micPermissionLauncher =

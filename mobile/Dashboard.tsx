@@ -285,7 +285,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         : null}
       <div hidden={tab !== "Assistant" || settings || progress} className="flex-1 min-h-0">
         <VoiceAssistantDock userId={user.id} activeScreen={assistantTask ? "task" : tab.toLowerCase()}
-          selectedTask={assistantTask} visible={tab === "Assistant" && !settings && !progress} embedded runLocal={runLocal} />
+          selectedTask={assistantTask} visible={tab === "Assistant" && !settings && !progress} embedded runLocal={runLocal}
+          onWake={() => navigate("Assistant")} />
       </div>
       <Focus native={native} visible={tab === "Focus" && !settings && !progress} />
     </section>

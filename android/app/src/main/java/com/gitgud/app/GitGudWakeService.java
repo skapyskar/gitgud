@@ -1,0 +1,217 @@
+package com.gitgud.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import java.io.File;
+import java.io.IOException;
+import java.net.URL;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.zip.ZipInputStream;
+import javax.net.ssl.HttpsURLConnection;
+import org.json.JSONObject;
+import org.vosk.Model;
+import org.vosk.Recognizer;
+import org.vosk.android.RecognitionListener;
+import org.vosk.android.SpeechService;
+
+public final class GitGudWakeService extends Service implements RecognitionListener {
+    static final String STOP = "com.gitgud.app.STOP_WAKE";
+    static final String WAKE_TOKEN = "gitgud.wakeToken";
+    private static final String LISTEN_CHANNEL = "gitgud-wake-listening";
+    private static final String ALERT_CHANNEL = "gitgud-wake-alert";
+    private static final int LISTEN_NOTICE = 5101;
+    private static final int ALERT_NOTICE = 5102;
+    private static final String PHRASE = "hey git good";
+    private static final String MODEL_NAME = "vosk-model-small-en-us-0.15";
+    private static final int MODEL_BYTES = 41205931;
+    private static final String MODEL_SHA256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498";
+    private static final Object MODEL_LOCK = new Object();
+    static volatile String status = "off";
+    private static String wakeToken;
+    private static long wakeExpires;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable stopAfterWindow = this::stopSelf;
+    private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor();
+    private Model model;
+    private Recognizer recognizer;
+    private SpeechService listener;
+    private boolean destroyed;
+
+    static boolean consumeWake(Intent intent) {
+        if (intent == null || wakeToken == null || System.currentTimeMillis() >= wakeExpires ||
+            !wakeToken.equals(intent.getStringExtra(WAKE_TOKEN))) return false;
+        wakeToken = null;
+        return true;
+    }
+
+    static void clearWake(android.content.Context context) {
+        wakeToken = null;
+        context.getSystemService(NotificationManager.class).cancel(ALERT_NOTICE);
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null || STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if ("preparing".equals(status) || "listening".equals(status)) return START_NOT_STICKY;
+        NotificationManager notifications = getSystemService(NotificationManager.class);
+        notifications.createNotificationChannel(new NotificationChannel(LISTEN_CHANNEL, "Background listening", NotificationManager.IMPORTANCE_LOW));
+        notifications.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, "Assistant wake phrase", NotificationManager.IMPORTANCE_HIGH));
+        clearWake(this);
+        try {
+            Notification notice = ongoing("Preparing the offline wake phrase…");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startForeground(LISTEN_NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            else startForeground(LISTEN_NOTICE, notice);
+        } catch (RuntimeException error) {
+            status = "unavailable";
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (notifications.getNotificationChannel(LISTEN_CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE ||
+            notifications.getNotificationChannel(ALERT_CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) {
+            fail("notifications_off");
+            return START_NOT_STICKY;
+        }
+        status = "preparing";
+        main.postDelayed(stopAfterWindow, 30 * 60_000L);
+        worker.execute(() -> {
+            try {
+                File modelDirectory;
+                synchronized (MODEL_LOCK) {
+                    if (Thread.currentThread().isInterrupted()) return;
+                    modelDirectory = prepareModel();
+                }
+                try {
+                    Model loaded = new Model(modelDirectory.getPath());
+                    main.post(() -> startDetector(loaded));
+                } catch (IOException error) {
+                    Files.deleteIfExists(new File(modelDirectory, ".ready").toPath());
+                    throw error;
+                }
+            } catch (Exception error) {
+                main.post(() -> { if (!destroyed) fail("model_error"); });
+            }
+        });
+        return START_NOT_STICKY;
+    }
+
+    private Notification ongoing(String text) {
+        Intent stop = new Intent(this, GitGudWakeService.class).setAction(STOP);
+        var action = PendingIntent.getService(this, LISTEN_NOTICE, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this, LISTEN_CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("GitGud background listening").setContentText(text).setOngoing(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .addAction(new Notification.Action.Builder(null, "Stop", action).build()).build();
+    }
+
+    private void startDetector(Model loaded) {
+        if (destroyed) { loaded.close(); return; }
+        model = loaded;
+        try {
+            recognizer = new Recognizer(model, 16000f, "[\"hey git good\", \"hey get good\", \"[unk]\"]");
+            listener = new SpeechService(recognizer, 16000f);
+            if (!listener.startListening(this)) { fail("unavailable"); return; }
+            status = "listening";
+            getSystemService(NotificationManager.class).notify(LISTEN_NOTICE, ongoing("Say “Hey GitGud” to call the assistant."));
+        } catch (Exception error) {
+            fail("unavailable");
+        }
+    }
+
+    private File prepareModel() throws Exception {
+        File parent = new File(getNoBackupFilesDir(), "assistant-wake-v1");
+        File installed = new File(parent, MODEL_NAME);
+        if (new File(installed, ".ready").isFile()) return installed;
+        Files.createDirectories(parent.toPath());
+        File archive = new File(parent, "model.download");
+        HttpsURLConnection network = (HttpsURLConnection) new URL(
+            "https://alphacephei.com/vosk/models/" + MODEL_NAME + ".zip").openConnection();
+        network.setConnectTimeout(10000);
+        network.setReadTimeout(15000);
+        network.setInstanceFollowRedirects(false);
+        var digest = MessageDigest.getInstance("SHA-256");
+        try {
+            if (network.getResponseCode() != 200) throw new IOException("Model unavailable");
+            long copied = 0;
+            try (var in = network.getInputStream(); var out = Files.newOutputStream(archive.toPath())) {
+                byte[] buffer = new byte[16384];
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted() || (copied += count) > MODEL_BYTES) throw new IOException("Download stopped");
+                    digest.update(buffer, 0, count);
+                    out.write(buffer, 0, count);
+                }
+            }
+            var hash = new StringBuilder();
+            for (byte item : digest.digest()) hash.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
+            if (copied != MODEL_BYTES || !MODEL_SHA256.contentEquals(hash)) throw new IOException("Model verification failed");
+            try (var zip = new ZipInputStream(Files.newInputStream(archive.toPath()))) {
+                java.util.zip.ZipEntry entry;
+                while ((entry = zip.getNextEntry()) != null) {
+                    if (Thread.currentThread().isInterrupted()) throw new IOException("Unpack stopped");
+                    var path = parent.toPath().resolve(entry.getName()).normalize();
+                    if (!path.startsWith(installed.toPath())) throw new IOException("Unexpected model path");
+                    if (entry.isDirectory()) Files.createDirectories(path);
+                    else {
+                        Files.createDirectories(path.getParent());
+                        Files.copy(zip, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+            Files.createFile(new File(installed, ".ready").toPath());
+            return installed;
+        } finally {
+            network.disconnect();
+            Files.deleteIfExists(archive.toPath());
+        }
+    }
+
+    @Override public void onResult(String result) {
+        if (destroyed || !"listening".equals(status)) return;
+        try {
+            String text = new JSONObject(result).optString("text");
+            if (!PHRASE.equals(text) && !"hey get good".equals(text)) return;
+        } catch (org.json.JSONException error) { return; }
+        wakeToken = UUID.randomUUID().toString();
+        wakeExpires = System.currentTimeMillis() + 120_000L;
+        Intent launch = new Intent(this, MainActivity.class).putExtra(WAKE_TOKEN, wakeToken);
+        var open = PendingIntent.getActivity(this, ALERT_NOTICE, launch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification notice = new Notification.Builder(this, ALERT_CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("GitGud heard you").setContentText("Tap to speak to your assistant.")
+            .setContentIntent(open).setAutoCancel(true).setTimeoutAfter(120_000L).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+        getSystemService(NotificationManager.class).notify(ALERT_NOTICE, notice);
+        stopSelf();
+    }
+
+    @Override public void onPartialResult(String result) {}
+    @Override public void onFinalResult(String result) {}
+    @Override public void onError(Exception error) { if (!destroyed) fail("unavailable"); }
+    @Override public void onTimeout() { stopSelf(); }
+    private void fail(String reason) { status = reason; stopSelf(); }
+    @Override public void onTaskRemoved(Intent rootIntent) { stopSelf(); }
+    @Override public IBinder onBind(Intent intent) { return null; }
+
+    @Override public void onDestroy() {
+        destroyed = true;
+        main.removeCallbacks(stopAfterWindow);
+        worker.shutdownNow();
+        if (listener != null) { listener.stop(); listener.shutdown(); }
+        if (recognizer != null) recognizer.close();
+        if (model != null) model.close();
+        if ("listening".equals(status) || "preparing".equals(status)) status = "off";
+        super.onDestroy();
+    }
+}

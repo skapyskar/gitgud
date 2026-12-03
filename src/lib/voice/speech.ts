@@ -7,9 +7,18 @@ const speech = registerPlugin<{
   stop(): Promise<void>;
   speak(options: { text: string }): Promise<void>;
   stopSpeaking(): Promise<void>;
+  startWake(): Promise<void>;
+  stopWake(): Promise<void>;
+  wakeState(): Promise<{ status: string; openedFromWake: boolean }>;
 }>("GitGudSpeech");
 
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking" | "error";
+export const androidWake = {
+  supported: () => Capacitor.getPlatform() === "android",
+  start: () => speech.startWake(),
+  stop: () => speech.stopWake(),
+  state: () => speech.wakeState(),
+};
 
 export function isSpeechRecognitionSupported(): boolean {
   if (Capacitor.getPlatform() === "android") return true;
@@ -88,16 +97,22 @@ export function startListening(
   };
 }
 
-export function speakText(text: string): void {
+let finishBrowserSpeech: (() => void) | undefined;
+
+export function speakText(text: string): Promise<void> {
   if (Capacitor.getPlatform() === "android") {
-    void speech.speak({ text: text.slice(0, 4000) }).catch(() => {});
-    return;
+    return speech.speak({ text: text.slice(0, 4000) });
   }
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.rate = 1.05;
-  window.speechSynthesis.speak(utter);
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.reject(new Error("Speech output unavailable"));
+  stopSpeaking();
+  return new Promise((resolve, reject) => {
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 1.05;
+    finishBrowserSpeech = () => { finishBrowserSpeech = undefined; reject(new Error("Speech stopped")); };
+    utter.onend = () => { finishBrowserSpeech = undefined; resolve(); };
+    utter.onerror = () => { finishBrowserSpeech = undefined; reject(new Error("Speech output unavailable")); };
+    window.speechSynthesis.speak(utter);
+  });
 }
 
 export function stopSpeaking(): void {
@@ -106,5 +121,6 @@ export function stopSpeaking(): void {
     return;
   }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  finishBrowserSpeech?.();
   window.speechSynthesis.cancel();
 }
