@@ -320,6 +320,21 @@ try {
     assert.equal(synced.tasks.filter(task => task.title === "Duplicate title" && !task.isCompleted).length, 2);
     assert.equal(synced.tasks.some(task => task.title === "Assistant renamed test"), false);
     assert.equal(synced.tasks.find(task => task.title === "Read nightly")?.type, "WEEKLY");
+    const longPrompt = "x".repeat(4996) + " end";
+    const atLimit = await web.request.post("/api/assistant/chat", { headers, data: { message: longPrompt } });
+    assert.equal(atLimit.status(), 200);
+    const oversized = await web.request.post("/api/assistant/chat", { headers, data: { message: longPrompt + "!" } });
+    assert.equal(oversized.status(), 400);
+    assert.match((await oversized.json()).error, /5,000/);
+    await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant" }).click();
+    await assistant.getByLabel("Use online AI for other requests").check();
+    assert.equal(await field.getAttribute("maxlength"), "5000");
+    const outgoing = assistant.waitForRequest("**/api/assistant/chat");
+    await field.fill(longPrompt);
+    await field.press("Enter");
+    const payload = (await outgoing).postDataJSON();
+    assert.equal(payload.message, longPrompt);
+    assert.equal(payload.history.length, 3);
   } finally {
     await web.setOffline(false);
     await assistant.close();

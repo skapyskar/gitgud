@@ -1,6 +1,7 @@
 import { TaskDomainError } from "../services/taskService";
 import { ASSISTANT_TOOLS, executeAssistantTool, type SceneContext } from "./tools";
 import { DEFAULT_OPENROUTER_MODEL } from "./openRouterModels";
+import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "./chatLimits";
 
 export interface ConversationTurn {
   role: "user" | "assistant";
@@ -42,7 +43,8 @@ export async function runAssistantTurn(
     return { reply: "Connect an OpenRouter key in Assistant to use online AI.", toolResults };
   }
   history = history.filter(h => h && ["user", "assistant"].includes(h.role) && typeof h.content === "string")
-    .slice(-8).map(h => ({ role: h.role, content: h.content.slice(0, 2000) }));
+    .slice(-ASSISTANT_HISTORY_MAX_MESSAGES)
+    .map(h => ({ role: h.role, content: h.content.slice(0, ASSISTANT_MESSAGE_MAX_LENGTH) }));
 
   // Ground the turn with the current scene
   const sceneData = await executeAssistantTool(userId, "get_scene", {}, scene);
@@ -62,7 +64,7 @@ export async function runAssistantTurn(
     const endpoint = openRouter ? "https://openrouter.ai/api/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
     const messages: Array<Record<string, unknown>> = [
       { role: "system", content: SYSTEM_PROMPT },
-      ...history.slice(-8).map((h) => ({ role: h.role, content: h.content })),
+      ...history,
       { role: "user", content: `<scene>${JSON.stringify(sceneData.result)}</scene>\nUser request: ${userMessage}` },
     ];
     const tools = ASSISTANT_TOOLS.map((t) => ({
@@ -141,7 +143,7 @@ export async function runAssistantTurn(
   if (provider === "gemini") {
     const model = process.env.AI_MODEL ?? "gemini-2.5-flash";
     const contents: Array<Record<string, unknown>> = [
-      ...history.slice(-8).map((h) => ({
+      ...history.map((h) => ({
         role: h.role === "assistant" ? "model" : "user",
         parts: [{ text: h.content }],
       })),

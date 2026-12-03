@@ -228,13 +228,22 @@ try {
     assert.match(rejectedConnection.reply, /Replace it/);
     assert.equal(personalCalls, 1);
     assert.ok(!JSON.stringify(rejectedConnection).includes(ownKey));
+    const longPrompt = "x".repeat(4996) + " end";
+    const history = [
+      { role: "user", content: "Older question" },
+      { role: "assistant", content: "First retained reply" },
+      { role: "user", content: longPrompt },
+      { role: "assistant", content: "Most recent reply" },
+    ];
     globalThis.fetch = async (_url, options) => {
       const request = JSON.parse(options.body);
       assert.equal(request.model, credentials.model);
       assert.ok(request.tools.length > 0);
+      assert.deepEqual(request.messages.slice(1, -1), history.slice(-3));
+      assert.ok(request.messages.at(-1).content.endsWith(longPrompt));
       return Response.json({ choices: [{ message: { content: "Take a short break." } }] });
     };
-    assert.equal((await runAssistantTurn(user.id, "Give me a focus tip", scene, [], credentials)).reply, "Take a short break.");
+    assert.equal((await runAssistantTurn(user.id, longPrompt, scene, history, credentials)).reply, "Take a short break.");
     const paid = openRouterCredentials(user.id, { ...connection, model: "openai/gpt-4o-mini" });
     globalThis.fetch = async (_url, options) => {
       assert.equal(JSON.parse(options.body).model, "openai/gpt-4o-mini");

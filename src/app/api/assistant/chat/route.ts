@@ -5,6 +5,7 @@ import type { SceneContext } from "@/lib/assistant/tools";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/db";
 import { openRouterCredentials } from "@/lib/assistant/openRouterConnection";
+import { ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
 
 export async function POST(req: NextRequest) {
   const auth = await requireUser();
@@ -29,6 +30,9 @@ export async function POST(req: NextRequest) {
 
   if (!body?.message || typeof body.message !== "string") {
     return NextResponse.json({ error: "Message is required" }, { status: 400 });
+  }
+  if (body.message.length > ASSISTANT_MESSAGE_MAX_LENGTH) {
+    return NextResponse.json({ error: "Keep your message to 5,000 characters or fewer." }, { status: 400 });
   }
 
   const inputScene = body.scene;
@@ -55,7 +59,7 @@ export async function POST(req: NextRequest) {
   }
   const response = await runAssistantTurn(
     auth.user.id,
-    body.message.slice(0, 2000),
+    body.message,
     scene,
     Array.isArray(body.history) ? body.history : [],
     personal

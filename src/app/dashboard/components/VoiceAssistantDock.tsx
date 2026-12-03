@@ -7,6 +7,7 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
 import { androidWake, isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 import { normalizeUtterance, parseLocalCommand, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
+import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
 import { approveLocalDelete, runLocalTaskCommand, type DeleteProposal, type FollowUpOffer, type TaskChoice } from "./localAssistant";
 import OpenRouterSettings from "./OpenRouterSettings";
 
@@ -176,7 +177,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     if (!trimmed || busy.current) return;
     busy.current = true;
     setVoiceState("thinking");
-    const history = messages.slice(-8).map((m) => ({ role: m.role, content: m.text }));
+    const history = messages.slice(-ASSISTANT_HISTORY_MAX_MESSAGES).map((m) => ({ role: m.role, content: m.text }));
     setMessages((prev) => [...prev.map(message => message.choices || message.deleteProposal || message.offer ?
       { ...message, choices: undefined, deleteProposal: undefined, offer: undefined } : message),
       { role: "user", text: trimmed }]);
@@ -462,7 +463,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         <input
           type="text"
           value={input}
-          maxLength={2000}
+          maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
           onChange={(e) => setInput(e.target.value)}
           aria-label="Assistant command" placeholder="Ask or command..."
           className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-white placeholder-white/40 outline-none"
