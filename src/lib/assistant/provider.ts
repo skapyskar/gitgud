@@ -1,5 +1,6 @@
 import { TaskDomainError } from "../services/taskService";
 import { ASSISTANT_TOOLS, executeAssistantTool, type SceneContext } from "./tools";
+import type { OpenRouterModel } from "./openRouterModels";
 
 export interface ConversationTurn {
   role: "user" | "assistant";
@@ -16,7 +17,7 @@ const SYSTEM_PROMPT =
 
 async function requestProvider(url: string, init: RequestInit): Promise<Response | null> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+    return await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(15_000) });
   } catch {
     return null;
   }
@@ -30,13 +31,15 @@ export async function runAssistantTurn(
   userId: string,
   userMessage: string,
   scene: SceneContext,
-  history: ConversationTurn[] = []
+  history: ConversationTurn[] = [],
+  personal?: { apiKey: string; model: OpenRouterModel }
 ): Promise<AssistantResponse> {
-  const provider = process.env.AI_PROVIDER ?? "mock";
+  const provider = personal ? "openrouter" : process.env.AI_PROVIDER ?? "mock";
+  const apiKey = personal?.apiKey ?? process.env.AI_API_KEY;
   const toolResults: AssistantResponse["toolResults"] = [];
 
-  if (!["openai", "openrouter", "gemini"].includes(provider) || !process.env.AI_API_KEY) {
-    return { reply: "The assistant provider is not configured.", toolResults };
+  if (!["openai", "openrouter", "gemini"].includes(provider) || !apiKey) {
+    return { reply: "Connect an OpenRouter key in Assistant to use online AI.", toolResults };
   }
   history = history.filter(h => h && ["user", "assistant"].includes(h.role) && typeof h.content === "string")
     .slice(-8).map(h => ({ role: h.role, content: h.content.slice(0, 2000) }));
@@ -53,9 +56,9 @@ export async function runAssistantTurn(
     }
   }
 
-  if ((provider === "openai" || provider === "openrouter") && process.env.AI_API_KEY) {
+  if (provider === "openai" || provider === "openrouter") {
     const freeRouter = provider === "openrouter";
-    const model = freeRouter ? "openrouter/free" : process.env.AI_MODEL ?? "gpt-4o-mini";
+    const model = freeRouter ? personal?.model ?? "openrouter/free" : process.env.AI_MODEL ?? "gpt-4o-mini";
     const endpoint = freeRouter ? "https://openrouter.ai/api/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
     const messages: Array<Record<string, unknown>> = [
       { role: "system", content: SYSTEM_PROMPT },
@@ -72,12 +75,15 @@ export async function runAssistantTurn(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.AI_API_KEY}`,
+          Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({ model, messages, tools, tool_choice: "auto" }),
       });
       if (res?.status === 429 && freeRouter) {
         return { reply: "OpenRouter's free limit was reached. Review any completed actions before trying again.", toolResults };
+      }
+      if (personal && (res?.status === 401 || res?.status === 403)) {
+        return { reply: "OpenRouter rejected your key. Replace it in Assistant settings.", toolResults };
       }
       if (!res?.ok) break;
       const json = (await res.json().catch(() => null)) as null | {
@@ -120,7 +126,7 @@ export async function runAssistantTurn(
     }
   }
 
-  if (provider === "gemini" && process.env.AI_API_KEY) {
+  if (provider === "gemini") {
     const model = process.env.AI_MODEL ?? "gemini-2.5-flash";
     const contents: Array<Record<string, unknown>> = [
       ...history.slice(-8).map((h) => ({
@@ -143,7 +149,7 @@ export async function runAssistantTurn(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.AI_API_KEY },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
             contents,

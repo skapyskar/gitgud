@@ -1,0 +1,78 @@
+import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/api";
+import { prisma } from "@/lib/db";
+import { sealOpenRouterKey } from "@/lib/assistant/openRouterConnection";
+import { isOpenRouterModel } from "@/lib/assistant/openRouterModels";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+function json(data: object, status = 200) {
+  return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+async function authorize(req: Request) {
+  const auth = await requireUser();
+  if (auth.error) return auth.error;
+  if (req.headers.get("X-GitGud-Account") !== auth.user.id) return json({ error: "Session account changed. Sign in again." }, 403);
+  return auth.user.id;
+}
+
+const unavailable = () => json({ error: "OpenRouter settings are temporarily unavailable." }, 503);
+
+export async function GET(req: Request) {
+  const userId = await authorize(req);
+  if (typeof userId !== "string") return userId;
+  try {
+    const connection = await prisma.assistantConnection.findUnique({ where: { userId }, select: { model: true } });
+    return json({ connected: !!connection, model: connection?.model ?? null });
+  } catch {
+    return unavailable();
+  }
+}
+
+export async function PUT(req: Request) {
+  const userId = await authorize(req);
+  if (typeof userId !== "string") return userId;
+  if (!checkRateLimit(`assistant-connection:${userId}`, 6, 60_000).allowed) {
+    return json({ error: "Too many connection attempts. Try again in a minute." }, 429);
+  }
+  const body = await req.json().catch(() => null);
+  if (!isOpenRouterModel(body?.model)) return json({ error: "Choose a supported free model." }, 400);
+  if (body.apiKey !== undefined && (typeof body.apiKey !== "string" || !/^sk-or-[A-Za-z0-9_-]{20,200}$/.test(body.apiKey))) {
+    return json({ error: "Enter a valid OpenRouter API key." }, 400);
+  }
+  try {
+    if (body.apiKey === undefined) {
+      const updated = await prisma.assistantConnection.updateMany({ where: { userId }, data: { model: body.model } });
+      if (!updated.count) return json({ error: "Enter your OpenRouter API key first." }, 400);
+    } else {
+      const encryptedKey = sealOpenRouterKey(userId, body.apiKey);
+      const upstream = await fetch("https://openrouter.ai/api/v1/key", {
+        headers: { Authorization: `Bearer ${body.apiKey}` },
+        signal: AbortSignal.timeout(8000),
+        redirect: "error",
+        cache: "no-store",
+      });
+      if (upstream.status === 401 || upstream.status === 403) return json({ error: "OpenRouter rejected that key." }, 400);
+      if (!upstream.ok) return json({ error: "Could not verify the key with OpenRouter. Try again shortly." }, 502);
+      await prisma.assistantConnection.upsert({
+        where: { userId },
+        create: { userId, encryptedKey, model: body.model },
+        update: { encryptedKey, model: body.model },
+      });
+    }
+    return json({ connected: true, model: body.model });
+  } catch {
+    return unavailable();
+  }
+}
+
+export async function DELETE(req: Request) {
+  const userId = await authorize(req);
+  if (typeof userId !== "string") return userId;
+  try {
+    await prisma.assistantConnection.deleteMany({ where: { userId } });
+    return json({ connected: false, model: null });
+  } catch {
+    return unavailable();
+  }
+}

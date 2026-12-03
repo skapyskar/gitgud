@@ -8,6 +8,7 @@ import { Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
 import { androidWake, isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 import { normalizeUtterance, parseLocalCommand, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
 import { approveLocalDelete, runLocalTaskCommand, type DeleteProposal, type FollowUpOffer, type TaskChoice } from "./localAssistant";
+import OpenRouterSettings from "./OpenRouterSettings";
 
 interface Approval {
   approvalId: string;
@@ -408,6 +409,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       <label className="flex items-center gap-2 px-3 py-2 text-xs">
         <input type="checkbox" checked={onlineAI} onChange={event => setOnlineAI(event.target.checked)} /> Use online AI for other requests
       </label>
+      <OpenRouterSettings key={userId} userId={userId} onChange={setOnlineAI} />
       {onlineAI && <details className="px-3 py-2 text-xs"><summary>Available hours today</summary>
         <label>From <input type="time" value={availableFrom} onChange={e => setAvailableFrom(e.target.value)} /></label>
         <label> until <input type="time" value={availableUntil} onChange={e => setAvailableUntil(e.target.value)} /></label>

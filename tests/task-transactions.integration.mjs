@@ -193,6 +193,7 @@ try {
     if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
   }
   const oldModel = process.env.AI_MODEL;
+  const oldSecret = process.env.NEXTAUTH_SECRET;
   try {
     process.env.AI_PROVIDER = "openrouter";
     process.env.AI_API_KEY = "mock-provider-key";
@@ -203,11 +204,36 @@ try {
       return new Response(null, { status: 429 });
     };
     assert.match((await runAssistantTurn(user.id, "Show my tasks", scene)).reply, /free limit/);
+    process.env.NEXTAUTH_SECRET = "disposable-connection-tests-only";
+    const { sealOpenRouterKey, openRouterCredentials } = await jiti.import("../src/lib/assistant/openRouterConnection.ts");
+    const ownKey = "sk-or-v1-" + randomUUID().replaceAll("-", "");
+    const encryptedKey = sealOpenRouterKey(user.id, ownKey);
+    assert.ok(!encryptedKey.includes(ownKey));
+    assert.notEqual(sealOpenRouterKey(user.id, ownKey), encryptedKey);
+    const connection = await db.assistantConnection.create({ data: {
+      userId: user.id, model: "google/gemma-4-26b-a4b-it:free", encryptedKey,
+    } });
+    assert.throws(() => openRouterCredentials("different-account", connection));
+    assert.throws(() => openRouterCredentials(user.id, { ...connection, model: "paid-model-override" }));
+    const credentials = openRouterCredentials(user.id, connection);
+    let personalCalls = 0;
+    globalThis.fetch = async (url, options) => {
+      personalCalls++;
+      assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
+      assert.equal(JSON.parse(options.body).model, "google/gemma-4-26b-a4b-it:free");
+      assert.equal(options.headers.Authorization, "Bearer " + ownKey);
+      return new Response(null, { status: 401 });
+    };
+    const rejectedConnection = await runAssistantTurn(user.id, "Show my tasks", scene, [], credentials);
+    assert.match(rejectedConnection.reply, /Replace it/);
+    assert.equal(personalCalls, 1);
+    assert.ok(!JSON.stringify(rejectedConnection).includes(ownKey));
   } finally {
     globalThis.fetch = originalFetch;
     if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
     if (oldKey == null) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = oldKey;
     if (oldModel == null) delete process.env.AI_MODEL; else process.env.AI_MODEL = oldModel;
+    if (oldSecret == null) delete process.env.NEXTAUTH_SECRET; else process.env.NEXTAUTH_SECRET = oldSecret;
   }
   const expired = await ask({ taskId: weekly.id });
   await db.assistantActionLog.update({ where: { id: expired.result.approvalId }, data: { createdAt: new Date(0) } });

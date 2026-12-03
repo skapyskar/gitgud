@@ -3,6 +3,8 @@ import { requireUser } from "@/lib/api";
 import { runAssistantTurn, type ConversationTurn } from "@/lib/assistant/provider";
 import type { SceneContext } from "@/lib/assistant/tools";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { prisma } from "@/lib/db";
+import { openRouterCredentials } from "@/lib/assistant/openRouterConnection";
 
 export async function POST(req: NextRequest) {
   const auth = await requireUser();
@@ -41,11 +43,22 @@ export async function POST(req: NextRequest) {
     availability: start < end && end - start <= 86_400_000
       ? { start: new Date(start).toISOString(), end: new Date(end).toISOString() } : undefined,
   };
+  let personal: ReturnType<typeof openRouterCredentials> | undefined;
+  try {
+    const connection = await prisma.assistantConnection.findUnique({ where: { userId: auth.user.id } });
+    if (connection) personal = openRouterCredentials(auth.user.id, connection);
+  } catch (error) {
+    // Deployments still applying the additive migration can serve the existing shared provider.
+    if (!(error && typeof error === "object" && "code" in error && error.code === "P2021")) {
+      return NextResponse.json({ error: "Could not load your OpenRouter connection. Reconnect it in Assistant settings." }, { status: 503 });
+    }
+  }
   const response = await runAssistantTurn(
     auth.user.id,
     body.message.slice(0, 2000),
     scene,
-    Array.isArray(body.history) ? body.history : []
+    Array.isArray(body.history) ? body.history : [],
+    personal
   );
   return NextResponse.json({ success: true, ...response });
 }

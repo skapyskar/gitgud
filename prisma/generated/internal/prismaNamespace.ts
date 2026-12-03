@@ -406,6 +406,7 @@ export const ModelName = {
   VerificationToken: 'VerificationToken',
   SyncMutation: 'SyncMutation',
   AssistantActionLog: 'AssistantActionLog',
+  AssistantConnection: 'AssistantConnection',
   TaskTombstone: 'TaskTombstone'
 } as const
 
@@ -422,7 +423,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "taskChangeClock" | "taskChange" | "user" | "taskReward" | "task" | "dayLog" | "inventoryItem" | "fam" | "famMembership" | "famInvite" | "famGoal" | "famGoalVote" | "famAchievement" | "famActivity" | "famChallenge" | "famSeason" | "famDailyStat" | "account" | "session" | "verificationToken" | "syncMutation" | "assistantActionLog" | "taskTombstone"
+    modelProps: "taskChangeClock" | "taskChange" | "user" | "taskReward" | "task" | "dayLog" | "inventoryItem" | "fam" | "famMembership" | "famInvite" | "famGoal" | "famGoalVote" | "famAchievement" | "famActivity" | "famChallenge" | "famSeason" | "famDailyStat" | "account" | "session" | "verificationToken" | "syncMutation" | "assistantActionLog" | "assistantConnection" | "taskTombstone"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2054,6 +2055,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    AssistantConnection: {
+      payload: Prisma.$AssistantConnectionPayload<ExtArgs>
+      fields: Prisma.AssistantConnectionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AssistantConnectionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AssistantConnectionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>
+        }
+        findFirst: {
+          args: Prisma.AssistantConnectionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AssistantConnectionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>
+        }
+        findMany: {
+          args: Prisma.AssistantConnectionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>[]
+        }
+        create: {
+          args: Prisma.AssistantConnectionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>
+        }
+        createMany: {
+          args: Prisma.AssistantConnectionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AssistantConnectionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>[]
+        }
+        delete: {
+          args: Prisma.AssistantConnectionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>
+        }
+        update: {
+          args: Prisma.AssistantConnectionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>
+        }
+        deleteMany: {
+          args: Prisma.AssistantConnectionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AssistantConnectionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AssistantConnectionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>[]
+        }
+        upsert: {
+          args: Prisma.AssistantConnectionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AssistantConnectionPayload>
+        }
+        aggregate: {
+          args: Prisma.AssistantConnectionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAssistantConnection>
+        }
+        groupBy: {
+          args: Prisma.AssistantConnectionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AssistantConnectionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AssistantConnectionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AssistantConnectionCountAggregateOutputType> | number
+        }
+      }
+    }
     TaskTombstone: {
       payload: Prisma.$TaskTombstonePayload<ExtArgs>
       fields: Prisma.TaskTombstoneFieldRefs
@@ -2479,6 +2554,15 @@ export const AssistantActionLogScalarFieldEnum = {
 export type AssistantActionLogScalarFieldEnum = (typeof AssistantActionLogScalarFieldEnum)[keyof typeof AssistantActionLogScalarFieldEnum]
 
 
+export const AssistantConnectionScalarFieldEnum = {
+  userId: 'userId',
+  model: 'model',
+  encryptedKey: 'encryptedKey'
+} as const
+
+export type AssistantConnectionScalarFieldEnum = (typeof AssistantConnectionScalarFieldEnum)[keyof typeof AssistantConnectionScalarFieldEnum]
+
+
 export const TaskTombstoneScalarFieldEnum = {
   id: 'id',
   userId: 'userId',
@@ -2862,6 +2946,7 @@ export type GlobalOmitConfig = {
   verificationToken?: Prisma.VerificationTokenOmit
   syncMutation?: Prisma.SyncMutationOmit
   assistantActionLog?: Prisma.AssistantActionLogOmit
+  assistantConnection?: Prisma.AssistantConnectionOmit
   taskTombstone?: Prisma.TaskTombstoneOmit
 }
 

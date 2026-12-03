@@ -73,6 +73,7 @@ export const ModelName = {
   VerificationToken: 'VerificationToken',
   SyncMutation: 'SyncMutation',
   AssistantActionLog: 'AssistantActionLog',
+  AssistantConnection: 'AssistantConnection',
   TaskTombstone: 'TaskTombstone'
 } as const
 
@@ -402,6 +403,15 @@ export const AssistantActionLogScalarFieldEnum = {
 } as const
 
 export type AssistantActionLogScalarFieldEnum = (typeof AssistantActionLogScalarFieldEnum)[keyof typeof AssistantActionLogScalarFieldEnum]
+
+
+export const AssistantConnectionScalarFieldEnum = {
+  userId: 'userId',
+  model: 'model',
+  encryptedKey: 'encryptedKey'
+} as const
+
+export type AssistantConnectionScalarFieldEnum = (typeof AssistantConnectionScalarFieldEnum)[keyof typeof AssistantConnectionScalarFieldEnum]
 
 
 export const TaskTombstoneScalarFieldEnum = {

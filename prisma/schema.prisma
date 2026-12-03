@@ -131,6 +131,7 @@ model User {
   wonChallenges      FamChallenge[] @relation("ChallengeWinner")
   syncMutations      SyncMutation[]
   assistantLogs      AssistantActionLog[]
+  assistantConnection AssistantConnection?
   taskTombstones     TaskTombstone[]
 
   @@index([email])
@@ -482,6 +483,13 @@ model AssistantActionLog {
   createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+model AssistantConnection {
+  userId       String @id
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  model        String
+  encryptedKey String
 }
 
 model TaskTombstone {

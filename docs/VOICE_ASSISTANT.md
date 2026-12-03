@@ -14,6 +14,10 @@ Open **Assistant → Hey GitGud → Start background listening** while GitGud is
 
 ## Optional online AI
 
+In Assistant, open **OpenRouter settings**, choose Gemma 4 26B or the OpenRouter Free Router, enter your OpenRouter key, and save. The connection follows your signed-in account across web and Android. A personal connection takes precedence over the deployment default. Model changes can reuse the saved key. Replace or remove the key from the same panel. GitGud verifies a new key with OpenRouter and stores encrypted credentials server-side. Rotating the deployment’s `NEXTAUTH_SECRET` requires users to reconnect their keys.
+
+Operators upgrading an existing deployment must apply the `20261203000000_assistant_connection` migration with `npx prisma migrate deploy`. Credential storage uses the existing server-only `NEXTAUTH_SECRET`.
+
 Enable **Use online AI for other requests** in the dock to send unmatched requests to the authenticated assistant API. The shared dashboard sends a bounded scene and conversation tail. OpenAI Chat Completions and Gemini GenerateContent return tool calls through their native function protocols. The server validates names and arguments and executes allowed operations through the same task services used by sync. Provider failures leave the existing results visible.
 
 The assistant reads the selected task, task and progression context, up to 30 days of productivity history, and account Fam memberships. It can create and complete tasks. Edits, deletions, undo and schedule application return proposals. The user sees the exact proposed changes in the dock. Approval uses a separate account-bound endpoint. The stored action expires after five minutes, checks entity versions and commits the approved operations and consumption together.

@@ -50,6 +50,10 @@ try {
   assert.equal((await exchange.json()).userId, userId);
   assert.equal((await phone.request.post("/api/auth/mobile-exchange", { data: { code, verifier } })).status(), 401);
   const headers = { "X-GitGud-Account": userId };
+  const connectionPath = "/api/assistant/connection";
+  assert.equal((await web.request.get(connectionPath)).status(), 403);
+  assert.deepEqual(await (await web.request.get(connectionPath, { headers })).json(), { connected: false, model: null });
+  assert.equal((await web.request.put(connectionPath, { headers, data: { model: "paid-model" } })).status(), 400);
   const create = await web.request.post("/api/tasks/create", { data: {
     title: "Release gate", type: "DAILY", tier: "A", frequency: 2, scheduledDate: new Date().toISOString(),
   } });
@@ -210,6 +214,7 @@ try {
     headers: { "X-GitGud-Account": (await signInOther.json()).userId },
   })).json();
   assert.deepEqual(other.tasks, []);
+  assert.equal((await phone.request.delete(connectionPath, { headers })).status(), 403);
   assert.equal((await phone.request.post("/api/auth/credentials-login", { data: { username, password } })).status(), 200);
   await sync();
   assert.equal((await snapshot()).tasks.find(t => t.id === first)._pendingLocal, undefined);
@@ -242,6 +247,19 @@ try {
     await assistant.goto("/dashboard");
     await assistant.getByRole("button", { name: "Synced", exact: true }).waitFor();
     await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant" }).click();
+    await pool.query('INSERT INTO "AssistantConnection" ("userId", "model", "encryptedKey") VALUES ($1, $2, $3)',
+      [userId, "openrouter/free", "disposable-encrypted-fixture"]);
+    await assistant.getByText("OpenRouter settings", { exact: true }).click();
+    await assistant.getByText("OpenRouter settings · Connected", { exact: true }).waitFor();
+    await assistant.getByLabel("OpenRouter model").selectOption("google/gemma-4-26b-a4b-it:free");
+    await assistant.getByRole("button", { name: "Save OpenRouter settings" }).click();
+    await assistant.getByText("OpenRouter settings saved.", { exact: true }).waitFor();
+    assert.deepEqual(await (await web.request.get(connectionPath, { headers })).json(),
+      { connected: true, model: "google/gemma-4-26b-a4b-it:free" });
+    await assistant.getByRole("button", { name: "Remove key" }).click();
+    await assistant.getByText("OpenRouter key removed.", { exact: true }).waitFor();
+    assert.deepEqual(await (await web.request.get(connectionPath, { headers })).json(), { connected: false, model: null });
+    await assistant.getByText("OpenRouter settings", { exact: true }).click();
     await web.setOffline(true);
     async function command(input, reply) {
       const field = assistant.getByRole("textbox", { name: "Assistant command" });
