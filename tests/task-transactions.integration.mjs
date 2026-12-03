@@ -211,7 +211,7 @@ try {
     assert.ok(!encryptedKey.includes(ownKey));
     assert.notEqual(sealOpenRouterKey(user.id, ownKey), encryptedKey);
     const connection = await db.assistantConnection.create({ data: {
-      userId: user.id, model: "google/gemma-4-26b-a4b-it:free", encryptedKey,
+      userId: user.id, model: "nvidia/nemotron-3.5-lightning:free", encryptedKey,
     } });
     assert.throws(() => openRouterCredentials("different-account", connection));
     assert.throws(() => openRouterCredentials(user.id, { ...connection, model: "paid-model-override" }));
@@ -220,7 +220,7 @@ try {
     globalThis.fetch = async (url, options) => {
       personalCalls++;
       assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
-      assert.equal(JSON.parse(options.body).model, "google/gemma-4-26b-a4b-it:free");
+      assert.equal(JSON.parse(options.body).model, "nvidia/nemotron-3.5-lightning:free");
       assert.equal(options.headers.Authorization, "Bearer " + ownKey);
       return new Response(null, { status: 401 });
     };
@@ -228,6 +228,19 @@ try {
     assert.match(rejectedConnection.reply, /Replace it/);
     assert.equal(personalCalls, 1);
     assert.ok(!JSON.stringify(rejectedConnection).includes(ownKey));
+    globalThis.fetch = async (_url, options) => {
+      const request = JSON.parse(options.body);
+      assert.equal(request.model, credentials.model);
+      assert.ok(request.tools.length > 0);
+      return Response.json({ choices: [{ message: { content: "Take a short break." } }] });
+    };
+    assert.equal((await runAssistantTurn(user.id, "Give me a focus tip", scene, [], credentials)).reply, "Take a short break.");
+    const paid = openRouterCredentials(user.id, { ...connection, model: "openai/gpt-4o-mini" });
+    globalThis.fetch = async (_url, options) => {
+      assert.equal(JSON.parse(options.body).model, "openai/gpt-4o-mini");
+      return new Response(null, { status: 402 });
+    };
+    assert.match((await runAssistantTurn(user.id, "Give me a focus tip", scene, [], paid)).reply, /credits/);
   } finally {
     globalThis.fetch = originalFetch;
     if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;

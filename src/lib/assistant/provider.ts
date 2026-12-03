@@ -1,6 +1,6 @@
 import { TaskDomainError } from "../services/taskService";
 import { ASSISTANT_TOOLS, executeAssistantTool, type SceneContext } from "./tools";
-import type { OpenRouterModel } from "./openRouterModels";
+import { DEFAULT_OPENROUTER_MODEL } from "./openRouterModels";
 
 export interface ConversationTurn {
   role: "user" | "assistant";
@@ -32,7 +32,7 @@ export async function runAssistantTurn(
   userMessage: string,
   scene: SceneContext,
   history: ConversationTurn[] = [],
-  personal?: { apiKey: string; model: OpenRouterModel }
+  personal?: { apiKey: string; model: string }
 ): Promise<AssistantResponse> {
   const provider = personal ? "openrouter" : process.env.AI_PROVIDER ?? "mock";
   const apiKey = personal?.apiKey ?? process.env.AI_API_KEY;
@@ -57,9 +57,9 @@ export async function runAssistantTurn(
   }
 
   if (provider === "openai" || provider === "openrouter") {
-    const freeRouter = provider === "openrouter";
-    const model = freeRouter ? personal?.model ?? "openrouter/free" : process.env.AI_MODEL ?? "gpt-4o-mini";
-    const endpoint = freeRouter ? "https://openrouter.ai/api/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
+    const openRouter = provider === "openrouter";
+    const model = openRouter ? personal?.model ?? DEFAULT_OPENROUTER_MODEL : process.env.AI_MODEL ?? "gpt-4o-mini";
+    const endpoint = openRouter ? "https://openrouter.ai/api/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
     const messages: Array<Record<string, unknown>> = [
       { role: "system", content: SYSTEM_PROMPT },
       ...history.slice(-8).map((h) => ({ role: h.role, content: h.content })),
@@ -79,11 +79,23 @@ export async function runAssistantTurn(
         },
         body: JSON.stringify({ model, messages, tools, tool_choice: "auto" }),
       });
-      if (res?.status === 429 && freeRouter) {
-        return { reply: "OpenRouter's free limit was reached. Review any completed actions before trying again.", toolResults };
+      if (res?.status === 429 && openRouter) {
+        const limit = model === DEFAULT_OPENROUTER_MODEL || model.endsWith(":free") ? "free limit" : "rate limit";
+        return { reply: `OpenRouter's ${limit} was reached. Review any completed actions before trying again.`, toolResults };
       }
-      if (personal && (res?.status === 401 || res?.status === 403)) {
+      if (personal && res?.status === 401) {
         return { reply: "OpenRouter rejected your key. Replace it in Assistant settings.", toolResults };
+      }
+      if (personal && step === 0) {
+        if (res?.status === 400 || res?.status === 404) {
+          return { reply: "OpenRouter could not use this model. Check the model ID and choose a model that supports tool calling.", toolResults };
+        }
+        if (res?.status === 402) {
+          return { reply: "Check your OpenRouter credits and key spending limit, or choose a free model.", toolResults };
+        }
+        if (res?.status === 403) {
+          return { reply: "OpenRouter denied this request. Check your key permissions and provider settings.", toolResults };
+        }
       }
       if (!res?.ok) break;
       const json = (await res.json().catch(() => null)) as null | {

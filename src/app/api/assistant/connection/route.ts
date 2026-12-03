@@ -36,13 +36,14 @@ export async function PUT(req: Request) {
     return json({ error: "Too many connection attempts. Try again in a minute." }, 429);
   }
   const body = await req.json().catch(() => null);
-  if (!isOpenRouterModel(body?.model)) return json({ error: "Choose a supported free model." }, 400);
+  const model = typeof body?.model === "string" ? body.model.trim() : null;
+  if (!isOpenRouterModel(model)) return json({ error: "Enter an OpenRouter model ID in author/model format." }, 400);
   if (body.apiKey !== undefined && (typeof body.apiKey !== "string" || !/^sk-or-[A-Za-z0-9_-]{20,200}$/.test(body.apiKey))) {
     return json({ error: "Enter a valid OpenRouter API key." }, 400);
   }
   try {
     if (body.apiKey === undefined) {
-      const updated = await prisma.assistantConnection.updateMany({ where: { userId }, data: { model: body.model } });
+      const updated = await prisma.assistantConnection.updateMany({ where: { userId }, data: { model } });
       if (!updated.count) return json({ error: "Enter your OpenRouter API key first." }, 400);
     } else {
       const encryptedKey = sealOpenRouterKey(userId, body.apiKey);
@@ -56,11 +57,11 @@ export async function PUT(req: Request) {
       if (!upstream.ok) return json({ error: "Could not verify the key with OpenRouter. Try again shortly." }, 502);
       await prisma.assistantConnection.upsert({
         where: { userId },
-        create: { userId, encryptedKey, model: body.model },
-        update: { encryptedKey, model: body.model },
+        create: { userId, encryptedKey, model },
+        update: { encryptedKey, model },
       });
     }
-    return json({ connected: true, model: body.model });
+    return json({ connected: true, model });
   } catch {
     return unavailable();
   }

@@ -1,18 +1,19 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { OPENROUTER_MODELS, isOpenRouterModel, type OpenRouterModel } from "@/lib/assistant/openRouterModels";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { DEFAULT_OPENROUTER_MODEL, OPENROUTER_MODEL_MAX_LENGTH, isOpenRouterModel } from "@/lib/assistant/openRouterModels";
 
-type Status = { connected: boolean; model: OpenRouterModel | null };
+type Status = { connected: boolean; model: string | null };
 
 export default function OpenRouterSettings({ userId, onChange }: { userId: string; onChange: (connected: boolean) => void }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [model, setModel] = useState<OpenRouterModel>(OPENROUTER_MODELS[0].id);
+  const [model, setModel] = useState(DEFAULT_OPENROUTER_MODEL);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const keyInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const inFlight = useRef(false);
+  const modelHelp = useId();
 
   async function request(method: "GET" | "PUT" | "DELETE", apiKey?: string) {
     if (inFlight.current) return;
@@ -23,12 +24,12 @@ export default function OpenRouterSettings({ userId, onChange }: { userId: strin
       const response = await fetch("/api/assistant/connection", {
         method,
         headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
-        ...(method === "PUT" && { body: JSON.stringify({ model, ...(apiKey && { apiKey }) }) }),
+        ...(method === "PUT" && { body: JSON.stringify({ model: model.trim(), ...(apiKey && { apiKey }) }) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not update the OpenRouter connection.");
       const selected = isOpenRouterModel(data.model) ? data.model : null;
-      setModel(selected ?? OPENROUTER_MODELS[0].id);
+      setModel(selected ?? DEFAULT_OPENROUTER_MODEL);
       setStatus({ connected: data.connected === true, model: selected });
       if (method !== "GET") {
         onChange(data.connected === true);
@@ -64,13 +65,13 @@ export default function OpenRouterSettings({ userId, onChange }: { userId: strin
       <button type="button" className="chip r-md min-h-10 px-3" onClick={() => dialog.current?.close()}>Done</button>
     </div>
     <form onSubmit={save} className="grid gap-3 py-2 text-sm">
-      <label className="grid gap-1">OpenRouter model
-        <select className="chip r-md min-h-10 px-2" value={model} disabled={busy} onChange={event => {
-          if (isOpenRouterModel(event.target.value)) setModel(event.target.value);
-        }}>
-          {OPENROUTER_MODELS.map(option => <option value={option.id} key={option.id}>{option.label}</option>)}
-        </select>
+      <label className="grid gap-1">OpenRouter model ID
+        <input className="chip r-md min-h-10 px-2 text-base w-full" value={model}
+          onChange={event => setModel(event.target.value)} required disabled={busy}
+          autoComplete="off" spellCheck={false} autoCapitalize="none" maxLength={OPENROUTER_MODEL_MAX_LENGTH}
+          aria-describedby={modelHelp} placeholder="openrouter/free" />
       </label>
+      <p id={modelHelp} className="text-xs text-ink2">Use <code>openrouter/free</code> or a model with a <code>:free</code> suffix for free inference. Paid models can use your OpenRouter credits. Online requests send relevant GitGud context to the selected provider.</p>
       <label className="grid gap-1">{status?.connected ? "Replacement API key (optional)" : "OpenRouter API key"}
         <input ref={keyInput} className="chip r-md min-h-10 px-2 text-base" type="password"
           autoComplete="off" spellCheck={false} autoCapitalize="none" required={status?.connected === false}

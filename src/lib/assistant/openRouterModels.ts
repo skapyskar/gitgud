@@ -1,10 +1,7 @@
-export const OPENROUTER_MODELS = [
-  { id: "google/gemma-4-26b-a4b-it:free", label: "Gemma 4 26B (free)" },
-  { id: "openrouter/free", label: "OpenRouter Free Router" },
-] as const;
+export const DEFAULT_OPENROUTER_MODEL = "openrouter/free";
+export const OPENROUTER_MODEL_MAX_LENGTH = 200;
 
-export type OpenRouterModel = typeof OPENROUTER_MODELS[number]["id"];
-
-export function isOpenRouterModel(input: unknown): input is OpenRouterModel {
-  return OPENROUTER_MODELS.some(model => model.id === input);
+export function isOpenRouterModel(input: unknown): input is string {
+  return typeof input === "string" && input.length <= OPENROUTER_MODEL_MAX_LENGTH &&
+    /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*(?::[a-z0-9][a-z0-9._-]*)*$/i.test(input);
 }

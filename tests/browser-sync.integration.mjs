@@ -251,11 +251,17 @@ try {
       [userId, "openrouter/free", "disposable-encrypted-fixture"]);
     await assistant.getByRole("button", { name: "OpenRouter settings", exact: true }).click();
     await assistant.getByText("OpenRouter settings · Connected", { exact: true }).waitFor();
-    await assistant.getByLabel("OpenRouter model").selectOption("google/gemma-4-26b-a4b-it:free");
+    await assistant.getByLabel("OpenRouter model ID").fill("nvidia/nemotron-3.5-lightning:free");
     await assistant.getByRole("button", { name: "Save OpenRouter settings" }).click();
     await assistant.getByText("OpenRouter settings saved.", { exact: true }).waitFor();
     assert.deepEqual(await (await web.request.get(connectionPath, { headers })).json(),
-      { connected: true, model: "google/gemma-4-26b-a4b-it:free" });
+      { connected: true, model: "nvidia/nemotron-3.5-lightning:free" });
+    const { rows: [savedConnection] } = await pool.query('SELECT "encryptedKey" FROM "AssistantConnection" WHERE "userId" = $1', [userId]);
+    assert.equal(savedConnection.encryptedKey, "disposable-encrypted-fixture");
+    await assistant.getByRole("button", { name: "Done", exact: true }).click();
+    await assistant.getByRole("button", { name: "OpenRouter settings · Connected", exact: true }).click();
+    await assistant.getByLabel("OpenRouter model ID").waitFor();
+    assert.equal(await assistant.getByLabel("OpenRouter model ID").inputValue(), "nvidia/nemotron-3.5-lightning:free");
     await assistant.getByRole("button", { name: "Remove key" }).click();
     await assistant.getByText("OpenRouter key removed.", { exact: true }).waitFor();
     assert.deepEqual(await (await web.request.get(connectionPath, { headers })).json(), { connected: false, model: null });
