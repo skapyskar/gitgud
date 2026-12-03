@@ -43,6 +43,33 @@ try {
   const { approveChanges } = await jiti.import("../src/lib/assistant/approval.ts");
   const timetableUser = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
   try {
+    const { runAssistantTurn } = await jiti.import("../src/lib/assistant/provider.ts");
+    const liveFetch = globalThis.fetch;
+    let calls = 0;
+    try {
+      globalThis.fetch = async (_url, options) => {
+        calls++;
+        const payload = JSON.parse(options.body);
+        assert.ok(payload.tools.some(tool => tool.function.name === "preview_vellore_timetable"));
+        return Response.json({ choices: [{ message: { tool_calls: [{
+          id: "class-import", function: { name: "preview_vellore_timetable", arguments: '{"destination":"WEEKLY","tier":"S"}' },
+        }] } }] });
+      };
+      const userRequest = "All classes are s tier of importance get my time table set in habits on every day with venues: " + copied;
+      const turn = await runAssistantTurn(timetableUser.id, userRequest, { screen: "assistant" }, [],
+        { apiKey: "fake-test-key", model: "nvidia/nemotron-3.5-lightning:free" });
+      assert.equal(calls, 1);
+      const timetable = turn.toolResults.find(result => result.tool === "preview_vellore_timetable").result;
+      assert.equal(timetable.changes.length, 23);
+      assert.ok(timetable.changes.every(change => change.input.type === "WEEKLY" && change.input.tier === "S" && change.input.venue));
+      assert.equal(await db.task.count({ where: { userId: timetableUser.id } }), 0);
+      globalThis.fetch = async () => new Response(null, { status: 503 });
+      const failure = await runAssistantTurn(timetableUser.id, userRequest, { screen: "assistant" }, [],
+        { apiKey: "fake-test-key", model: "nvidia/nemotron-3.5-lightning:free" });
+      assert.match(failure.reply, /HTTP 503/);
+    } finally {
+      globalThis.fetch = liveFetch;
+    }
     const items = [
       { title: "History seminar", destination: "DAILY", tier: "B", venue: "Room 10", start: "2030-01-07T10:00+05:30", end: "2030-01-07T10:50+05:30" },
       { title: "Design lab", destination: "WEEKLY", tier: "A", start: "2030-01-07T11:00+05:30", end: "2030-01-07T12:40+05:30" },

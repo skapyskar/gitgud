@@ -44,3 +44,40 @@ export function velloreTimetableContext(text: string) {
   });
   return rows.length ? rows : null;
 }
+
+export function expandVelloreImport(
+  courses: NonNullable<ReturnType<typeof velloreTimetableContext>>,
+  destination: "DAILY" | "WEEKLY" | "BACKLOG",
+  defaultTier: string,
+  tiers: ReadonlyMap<string, string>,
+  selected: readonly string[] | undefined,
+  now: Date,
+) {
+  const today = new Date(now.toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" }) + "T00:00:00Z");
+  const mondayIndex = (today.getUTCDay() + 6) % 7;
+  const minute = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  return courses.filter(course => !selected || selected.includes(course.code)).flatMap(course => {
+    const blocks: Array<{ day: string; start: string; end: string }> = [];
+    const sorted = [...course.periods].sort((a, b) =>
+      (a.day ?? "").localeCompare(b.day ?? "") || (a.start ?? "").localeCompare(b.start ?? ""));
+    let previousWasLab = false;
+    for (const { day, start, end, slot } of sorted) {
+      if (!day || !start || !end) throw new Error(`Need the Vellore time for ${course.code} slot ${slot}.`);
+      const last = blocks.at(-1);
+      const isLab = /^L\d+$/.test(slot);
+      if (isLab && previousWasLab && last?.day === day && start >= last.end && minute(start) - minute(last.end) <= 1) {
+        last.end = end;
+      } else {
+        blocks.push({ day, start, end });
+      }
+      previousWasLab = isLab;
+    }
+    return blocks.flatMap(block => {
+      const offset = (days.indexOf(block.day) - mondayIndex + 7) % 7;
+      if (destination === "DAILY" && offset !== 0) return [];
+      const date = new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+      return [{ title: course.title, venue: course.venue, destination, tier: tiers.get(course.code) ?? defaultTier,
+        start: `${date}T${block.start}+05:30`, end: `${date}T${block.end}+05:30` }];
+    });
+  });
+}
