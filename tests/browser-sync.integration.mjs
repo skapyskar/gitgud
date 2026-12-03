@@ -397,7 +397,7 @@ try {
   const desktopNav = layoutPage.getByRole("navigation", { name: "Dashboard sections" });
   assert.deepEqual(await desktopNav.getByRole("button").allTextContents(), ["Overview", "Habits", "Backlog", "Fam"]);
   assert.equal(await layoutPage.getByRole("button", { name: "Analysis", exact: true }).count(), 0);
-  assert.ok(await layoutPage.locator(".desktop-top").evaluate(header => {
+  assert.ok(await desktopNav.locator("..").evaluate(header => {
     const nav = header.querySelector("nav").getBoundingClientRect();
     const account = header.querySelector(".desktop-account").getBoundingClientRect();
     return nav.right <= account.left && account.right <= header.getBoundingClientRect().right;
