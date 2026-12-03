@@ -10,7 +10,7 @@ import ScheduleTaskModal, { ScheduleValues } from "./ScheduleTaskModal";
 import TaskTimer from "./TaskTimer";
 import { completeTask, createTask, deleteTask, uncompleteTask, updateTask } from "./taskApi";
 import { tierBaseXP } from "@/lib/gamification";
-import { dayKey, dayStart, todayAt, todayDayIndex } from "@/lib/dates";
+import { dayKey, dayStart, todayAt, todayDayIndex, taskPeriodLabel } from "@/lib/dates";
 
 interface DailyBoardProps {
   dailyTasks: Task[];
@@ -97,10 +97,11 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
       ...todays.filter((t) => !t.isCompleted).map((task) => ({ task, isVirtualHabit: false })),
       ...habitItems,
     ].sort((a, b) => {
-      // Sort by deadline's time-of-day (stored dates may be from any calendar day).
+      // Weekly timetable references and deadlines can be anchored to a different date.
       const minutesOf = (t: Task) => {
-        if (!t.deadlineTime) return Infinity;
-        const d = new Date(t.deadlineTime);
+        const time = t.plannedStartTime ?? t.deadlineTime;
+        if (!time) return Infinity;
+        const d = new Date(time);
         return d.getHours() * 60 + d.getMinutes();
       };
       const at = minutesOf(a.task);
@@ -129,6 +130,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
       userId: "",
       title: values.title,
       description: null,
+      venue: values.venue || null,
       type: "DAILY",
       tier: values.tier,
       category: values.category,
@@ -160,6 +162,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
 
     const res = await createTask({
       title: values.title,
+      venue: values.venue || null,
       type: "DAILY",
       tier: values.tier,
       category: values.category,
@@ -273,6 +276,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
     const res = await updateTask({
       taskId: id,
       scheduledDate: dayStart().toISOString(),
+      venue: values.venue || null,
       tier: values.tier,
       category: values.category,
       deadlineTime: todayAt(values.deadlineTime).toISOString(),
@@ -328,6 +332,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-medium text-ink truncate">{task.title}</span>
+              {task.venue && <span className="text-xs text-ink2 truncate">{task.venue}</span>}
               {"_pendingLocal" in task && task._pendingLocal === true && <span className="text-xs text-ink3">Pending sync</span>}
               {isHabit && (
                 <span className="flex items-center gap-1 text-[10px] font-semibold text-hab bg-hab/10 ring-1 ring-inset ring-hab/30 rounded-full px-2 py-0.5">
@@ -339,6 +344,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
             <div className="flex items-center gap-2.5 mt-1.5 flex-wrap text-[11px]">
               <TierBadge tier={task.tier} />
               <span className="text-ink3">{task.category}</span>
+              {task.plannedStartTime && task.plannedEndTime && <span>{taskPeriodLabel(task.plannedStartTime, task.plannedEndTime)}</span>}
               {expired ? (
                 <span className="text-rosy font-bold">expired · 0 XP</span>
               ) : (
@@ -563,6 +569,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
           taskTitle={rescheduling.title}
           initial={{
             tier: rescheduling.tier,
+            venue: rescheduling.venue ?? "",
             category: rescheduling.category,
             frequency: rescheduling.frequency || 1,
             duration: rescheduling.allocatedDuration,

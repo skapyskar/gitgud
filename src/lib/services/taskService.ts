@@ -15,6 +15,7 @@ export interface CreateTaskInput {
   id?: string;
   title: string;
   description?: string | null;
+  venue?: string | null;
   type?: TaskType;
   tier?: TaskTier;
   category?: Category;
@@ -35,6 +36,7 @@ export interface UpdateTaskInput {
   expectedVersion?: number;
   title?: string;
   description?: string | null;
+  venue?: string | null;
   type?: TaskType;
   tier?: TaskTier;
   category?: Category;
@@ -108,6 +110,9 @@ export function seedTodayLog(userId: string, transaction?: TaskTransaction) {
 }
 
 export async function createTaskForUser(userId: string, input: CreateTaskInput, transaction?: TaskTransaction): Promise<Task> {
+  if (input.venue != null && (typeof input.venue !== "string" || input.venue.trim().length > 200)) {
+    throw new TaskDomainError("Venue must be 200 characters or fewer");
+  }
   const title = input.title?.trim().slice(0, 200);
   if (!title) {
     throw new TaskDomainError("Title is required", 400);
@@ -130,6 +135,7 @@ export async function createTaskForUser(userId: string, input: CreateTaskInput, 
         userId,
         title,
         description: input.description ?? null,
+        venue: input.venue?.trim() || null,
         type,
         tier,
         category,
@@ -199,6 +205,9 @@ async function adjustPossibleXP(tx: TaskTransaction, userId: string, date: Date,
 }
 
 export async function updateTaskForUser(userId: string, input: UpdateTaskInput, transaction?: TaskTransaction): Promise<Task> {
+  if (input.venue != null && (typeof input.venue !== "string" || input.venue.trim().length > 200)) {
+    throw new TaskDomainError("Venue must be 200 characters or fewer");
+  }
   return withTaskTransaction(userId, async (tx) => {
     const existing = await tx.task.findFirst({
       where: { id: input.taskId, userId },
@@ -241,6 +250,7 @@ export async function updateTaskForUser(userId: string, input: UpdateTaskInput, 
       data: {
         ...(input.title !== undefined && input.title.trim() ? { title: input.title.trim().slice(0, 200) } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.venue !== undefined ? { venue: input.venue?.trim() || null } : {}),
         ...(input.type !== undefined ? { type: input.type } : {}),
         ...(input.tier !== undefined ? { tier: input.tier, basePoints, xpWorth: basePoints } : {}),
         ...(input.category !== undefined ? { category: input.category } : {}),
@@ -489,6 +499,7 @@ export async function completeTaskForUser(
             templateId: source.id,
             title: source.title,
             description: source.description,
+            venue: source.venue,
             type: "DAILY",
             tier: source.tier,
             category: source.category,

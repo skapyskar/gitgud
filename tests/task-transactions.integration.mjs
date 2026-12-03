@@ -17,6 +17,54 @@ const { createTaskForUser, completeTaskForUser, uncompleteTaskForUser, deleteTas
 const { processTaskMutation } = await jiti.import("../src/lib/services/taskMutation.ts");
 const user = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
 try {
+  const { velloreTimetableContext } = await jiti.import("../src/lib/assistant/velloreTimetable.ts");
+  const rows = [
+    ["BCSE301L", "Software Engineering", "F2+TF2", "SJT423"],
+    ["BCSE301P", "Software Engineering Lab", "L27+L28", "SJT316"],
+    ["BCSE305L", "Embedded Systems", "A2+TA2", "SJT627"],
+    ["BCSE309L", "Cryptography and Network Security", "G2+TG2", "SJT602"],
+    ["BCSE309P", "Cryptography and Network Security Lab", "L3+L4", "SJT419"],
+    ["BCSE310L", "IoT Architectures and Protocols", "C2+TC2", "SJT408"],
+    ["BCSE311L", "Sensors and Actuator Devices", "D2", "SJT421"],
+    ["BCSE311P", "Sensors and Actuator Devices Lab", "L29+L30", "SJT516"],
+    ["BCSE313L", "Fundamentals of Fog and Edge Computing", "B2+TB2", "SJT505"],
+    ["BSTS302P", "Advanced Competitive Coding - II", "E2+TE2", "SJT508"],
+  ];
+  const copied = rows.map(([code, title, slots, venue]) =>
+    `${code} - ${title}\n\n( Theory Only )\n\nVL00000000001\n\n${slots} -\n\n${venue}\n\nRegistered and Approved`).join("\n\n");
+  const parsed = velloreTimetableContext(copied);
+  assert.equal(parsed.length, 10);
+  assert.deepEqual(parsed[1].periods, [
+    { slot: "L27", day: "Friday", start: "09:51", end: "10:40" },
+    { slot: "L28", day: "Friday", start: "10:41", end: "11:30" },
+  ]);
+  assert.equal(parsed.flatMap(course => course.periods).length, 26);
+  const { executeAssistantTool } = await jiti.import("../src/lib/assistant/tools.ts");
+  const { approveChanges } = await jiti.import("../src/lib/assistant/approval.ts");
+  const timetableUser = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+  try {
+    const items = [
+      { title: "History seminar", destination: "DAILY", tier: "B", venue: "Room 10", start: "2030-01-07T10:00+05:30", end: "2030-01-07T10:50+05:30" },
+      { title: "Design lab", destination: "WEEKLY", tier: "A", start: "2030-01-07T11:00+05:30", end: "2030-01-07T12:40+05:30" },
+      { title: "Study group", destination: "BACKLOG", tier: "C", start: "2030-01-08T08:00+05:30", end: "2030-01-08T08:30+05:30" },
+    ];
+    const preview = await executeAssistantTool(timetableUser.id, "preview_timetable", { items }, { screen: "overview" });
+    assert.equal(preview.result.changes.length, 3);
+    assert.equal(await db.task.count({ where: { userId: timetableUser.id } }), 0);
+    await assert.rejects(approveChanges(user.id, preview.result.approvalId));
+    assert.deepEqual(await approveChanges(timetableUser.id, preview.result.approvalId), { appliedCount: 3 });
+    await assert.rejects(approveChanges(timetableUser.id, preview.result.approvalId));
+    await assert.rejects(executeAssistantTool(timetableUser.id, "preview_timetable", {
+      items: [{ ...items[0], end: "2030-01-07T09:50+05:30" }],
+    }, { screen: "overview" }));
+    const imported = await db.task.findMany({ where: { userId: timetableUser.id }, orderBy: { plannedStartTime: "asc" } });
+    assert.deepEqual(imported.map(task => [task.type, task.tier, task.venue, task.repeatDays]), [
+      ["DAILY", "B", "Room 10", null], ["WEEKLY", "A", null, "1"], ["BACKLOG", "C", null, null],
+    ]);
+    assert.equal(imported[0].plannedStartTime.toISOString(), "2030-01-07T04:30:00.000Z");
+  } finally {
+    await db.user.delete({ where: { id: timetableUser.id } });
+  }
   const { issueMobileCode, exchangeMobileCode } = await jiti.import("../src/lib/mobile-auth.ts");
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -48,11 +96,12 @@ try {
   assert.equal(log.totalXP, 150);
   const undos = await Promise.allSettled([1, 2].map(() => uncompleteTaskForUser(user.id, task.id)));
   assert.equal(undos.filter(r => r.status === "fulfilled").length, 1);
-  const weekly = await create("Weekly", { type: "WEEKLY", frequency: 2 });
+  const weekly = await create("Weekly", { type: "WEEKLY", frequency: 2, venue: " SJT316 " });
   await Promise.all([1, 2].map(() => completeTaskForUser(user.id, weekly.id)));
   const instances = await db.task.findMany({ where: { userId: user.id, templateId: weekly.id } });
   assert.equal(instances.length, 1);
   assert.equal(instances[0].completedFrequency, 2);
+  assert.equal(instances[0].venue, "SJT316");
   assert.equal(instances[0].finalPoints, 70);
   const mutation = {
     clientMutationId: randomUUID(), operation: "COMPLETE_TASK", entityType: "TASK",
@@ -114,8 +163,6 @@ try {
     await pool.query(`ALTER TABLE "SyncMutation" DROP CONSTRAINT "${constraint}"`);
   }
   assert.equal((await processTaskMutation(user.id, candidate)).status, "APPLIED");
-  const { executeAssistantTool } = await jiti.import("../src/lib/assistant/tools.ts");
-  const { approveChanges } = await jiti.import("../src/lib/assistant/approval.ts");
   const scene = { screen: "overview" };
   const quest = await executeAssistantTool(user.id, "create_task", { title: "Assistant daily quest", frequency: 2 }, scene);
   assert.ok(quest.ok && quest.result.scheduledDate);

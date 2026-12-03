@@ -1,6 +1,7 @@
-import { withTaskTransaction, deleteTaskForUser, updateTaskForUser, uncompleteTaskForUser,
+import { withTaskTransaction, createTaskForUser, deleteTaskForUser, updateTaskForUser, uncompleteTaskForUser,
   TaskDomainError, type UpdateTaskInput } from "../services/taskService";
 import type { Prisma } from "../../../prisma/generated/client";
+import { timetableTasks } from "./timetable";
 
 type Change =
   | { kind: "delete"; taskId: string }
@@ -47,8 +48,15 @@ export function proposeChanges(userId: string, changes: Change[], undoLogId?: st
 export function approveChanges(userId: string, approvalId: string) {
   return withTaskTransaction(userId, async tx => {
     const row = await tx.assistantActionLog.findFirst({ where: { id: approvalId, userId,
-      toolName: "pending_approval", undone: false, createdAt: { gt: new Date(Date.now() - 300_000) } } });
+      toolName: { in: ["pending_approval", "pending_timetable"] }, undone: false,
+      createdAt: { gt: new Date(Date.now() - 300_000) } } });
     if (!row) throw new TaskDomainError("Approval unavailable or expired", 409);
+    if (row.toolName === "pending_timetable") {
+      const tasks = timetableTasks(row.argsJson);
+      for (const task of tasks) await createTaskForUser(userId, task, tx);
+      await tx.assistantActionLog.update({ where: { id: row.id }, data: { undone: true, toolName: "approved" } });
+      return { appliedCount: tasks.length };
+    }
     const proposal = row.argsJson as unknown as Proposal;
     const current = await validateChanges(tx, userId, proposal.changes);
     if (current.some((c, i) => c.version !== proposal.changes[i].version)) {
@@ -66,5 +74,18 @@ export function approveChanges(userId: string, approvalId: string) {
     }
     await tx.assistantActionLog.update({ where: { id: row.id }, data: { undone: true, toolName: "approved" } });
     return { appliedCount: current.length };
+  });
+}
+
+export function proposeTimetable(userId: string, items: unknown) {
+  const tasks = timetableTasks(items);
+  return withTaskTransaction(userId, async tx => {
+    const row = await tx.assistantActionLog.create({ data: {
+      userId, toolName: "pending_timetable", argsJson: JSON.parse(JSON.stringify(items)),
+    } });
+    return { approvalId: row.id, requiresConfirmation: true,
+      changes: tasks.map(({ title, type, tier, venue, plannedStartTime, plannedEndTime }) => ({
+        kind: "timetable", title, input: { type, tier, venue, start: plannedStartTime, end: plannedEndTime },
+      })) };
   });
 }

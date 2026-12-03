@@ -151,6 +151,7 @@ export const TaskScalarFieldEnum = {
   userId: 'userId',
   title: 'title',
   description: 'description',
+  venue: 'venue',
   type: 'type',
   tier: 'tier',
   category: 'category',

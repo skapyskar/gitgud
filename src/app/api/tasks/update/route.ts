@@ -27,6 +27,7 @@ export async function PATCH(request: Request) {
       taskId,
       expectedVersion: typeof expectedVersion === "number" ? expectedVersion : undefined,
       title: typeof body.title === "string" ? body.title : undefined,
+      venue: body.venue,
       type: type && TYPES.includes(type) ? type : undefined,
       tier: tier && TIERS.includes(tier) ? tier : undefined,
       category: category && CATEGORIES.includes(category) ? category : undefined,

@@ -1,5 +1,5 @@
 import { planWithinWindow, type TimeWindow } from "./schedule";
-import { proposeChanges } from "./approval";
+import { proposeChanges, proposeTimetable } from "./approval";
 import { Prisma } from "../../../prisma/generated/client";
 import { prisma } from "@/lib/db";
 import { dayLogKey, dayStart } from "@/lib/dates";
@@ -33,6 +33,19 @@ export interface ToolSchema {
 
 export const ASSISTANT_TOOLS: ToolSchema[] = [
   {
+    name: "preview_timetable",
+    description: "Preview adding a timetable. Use one entry per period and preserve its venue. DAILY goes to a dated task, WEEKLY repeats on that weekday, BACKLOG goes to Dump.",
+    parameters: { type: "object", required: ["items"], properties: { items: { type: "array", items: {
+      type: "object", required: ["title", "destination", "tier", "start", "end"], properties: {
+        title: { type: "string" }, venue: { type: "string" },
+        destination: { type: "string", enum: ["DAILY", "WEEKLY", "BACKLOG"] },
+        tier: { type: "string", enum: ["S", "A", "B", "C"] },
+        start: { type: "string", description: "ISO timestamp with UTC offset, using the timetable's local date and time." },
+        end: { type: "string", description: "ISO timestamp with UTC offset on the same local date." },
+      },
+    } } } },
+  },
+  {
     name: "get_scene",
     description: "Get current user stats, tasks, habits, and active screen context.",
     parameters: { type: "object", properties: {} },
@@ -49,6 +62,7 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
       type: "object",
       properties: {
         title: { type: "string", description: "Task title" },
+        venue: { type: "string", description: "Optional location or venue" },
         type: { type: "string", enum: ["DAILY", "BACKLOG", "WEEKLY"] },
         tier: { type: "string", enum: ["S", "A", "B", "C"] },
         category: { type: "string", enum: ["DEV", "ACADEMICS", "HEALTH", "LIFE"] },
@@ -69,6 +83,7 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
       properties: {
         taskId: { type: "string" },
         title: { type: "string" },
+        venue: { type: "string", description: "Location or venue" },
         type: { type: "string", enum: ["DAILY", "BACKLOG", "WEEKLY"] },
         tier: { type: "string", enum: ["S", "A", "B", "C"] },
         scheduledDate: { type: "string", description: "ISO date string" },
@@ -218,6 +233,8 @@ export async function executeAssistantTool(
       (args.repeatDays !== undefined && !/^[0-6](,[0-6]){0,6}$/.test(String(args.repeatDays))) ||
       Number(args.frequency) > 50) return { ok: false, result: { error: "Invalid task schedule or repetition count" } };
   switch (toolName) {
+    case "preview_timetable":
+      return { ok: true, result: await proposeTimetable(userId, args.items) };
     case "get_scene": {
       const today = dayStart();
       const [user, pendingTasks, completedTasks, selectedTask] = await Promise.all([

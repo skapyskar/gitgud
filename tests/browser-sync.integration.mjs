@@ -335,6 +335,15 @@ try {
     const payload = (await outgoing).postDataJSON();
     assert.equal(payload.message, longPrompt);
     assert.equal(payload.history.length, 3);
+    await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Analysis" }).click();
+    await assistant.getByRole("heading", { name: "Analysis" }).waitFor();
+    await assistant.getByRole("progressbar", { name: "Progress to next level" }).waitFor();
+    await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Tasks", exact: true }).click();
+    await assistant.getByRole("button", { name: "Habits", exact: true }).click();
+    await assistant.getByLabel("New task title").fill("Venue test habit");
+    await assistant.getByLabel("New task venue").fill("SJT423");
+    await assistant.getByRole("button", { name: "Add", exact: true }).click();
+    await assistant.getByText("SJT423", { exact: true }).waitFor();
   } finally {
     await web.setOffline(false);
     await assistant.close();

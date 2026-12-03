@@ -670,8 +670,8 @@ html[data-skin="aurora"][data-mode="dark"] .mobile-entry {
 .mobile-mark { width: 2.15rem; height: 2.15rem; margin-right: .48rem; flex: none; background: url('/icon.svg') center / contain no-repeat; }
 .mobile-avatar { border-radius: .78rem; border: 1px solid var(--mobile-outline); color: var(--acc); background: var(--mobile-surface-raised); }
 .mobile-screen { width: min(100%, 42rem); margin-inline: auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .7rem; padding: 1rem; }
-.mobile-screen[data-view="settings"], .mobile-screen[data-view="progress"] { overflow-y: auto; }
-.mobile-screen[data-view="settings"] > *, .mobile-screen[data-view="progress"] > * { flex-shrink: 0; }
+.mobile-screen:is([data-view="settings"], [data-view="progress"], [data-view="analysis"]) { overflow-y: auto; }
+.mobile-screen:is([data-view="settings"], [data-view="progress"], [data-view="analysis"]) > * { flex-shrink: 0; }
 .mobile-page-title { margin-bottom: .12rem; }
 .mobile-display { font-family: var(--font-head-active, system-ui), system-ui, sans-serif; font-size: clamp(2rem, 7.75vw, 2.6rem); font-weight: 800; line-height: 1.03; letter-spacing: -.065em; }
 .mobile-date { color: var(--ink2); font-size: .75rem; font-weight: 650; margin-bottom: .3rem; }
@@ -706,7 +706,7 @@ html[data-skin="aurora"][data-mode="dark"] .mobile-entry {
 .mobile-segments { padding:.2rem; gap:.2rem; background: var(--mobile-surface); border: 1px solid var(--mobile-outline); border-radius:.95rem; }
 .mobile-segments button { background:transparent; border-color:transparent; color:var(--ink2); }
 .mobile-segments button[aria-pressed="true"] { background:var(--mobile-surface-raised); color:var(--acc); }
-.mobile-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .18rem; border-top: 1px solid var(--mobile-outline); padding-inline:.6rem; }
+.mobile-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .18rem; border-top: 1px solid var(--mobile-outline); padding-inline:.35rem; }
 .mobile-tab { min-height: 48px; display: grid; place-content: center; justify-items: center; gap: .16rem; color: var(--ink2); font-size: .67rem; font-weight: 650; }
 .mobile-tab-icon { display:grid; place-items:center; width:2.55rem; height:1.75rem; border-radius:.72rem; }
 .mobile-tab[aria-current="page"] { color: var(--acc); }

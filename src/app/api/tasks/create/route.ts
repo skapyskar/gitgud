@@ -22,6 +22,7 @@ export async function POST(request: Request) {
     const task = await createTaskForUser(user.id, {
       id: typeof body.id === "string" ? body.id : undefined,
       title,
+      venue: body.venue,
       type,
       tier: TIERS.includes(body.tier) ? body.tier : "C",
       category: CATEGORIES.includes(body.category) ? body.category : "LIFE",

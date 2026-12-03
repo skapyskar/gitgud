@@ -16,6 +16,8 @@ import type { FamSummaryData } from "../../fam/components/FamSummaryCard";
 import FamPageClient from "../../fam/components/FamPageClient";
 import SyncStatusBadge from "./SyncStatusBadge";
 import VoiceAssistantDock from "./VoiceAssistantDock";
+import StatsPanel from "./StatsPanel";
+import { Modal, ModalTitle } from "../../components/ui";
 import { getOfflineSnapshot, hydrateLocalSnapshot } from "@/lib/offline/syncEngine";
 
 const phoneQuery = "(max-width: 767px)";
@@ -42,12 +44,13 @@ interface DashboardShellProps {
  * Three-page snap-scroll dashboard: Overview (clock, missions, momentum,
  * profile, audio dock) flows into The Grind (habits, brain dump), then Fam.
  */
-export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemplates, dailyTasks, famSummary, cacheServerProps = true }: DashboardShellProps) {
+export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemplates, dailyTasks, famSummary, isGitHubLinked, cacheServerProps = true }: DashboardShellProps) {
   const compact = useSyncExternalStore(subscribeToWidth, isPhoneWidth, isServerPhoneWidth);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { skin, customBg } = useTheme();
   const [activePage, setActivePage] = useState<0 | 1 | 2 | 3>(0);
+  const [showAnalysis, setShowAnalysis] = useState(false);
   const [progress, setProgress] = useState<{ userId: string; xp: number; streakDays: number; dayLogs: DayLog[] } | null>(null);
   const [hydratedDaily, setHydratedDaily] = useState<Task[]>(dailyTasks);
   const [hydratedBacklog, setHydratedBacklog] = useState<Task[]>(backlogTasks);
@@ -172,6 +175,13 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
         <CursorFx />
         <SyncStatusBadge userId={user.id} />
         <VoiceAssistantDock userId={user.id} activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : activePage === 2 ? "dump" : "fam"} />
+        <button className="fixed top-4 left-4 z-30 chip r-md px-4 py-2" onClick={() => setShowAnalysis(true)}>Analysis</button>
+        {showAnalysis && <Modal wide onClose={() => setShowAnalysis(false)}>
+          <ModalTitle>Analysis</ModalTitle>
+          <button className="chip r-md my-2 px-3 py-1" onClick={() => setShowAnalysis(false)}>Close analysis</button>
+          <StatsPanel user={{ ...user, xp, streakDays: accountProgress?.streakDays ?? user.streakDays }}
+            dayLogs={accountProgress?.dayLogs ?? dayLogs} isGitHubLinked={isGitHubLinked} />
+        </Modal>}
 
         <div ref={dashRef}>
           <Overview

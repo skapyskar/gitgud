@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { App } from "@capacitor/app";
-import { ArrowLeft, ArrowRight, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Flame, Headphones, ListTodo, Plus, Search, Sparkles, Users, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Flame, Headphones, ListTodo, Plus, Search, Sparkles, Users, Zap } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
 import type DashboardShell from "../src/app/dashboard/components/DashboardShell";
 import { dayKey } from "../src/lib/dates";
@@ -11,12 +11,15 @@ import { TaskTier } from "../prisma/generated/enums";
 import SyncStatusBadge from "../src/app/dashboard/components/SyncStatusBadge";
 import VoiceAssistantDock from "../src/app/dashboard/components/VoiceAssistantDock";
 import FamPageClient from "../src/app/fam/components/FamPageClient";
+import MiniEfficiencyGraph from "../src/app/dashboard/components/MiniEfficiencyGraph";
+import FullPerformanceGraph from "../src/app/dashboard/components/FullPerformanceGraph";
+import Heatmap from "../src/app/components/Heatmap";
 import { Focus } from "./Focus";
 import { signOut } from "./platform";
 
 const tabs = [
   { name: "Today", Icon: Calendar }, { name: "Tasks", Icon: ListTodo },
-  { name: "Focus", Icon: Headphones }, { name: "Fam", Icon: Users }, { name: "Assistant", Icon: Sparkles },
+  { name: "Focus", Icon: Headphones }, { name: "Analysis", Icon: BarChart3 }, { name: "Fam", Icon: Users }, { name: "Assistant", Icon: Sparkles },
 ] as const;
 type Tab = typeof tabs[number]["name"];
 type Props = React.ComponentProps<typeof DashboardShell> & { native?: boolean; onSignOut?: () => void };
@@ -36,6 +39,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [settings, setSettings] = useState(false);
   const [wallpaperError, setWallpaperError] = useState("");
   const [progress, setProgress] = useState(false);
+  const [fullGraph, setFullGraph] = useState(false);
   const [editing, setEditing] = useState<Task | "new" | null>(null);
   const [editorSection, setEditorSection] = useState<"Details" | "Schedule">("Details");
   const [assistantTask, setAssistantTask] = useState<Task | null>(null);
@@ -52,9 +56,23 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const todaysTasks = dailyTasks.filter(task => task.scheduledDate && dayKey(new Date(task.scheduledDate)) === today);
   const habitsDue = weeklyTemplates.filter(task => task.repeatDays?.split(",").includes(String(new Date().getDay())))
     .filter(task => !todaysTasks.some(instance => instance.templateId === task.id));
-  const pending = [...todaysTasks, ...habitsDue].filter(task => !task.isCompleted);
+  const pending = [...todaysTasks, ...habitsDue].filter(task => !task.isCompleted).sort((a, b) => {
+    const timeOf = (task: Task) => localDateTime(task.plannedStartTime).slice(11) || "24:00";
+    return timeOf(a).localeCompare(timeOf(b));
+  });
   const xpToday = dayLogs.find(log => (log as typeof log & { dateKey?: string }).dateKey === today || dayKey(new Date(log.date)) === today)?.totalXP ?? 0;
   const level = levelProgress(user.xp);
+  const analysisLogs = tab === "Analysis" ? [...dayLogs].sort((a, b) => +new Date(b.date) - +new Date(a.date)) : [];
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - 6);
+  const priorWeekStart = new Date(weekStart);
+  priorWeekStart.setDate(priorWeekStart.getDate() - 7);
+  const [weekXP, priorWeekXP] = analysisLogs.reduce(([current, previous], log) => {
+    const key = (log as typeof log & { dateKey?: string }).dateKey ?? dayKey(new Date(log.date));
+    if (key > today || key < dayKey(priorWeekStart)) return [current, previous];
+    return key >= dayKey(weekStart) ? [current + log.totalXP, previous] : [current, previous + log.totalXP];
+  }, [0, 0]);
+  const weekChange = weekXP - priorWeekXP;
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(new Date());
   const openBacklog = backlogTasks.filter(task => !task.isCompleted).length;
 
@@ -71,6 +89,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     const listener = App.addListener("backButton", () => {
       const openDialog = document.querySelector<HTMLDialogElement>("dialog[open]");
       if (openDialog) openDialog.close();
+      else if (fullGraph) setFullGraph(false);
       else if (editing) setEditing(null);
       else if (settings) setSettings(false);
       else if (progress) setProgress(false);
@@ -78,9 +97,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
       else void App.minimizeApp();
     });
     return () => { void listener.then(handle => handle.remove()); };
-  }, [editing, settings, progress, tab, native]);
+  }, [editing, settings, progress, fullGraph, tab, native]);
 
   function navigate(next: Tab) {
+    setFullGraph(false);
     if (next !== "Assistant") setAssistantTask(null);
     setSettings(false); setProgress(false); setError(""); setTab(next); setFilter(""); setPage(0);
   }
@@ -182,7 +202,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
       }
       const scheduleChanged = !task || values.get("scheduledDate") !== localDateTime(task.scheduledDate).slice(0, 10);
       const deadlineChanged = !task || values.get("deadline") !== localDateTime(task.deadlineTime);
-      const fields = { title, tier: String(values.get("tier")), type,
+      const fields = { title, venue: String(values.get("venue") ?? "").trim() || null, tier: String(values.get("tier")), type,
         frequency: Number(values.get("frequency")),
         allocatedDuration: Number(values.get("duration")) || null,
         ...(deadlineChanged && { deadlineTime: getDate("deadline") }),
@@ -198,11 +218,13 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   async function addListItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const title = String(new FormData(form).get("name") ?? "").trim();
+    const values = new FormData(form);
+    const title = String(values.get("name") ?? "").trim();
     if (!title) return;
     try {
       const record = section === "Habits" ? { title, type: "WEEKLY", repeatDays: "0,1,2,3,4,5,6" } : { title, type: "BACKLOG" };
-      if (!(await createTask(record))?.success) throw new Error();
+      const venue = String(values.get("venue") ?? "").trim() || null;
+      if (!(await createTask({ ...record, venue }))?.success) throw new Error();
       form.reset();
     } catch { setError("Could not save this task."); }
   }
@@ -284,9 +306,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             <Search size={17} aria-hidden="true" />
             <input type="search" placeholder="Find a task" aria-label="Find a task" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }} />
           </label>
-          {section !== "Quests" && <form className="flex gap-2" onSubmit={addListItem}>
+          {section !== "Quests" && <form className="grid grid-cols-[1fr_auto] gap-2" onSubmit={addListItem}>
             <input className={control + " min-w-0 flex-1"} name="name" aria-label="New task title" placeholder={section === "Habits" ? "New daily habit" : "New backlog item"} required maxLength={120} />
             <button className={primary}>Add</button>
+            <input className={control + " col-span-2 min-w-0"} name="venue" aria-label="New task venue" placeholder="Venue (optional)" maxLength={200} />
           </form>}
         </>}
         <div className="mobile-section-title"><h2>{tab === "Today" ? "Up next" : section}</h2><span>{items.length}</span></div>
@@ -302,7 +325,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
               onClick={() => void toggleTask(task)}><Check size={17} aria-hidden="true" /></button>
             <button className="min-w-0 flex-1 text-left" onClick={() => edit(task)}>
               <span className="block truncate text-sm font-semibold">{task.title}</span>
-              <span className="flex items-center text-xs text-ink2 gap-2"><span className="mobile-tier" data-tier={task.tier}>Tier {task.tier}</span>{(task.frequency ?? 1) > 1 && <span>{task.completedFrequency ?? 0}/{task.frequency}</span>}</span>
+              <span className="flex items-center text-xs text-ink2 gap-2"><span className="mobile-tier" data-tier={task.tier}>Tier {task.tier}</span>{task.venue && <span className="truncate">{task.venue}</span>}{(task.frequency ?? 1) > 1 && <span>{task.completedFrequency ?? 0}/{task.frequency}</span>}</span>
+              {task.plannedStartTime && task.plannedEndTime && <span className="block text-xs text-ink2">
+                {localDateTime(task.plannedStartTime).slice(11)}–{localDateTime(task.plannedEndTime).slice(11)}
+              </span>}
             </button>
             {!task.isCompleted && task.completedFrequency > 0 && <button className="chip r-md min-h-11 px-2 text-xs"
               aria-label={`Undo completion ${task.completedFrequency}`} onClick={() => void toggleTask(task, true)}>Undo</button>}
@@ -314,6 +340,28 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           <span>{current + 1} / {pages}</span>
           <button aria-label="Next page" className={control} disabled={current + 1 === pages} onClick={() => setPage(current + 1)}><ChevronRight size={18} /></button>
         </div>}
+      </> : tab === "Analysis" ? <>
+        <h1 className="mobile-display">Analysis</h1>
+        <div className="mobile-brief p-4 grid gap-2">
+          <p className="text-sm text-ink2">{rankForLevel(level.level).title}</p>
+          <p className="text-2xl font-bold">Level {level.level}</p>
+          <progress className="mobile-xp-bar" value={level.percent} max={100} aria-label="Progress to next level" />
+          <p className="text-sm">{user.xp} lifetime XP · {level.remaining} XP to next level</p>
+          <p className="text-sm">{user.streakDays} day streak · {user.coins} coins</p>
+        </div>
+        <div className="mobile-brief p-4 grid gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-bold">Efficiency · 7 days</h2>
+            <button className={control} onClick={() => setFullGraph(true)}>View history</button>
+          </div>
+          <p className="text-sm text-ink2">{weekXP} XP over the last 7 days · {weekChange >= 0 ? "+" : ""}{weekChange} XP vs. the prior 7 days</p>
+          <div className="h-28"><MiniEfficiencyGraph dayLogs={analysisLogs} /></div>
+        </div>
+        <div className="mobile-brief p-4">
+          <h2 className="font-bold mb-2">Activity</h2>
+          <Heatmap dayLogs={dayLogs} weeks={12} />
+        </div>
+        {fullGraph && <FullPerformanceGraph dayLogs={analysisLogs} onClose={() => setFullGraph(false)} />}
       </> : tab === "Fam" ? <div className="min-h-0 flex-1"><FamPageClient compact currentUserId={user.id} onNavDash={() => navigate("Today")} /></div>
         : null}
       <div hidden={tab !== "Assistant" || settings || progress} className="flex-1 min-h-0">
@@ -337,6 +385,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         </div>
         <div className={editorSection === "Details" ? "grid gap-3" : "hidden"}>
         <label className="grid gap-1 text-sm">Title<input className={control} name="title" defaultValue={editing === "new" ? "" : editing.title} required={editorSection === "Details"} maxLength={120} /></label>
+        <label className="grid gap-1 text-sm">Venue (optional)<input className={control} name="venue" defaultValue={editing === "new" ? "" : editing.venue ?? ""} maxLength={200} /></label>
         <div className="grid grid-cols-2 gap-2">
           <label className="grid gap-1 text-sm">Tier<select className={control} name="tier" defaultValue={editing === "new" ? "C" : editing.tier}>
             {Object.keys(TaskTier).map(tier => <option key={tier}>{tier}</option>)}

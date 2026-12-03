@@ -192,7 +192,14 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       const candidate = buttonChoice ? context.choices?.find(item => item === buttonChoice) :
         typeof reference === "number" ? context.choices?.[reference] :
         affirmative && context.choices?.length === 1 ? context.choices[0] : undefined;
-      let command: LocalCommand | null = candidate && context.request ? context.request : parseLocalCommand(trimmed);
+      const timetablePattern = /\b(?:time\s?table|class schedule|VTOP|VL\d{8,})\b/i;
+      const hasDayAndPeriod = /\b(?:mon|tue|wed|thu|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?\b/i.test(trimmed) &&
+        /\b\d{1,2}:\d{2}\s*(?:am|pm)?\s*(?:[-–—]|to)\s*\d{1,2}:\d{2}\b/i.test(trimmed);
+      const timetableRequest = timetablePattern.test(trimmed) || hasDayAndPeriod ||
+        (/\b(?:add|save|import|put)\b.*\b(?:all|those|them|these|it)\b/i.test(trimmed) &&
+          history.some(turn => turn.role === "user" && timetablePattern.test(turn.content)));
+      let command: LocalCommand | null = timetableRequest ? null :
+        candidate && context.request ? context.request : parseLocalCommand(trimmed);
       if (!command && affirmative && !context.choices && context.offer) command = context.offer.command;
       const day = lower.match(/^(?:(?:and|what about|how about|for) )?(today|tomorrow)$/)?.[1] as "today" | "tomorrow" | undefined;
       if (!command && day) {
@@ -203,7 +210,12 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         phrase.match(/^push (.+) back$/i)?.[1] ?? phrase.match(/^(?:move|reschedule|push|put off|bump) (.+)$/i)?.[1]);
       const deviceReply = !command && runLocal?.(lower);
       const explanation = /^(?:why|why that one|how did you pick that)$/.test(lower) ? context.reason : undefined;
-      if (deviceReply || command || moveTarget || context.choices || explanation || !onlineAI) {
+      if (timetableRequest && !onlineAI) {
+        setMessages(prev => [...prev, { role: "assistant", text: "Turn on online AI to interpret a timetable." }]);
+        setInput(trimmed);
+        return;
+      }
+      if (!timetableRequest && (deviceReply || command || moveTarget || context.choices || explanation || !onlineAI)) {
         const reply = explanation ? { text: explanation } : deviceReply ? { text: deviceReply } : command ?
           await runLocalTaskCommand(userId, command,
             "target" in command && /^this\b/i.test(command.target) ? selectedTask?.id ?? context.taskId : context.taskId ?? selectedTask?.id,
@@ -388,7 +400,12 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
             </div>}
             {m.approvals?.map(action => (
               <div key={action.approvalId} className="mt-2">
-                <ul>{action.changes.map((c,i) => <li key={i}>{c.kind} · {c.title}
+                <ul>{action.changes.map((c,i) => c.kind === "timetable" && c.input ? (
+                  <li key={i} className="my-2"><strong>{c.title}</strong>
+                    <div>{String(c.input.start).slice(0, 10)} · {String(c.input.start).slice(11, 16)}–{String(c.input.end).slice(11, 16)}</div>
+                    <div>{c.input.type === "WEEKLY" ? "Habit" : c.input.type === "BACKLOG" ? "Dump" : "Scheduled task"} · Tier {String(c.input.tier)}{c.input.venue ? ` · ${c.input.venue}` : ""}</div>
+                  </li>
+                ) : <li key={i}>{c.kind} · {c.title}
                   {c.input && <pre className="whitespace-pre-wrap">{JSON.stringify(c.input, null, 2)}</pre>}
                   {c.count && ` × ${c.count}`}</li>)}</ul>
                 <button type="button" className="underline" onClick={() => void approve(action.approvalId)}>Approve changes</button>
@@ -460,11 +477,17 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         >
           {voiceState === "listening" ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
         </button>
-        <input
-          type="text"
+        <textarea
+          rows={1}
           value={input}
           maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
           onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
           aria-label="Assistant command" placeholder="Ask or command..."
           className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-white placeholder-white/40 outline-none"
         />

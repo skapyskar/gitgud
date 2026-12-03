@@ -45,6 +45,12 @@ export function todayDayIndex(): number {
   return new Date().getDay();
 }
 
+export function taskPeriodLabel(start?: Date | string | null, end?: Date | string | null) {
+  if (!start || !end) return null;
+  const format = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${format.format(new Date(start))}–${format.format(new Date(end))}`;
+}
+
 /** Recover the business date for a PostgreSQL DATE stored from a server-local midnight. */
 export function dayLogKey(date: Date): string {
   const year = date.getUTCFullYear();

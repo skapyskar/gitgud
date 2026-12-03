@@ -20,6 +20,8 @@ Operators upgrading an existing deployment must apply the `20261203000000_assist
 
 Enable **Use online AI for other requests** in the dock to send unmatched requests to the authenticated assistant API. The assistant accepts prompts up to 5,000 characters. Online AI receives the current prompt, up to three previous chat messages, and the relevant scene. OpenAI Chat Completions and Gemini GenerateContent return tool calls through their native function protocols. The server validates names and arguments and executes allowed operations through the same task services used by sync. Provider failures leave the existing results visible.
 
+Paste timetable text into Assistant with the dates or weekdays, time ranges, and optional venues. VTOP Vellore registration text can use the built-in Vellore slot grid. For another slot-based schedule, include its grid. Specify Dump, Today, or Habits and any per-subject priorities. Review the preview and select **Approve changes** to save the batch.
+
 The assistant reads the selected task, task and progression context, up to 30 days of productivity history, and account Fam memberships. It can create and complete tasks. Edits, deletions, undo and schedule application return proposals. The user sees the exact proposed changes in the dock. Approval uses a separate account-bound endpoint. The stored action expires after five minutes, checks entity versions and commits the approved operations and consumption together.
 
 Schedule previews use the availability window selected in the dock, known task commitments, duration, deadline, tier and breaks. Applying a plan checks for overlaps again and rejects changed tasks. The planner currently covers a selected day and has no calendar integration or formal task dependency model.

@@ -47,7 +47,7 @@ try {
   assert.equal(adb("shell", "pm", "clear", app), "Success");
   assert.equal((await web.post("/api/auth/signup", { data: { username, password } })).status(), 200);
   const created = await web.post("/api/tasks/create", { data: { title, type: "DAILY", tier: "A",
-    frequency: 2, scheduledDate: new Date().toISOString() } });
+    frequency: 2, venue: "SJT423", scheduledDate: new Date().toISOString() } });
   assert.equal(created.status(), 200);
   const task = (await created.json()).task;
   let page = await open();
@@ -66,10 +66,14 @@ try {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const row = () => page.locator(`[data-task-id="${task.id}"]`);
   await row().getByText("0/2", { exact: true }).waitFor();
+  await row().getByText("SJT423", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Account and appearance" }).click();
   await page.getByRole("combobox", { name: "Theme" }).selectOption("wallpaper3");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   const tabs = page.getByRole("navigation", { name: "GitGud tabs" });
+  await tabs.getByRole("button", { name: "Analysis", exact: true }).click();
+  await page.getByRole("heading", { name: "Analysis" }).waitFor();
+  await page.getByRole("progressbar", { name: "Progress to next level" }).waitFor();
   await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
   await page.getByRole("region", { name: "Tasks", exact: true }).waitFor();
   assert.equal(await page.getByRole("region", { name: "Today", exact: true }).count(), 0);

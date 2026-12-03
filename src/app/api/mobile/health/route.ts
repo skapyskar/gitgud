@@ -18,6 +18,8 @@ export async function GET() {
         to_regclass('"AssistantActionLog"') IS NOT NULL AND
         EXISTS (SELECT 1 FROM pg_attribute
           WHERE attrelid = to_regclass('"Task"') AND attname = 'version' AND NOT attisdropped) AND
+        EXISTS (SELECT 1 FROM pg_attribute
+          WHERE attrelid = to_regclass('"Task"') AND attname = 'venue' AND NOT attisdropped) AND
         EXISTS (SELECT 1 FROM pg_trigger
           WHERE tgrelid = to_regclass('"Task"') AND tgname = 'gitgud_task_changed' AND tgenabled IN ('O', 'A'))
         AS ready

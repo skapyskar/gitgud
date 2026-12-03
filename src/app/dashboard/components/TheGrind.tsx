@@ -10,7 +10,7 @@ import { ConfirmModal, HudButton, inputCls } from "../../components/ui";
 import { useRewards } from "../../components/RewardLayer";
 import { completeTask, createTask, deleteTask, uncompleteTask, updateTask } from "./taskApi";
 import { tierBaseXP } from "@/lib/gamification";
-import { dayKey, dayStart } from "@/lib/dates";
+import { dayKey, dayStart, taskPeriodLabel } from "@/lib/dates";
 
 interface TheGrindProps {
   level: number;
@@ -38,6 +38,8 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
 
   const [habitText, setHabitText] = useState("");
   const [dumpText, setDumpText] = useState("");
+  const [habitVenue, setHabitVenue] = useState("");
+  const [dumpVenue, setDumpVenue] = useState("");
   const [busyIds, setBusyIds] = useState<string[]>([]);
   const [deletingHabit, setDeletingHabit] = useState<Task | null>(null);
   const [deletingDump, setDeletingDump] = useState<Task | null>(null);
@@ -159,12 +161,15 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
     const title = habitText.trim();
     if (!title) return;
     setHabitText("");
+    const venue = habitVenue.trim() || null;
+    setHabitVenue("");
 
     const tempId = `temp-${++tempIdRef.current}`;
     const now = new Date();
     const optimistic = {
       id: tempId,
       title,
+      venue,
       type: "WEEKLY",
       tier: "C",
       category: "LIFE",
@@ -179,6 +184,7 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
     const todayISO = new Date().toISOString().slice(0, 10);
     const res = await createTask({
       title,
+      venue,
       type: "WEEKLY",
       tier: "C",
       category: "LIFE",
@@ -242,12 +248,15 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
     const title = dumpText.trim();
     if (!title) return;
     setDumpText("");
+    const venue = dumpVenue.trim() || null;
+    setDumpVenue("");
 
     const tempId = `temp-${++tempIdRef.current}`;
     const now = new Date();
     const optimistic = {
       id: tempId,
       title,
+      venue,
       type: "BACKLOG",
       tier: "C",
       category: "LIFE",
@@ -257,7 +266,7 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
     } as Task;
     setDumps((cur) => [optimistic, ...cur]);
 
-    const res = await createTask({ title, type: "BACKLOG" });
+    const res = await createTask({ title, venue, type: "BACKLOG" });
     if (res?.success) router.refresh();
     else setDumps((cur) => cur.filter((d) => d.id !== tempId));
   };
@@ -341,6 +350,8 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
                   </button>
                   <div className="flex-1 min-w-0">
                     <div className={`text-sm font-semibold truncate ${doneToday ? "text-ink3 line-through" : "text-ink"}`}>{habit.title}</div>
+                    {habit.venue && <div className="text-xs text-ink2 truncate">{habit.venue}</div>}
+                    {habit.plannedStartTime && habit.plannedEndTime && <div className="text-xs text-ink2">{taskPeriodLabel(habit.plannedStartTime, habit.plannedEndTime)}</div>}
                     <div className="text-[11px] font-semibold mt-0.5">
                       <span className="text-acc">+{tierBaseXP(habit.tier)} XP</span>
                       <span className="text-ink3"> · {streak > 0 ? `${streak} day streak` : "streak broken — restart today"}</span>
@@ -376,7 +387,9 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
             )}
           </div>
 
-          <div className="flex gap-2.5 mt-3.5">
+          <input className={`${inputCls} mt-3`} aria-label="Habit venue" placeholder="Venue (optional)" maxLength={200}
+            value={habitVenue} onChange={e => setHabitVenue(e.target.value)} />
+          <div className="flex gap-2.5 mt-2">
             <input
               value={habitText}
               onChange={(e) => setHabitText(e.target.value)}
@@ -407,6 +420,8 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
             )}
           </div>
 
+          <input className={`${inputCls} mb-2`} aria-label="Dump venue" placeholder="Venue (optional)" maxLength={200}
+            value={dumpVenue} onChange={e => setDumpVenue(e.target.value)} />
           <input
             value={dumpText}
             onChange={(e) => setDumpText(e.target.value)}
@@ -424,6 +439,8 @@ export default function TheGrind({ level, weeklyTemplates, backlogTasks, dailyTa
                   className="w-[22px] h-[22px] rounded-lg grid place-items-center shrink-0 chip transition-all disabled:opacity-40"
                 />
                 <span className="flex-1 min-w-0 text-[13px] font-medium truncate">{t.title}</span>
+                {t.venue && <span className="text-xs text-ink2 truncate">{t.venue}</span>}
+                {t.plannedStartTime && t.plannedEndTime && <span className="text-xs text-ink2">{taskPeriodLabel(t.plannedStartTime, t.plannedEndTime)}</span>}
                 <span className="text-[10px] text-ink3 font-semibold shrink-0">+{tierBaseXP(t.tier)}</span>
                 <button
                   onClick={() => cycleTier(t)}

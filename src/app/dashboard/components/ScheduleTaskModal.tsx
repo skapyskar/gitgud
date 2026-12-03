@@ -8,6 +8,7 @@ import { todayAt, minutesUntil } from "@/lib/dates";
 
 export interface ScheduleValues {
   title: string;
+  venue: string;
   tier: TaskTier;
   category: Category;
   deadlineTime: string; // "HH:MM"
@@ -40,6 +41,7 @@ export default function ScheduleTaskModal({
   onClose,
 }: ScheduleTaskModalProps) {
   const [title, setTitle] = useState(initial?.title ?? "");
+  const [venue, setVenue] = useState(initial?.venue ?? "");
   const [tier, setTier] = useState<TaskTier>(initial?.tier ?? "C");
   const [category, setCategory] = useState<Category>(initial?.category ?? "LIFE");
   const [deadlineTime, setDeadlineTime] = useState(initial?.deadlineTime ?? "");
@@ -70,6 +72,7 @@ export default function ScheduleTaskModal({
     try {
       await onSubmit({
         title: title.trim(),
+        venue: venue.trim(),
         tier,
         category,
         deadlineTime,
@@ -106,6 +109,9 @@ export default function ScheduleTaskModal({
           </div>
         )}
 
+        <label className={labelCls}>Venue (optional)
+          <input className={inputCls} maxLength={200} value={venue} onChange={e => setVenue(e.target.value)} />
+        </label>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>Tier</label>

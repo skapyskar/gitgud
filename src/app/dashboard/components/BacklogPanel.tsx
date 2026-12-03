@@ -18,6 +18,7 @@ export default function BacklogPanel({ tasks }: BacklogPanelProps) {
   const router = useRouter();
   const [items, setItems] = useState<Task[]>(tasks);
   const [newTitle, setNewTitle] = useState("");
+  const [venue, setVenue] = useState("");
   const [deadline, setDeadline] = useState("");
   const [adding, setAdding] = useState(false);
   const [scheduling, setScheduling] = useState<Task | null>(null);
@@ -54,6 +55,7 @@ export default function BacklogPanel({ tasks }: BacklogPanelProps) {
     const optimistic = {
       id: tempId,
       title: newTitle.trim(),
+      venue: venue.trim() || null,
       type: "BACKLOG",
       isCompleted: false,
       deadline: deadline ? new Date(deadline) : null,
@@ -66,12 +68,14 @@ export default function BacklogPanel({ tasks }: BacklogPanelProps) {
 
     const res = await createTask({
       title: newTitle.trim(),
+      venue: venue.trim() || null,
       type: "BACKLOG",
       deadline: deadline || null,
     });
 
     if (res?.success) {
       setNewTitle("");
+      setVenue("");
       setDeadline("");
       router.refresh();
     } else {
@@ -138,6 +142,7 @@ export default function BacklogPanel({ tasks }: BacklogPanelProps) {
     <Panel title="The Dump" subtitle="capture now, schedule later" accent="gold" className="h-full">
       <div className="flex flex-col h-full">
         <form onSubmit={handleAdd} className="space-y-2 mb-3">
+          <input className={inputCls} aria-label="Venue (optional)" placeholder="Venue (optional)" maxLength={200} value={venue} onChange={e => setVenue(e.target.value)} />
           <input
             type="text"
             value={newTitle}
@@ -181,6 +186,7 @@ export default function BacklogPanel({ tasks }: BacklogPanelProps) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <span className="text-sm font-medium text-ink truncate block">{task.title}</span>
+                    {task.venue && <span className="text-xs text-ink2">{task.venue}</span>}
                     {task.deadline && (
                       <span className={`inline-flex items-center gap-1 text-[11px] mt-0.5 ${deadlineTone(task.deadline)}`}>
                         <CalendarClock className="w-3 h-3" />

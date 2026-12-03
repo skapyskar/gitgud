@@ -53,6 +53,7 @@ export type TaskMinAggregateOutputType = {
   userId: string | null
   title: string | null
   description: string | null
+  venue: string | null
   type: $Enums.TaskType | null
   tier: $Enums.TaskTier | null
   category: $Enums.Category | null
@@ -86,6 +87,7 @@ export type TaskMaxAggregateOutputType = {
   userId: string | null
   title: string | null
   description: string | null
+  venue: string | null
   type: $Enums.TaskType | null
   tier: $Enums.TaskTier | null
   category: $Enums.Category | null
@@ -119,6 +121,7 @@ export type TaskCountAggregateOutputType = {
   userId: number
   title: number
   description: number
+  venue: number
   type: number
   tier: number
   category: number
@@ -176,6 +179,7 @@ export type TaskMinAggregateInputType = {
   userId?: true
   title?: true
   description?: true
+  venue?: true
   type?: true
   tier?: true
   category?: true
@@ -209,6 +213,7 @@ export type TaskMaxAggregateInputType = {
   userId?: true
   title?: true
   description?: true
+  venue?: true
   type?: true
   tier?: true
   category?: true
@@ -242,6 +247,7 @@ export type TaskCountAggregateInputType = {
   userId?: true
   title?: true
   description?: true
+  venue?: true
   type?: true
   tier?: true
   category?: true
@@ -362,6 +368,7 @@ export type TaskGroupByOutputType = {
   userId: string
   title: string
   description: string | null
+  venue: string | null
   type: $Enums.TaskType
   tier: $Enums.TaskTier
   category: $Enums.Category
@@ -418,6 +425,7 @@ export type TaskWhereInput = {
   userId?: Prisma.StringFilter<"Task"> | string
   title?: Prisma.StringFilter<"Task"> | string
   description?: Prisma.StringNullableFilter<"Task"> | string | null
+  venue?: Prisma.StringNullableFilter<"Task"> | string | null
   type?: Prisma.EnumTaskTypeFilter<"Task"> | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFilter<"Task"> | $Enums.TaskTier
   category?: Prisma.EnumCategoryFilter<"Task"> | $Enums.Category
@@ -453,6 +461,7 @@ export type TaskOrderByWithRelationInput = {
   userId?: Prisma.SortOrder
   title?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
+  venue?: Prisma.SortOrderInput | Prisma.SortOrder
   type?: Prisma.SortOrder
   tier?: Prisma.SortOrder
   category?: Prisma.SortOrder
@@ -491,6 +500,7 @@ export type TaskWhereUniqueInput = Prisma.AtLeast<{
   userId?: Prisma.StringFilter<"Task"> | string
   title?: Prisma.StringFilter<"Task"> | string
   description?: Prisma.StringNullableFilter<"Task"> | string | null
+  venue?: Prisma.StringNullableFilter<"Task"> | string | null
   type?: Prisma.EnumTaskTypeFilter<"Task"> | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFilter<"Task"> | $Enums.TaskTier
   category?: Prisma.EnumCategoryFilter<"Task"> | $Enums.Category
@@ -526,6 +536,7 @@ export type TaskOrderByWithAggregationInput = {
   userId?: Prisma.SortOrder
   title?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
+  venue?: Prisma.SortOrderInput | Prisma.SortOrder
   type?: Prisma.SortOrder
   tier?: Prisma.SortOrder
   category?: Prisma.SortOrder
@@ -567,6 +578,7 @@ export type TaskScalarWhereWithAggregatesInput = {
   userId?: Prisma.StringWithAggregatesFilter<"Task"> | string
   title?: Prisma.StringWithAggregatesFilter<"Task"> | string
   description?: Prisma.StringNullableWithAggregatesFilter<"Task"> | string | null
+  venue?: Prisma.StringNullableWithAggregatesFilter<"Task"> | string | null
   type?: Prisma.EnumTaskTypeWithAggregatesFilter<"Task"> | $Enums.TaskType
   tier?: Prisma.EnumTaskTierWithAggregatesFilter<"Task"> | $Enums.TaskTier
   category?: Prisma.EnumCategoryWithAggregatesFilter<"Task"> | $Enums.Category
@@ -599,6 +611,7 @@ export type TaskCreateInput = {
   id?: string
   title: string
   description?: string | null
+  venue?: string | null
   type?: $Enums.TaskType
   tier?: $Enums.TaskTier
   category?: $Enums.Category
@@ -634,6 +647,7 @@ export type TaskUncheckedCreateInput = {
   userId: string
   title: string
   description?: string | null
+  venue?: string | null
   type?: $Enums.TaskType
   tier?: $Enums.TaskTier
   category?: $Enums.Category
@@ -667,6 +681,7 @@ export type TaskUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -702,6 +717,7 @@ export type TaskUncheckedUpdateInput = {
   userId?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -736,6 +752,7 @@ export type TaskCreateManyInput = {
   userId: string
   title: string
   description?: string | null
+  venue?: string | null
   type?: $Enums.TaskType
   tier?: $Enums.TaskTier
   category?: $Enums.Category
@@ -768,6 +785,7 @@ export type TaskUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -801,6 +819,7 @@ export type TaskUncheckedUpdateManyInput = {
   userId?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -849,6 +868,7 @@ export type TaskCountOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   title?: Prisma.SortOrder
   description?: Prisma.SortOrder
+  venue?: Prisma.SortOrder
   type?: Prisma.SortOrder
   tier?: Prisma.SortOrder
   category?: Prisma.SortOrder
@@ -893,6 +913,7 @@ export type TaskMaxOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   title?: Prisma.SortOrder
   description?: Prisma.SortOrder
+  venue?: Prisma.SortOrder
   type?: Prisma.SortOrder
   tier?: Prisma.SortOrder
   category?: Prisma.SortOrder
@@ -926,6 +947,7 @@ export type TaskMinOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   title?: Prisma.SortOrder
   description?: Prisma.SortOrder
+  venue?: Prisma.SortOrder
   type?: Prisma.SortOrder
   tier?: Prisma.SortOrder
   category?: Prisma.SortOrder
@@ -1041,6 +1063,7 @@ export type TaskCreateWithoutUserInput = {
   id?: string
   title: string
   description?: string | null
+  venue?: string | null
   type?: $Enums.TaskType
   tier?: $Enums.TaskTier
   category?: $Enums.Category
@@ -1074,6 +1097,7 @@ export type TaskUncheckedCreateWithoutUserInput = {
   id?: string
   title: string
   description?: string | null
+  venue?: string | null
   type?: $Enums.TaskType
   tier?: $Enums.TaskTier
   category?: $Enums.Category
@@ -1137,6 +1161,7 @@ export type TaskScalarWhereInput = {
   userId?: Prisma.StringFilter<"Task"> | string
   title?: Prisma.StringFilter<"Task"> | string
   description?: Prisma.StringNullableFilter<"Task"> | string | null
+  venue?: Prisma.StringNullableFilter<"Task"> | string | null
   type?: Prisma.EnumTaskTypeFilter<"Task"> | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFilter<"Task"> | $Enums.TaskTier
   category?: Prisma.EnumCategoryFilter<"Task"> | $Enums.Category
@@ -1169,6 +1194,7 @@ export type TaskCreateWithoutRewardsInput = {
   id?: string
   title: string
   description?: string | null
+  venue?: string | null
   type?: $Enums.TaskType
   tier?: $Enums.TaskTier
   category?: $Enums.Category
@@ -1203,6 +1229,7 @@ export type TaskUncheckedCreateWithoutRewardsInput = {
   userId: string
   title: string
   description?: string | null
+  venue?: string | null
   type?: $Enums.TaskType
   tier?: $Enums.TaskTier
   category?: $Enums.Category
@@ -1251,6 +1278,7 @@ export type TaskUpdateWithoutRewardsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -1285,6 +1313,7 @@ export type TaskUncheckedUpdateWithoutRewardsInput = {
   userId?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -1317,6 +1346,7 @@ export type TaskCreateManyUserInput = {
   id?: string
   title: string
   description?: string | null
+  venue?: string | null
   type?: $Enums.TaskType
   tier?: $Enums.TaskTier
   category?: $Enums.Category
@@ -1349,6 +1379,7 @@ export type TaskUpdateWithoutUserInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -1382,6 +1413,7 @@ export type TaskUncheckedUpdateWithoutUserInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -1415,6 +1447,7 @@ export type TaskUncheckedUpdateManyWithoutUserInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   title?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  venue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   type?: Prisma.EnumTaskTypeFieldUpdateOperationsInput | $Enums.TaskType
   tier?: Prisma.EnumTaskTierFieldUpdateOperationsInput | $Enums.TaskTier
   category?: Prisma.EnumCategoryFieldUpdateOperationsInput | $Enums.Category
@@ -1479,6 +1512,7 @@ export type TaskSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   userId?: boolean
   title?: boolean
   description?: boolean
+  venue?: boolean
   type?: boolean
   tier?: boolean
   category?: boolean
@@ -1515,6 +1549,7 @@ export type TaskSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   userId?: boolean
   title?: boolean
   description?: boolean
+  venue?: boolean
   type?: boolean
   tier?: boolean
   category?: boolean
@@ -1549,6 +1584,7 @@ export type TaskSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   userId?: boolean
   title?: boolean
   description?: boolean
+  venue?: boolean
   type?: boolean
   tier?: boolean
   category?: boolean
@@ -1583,6 +1619,7 @@ export type TaskSelectScalar = {
   userId?: boolean
   title?: boolean
   description?: boolean
+  venue?: boolean
   type?: boolean
   tier?: boolean
   category?: boolean
@@ -1611,7 +1648,7 @@ export type TaskSelectScalar = {
   updatedAt?: boolean
 }
 
-export type TaskOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "title" | "description" | "type" | "tier" | "category" | "plannedDate" | "plannedStartTime" | "plannedEndTime" | "deadline" | "scheduledDate" | "repeatDays" | "templateId" | "isCompleted" | "completedAt" | "basePoints" | "xpWorth" | "isBonus" | "timeBonus" | "finalPoints" | "deadlineTime" | "allocatedDuration" | "durationMet" | "isExpired" | "frequency" | "completedFrequency" | "version" | "createdAt" | "updatedAt", ExtArgs["result"]["task"]>
+export type TaskOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "title" | "description" | "venue" | "type" | "tier" | "category" | "plannedDate" | "plannedStartTime" | "plannedEndTime" | "deadline" | "scheduledDate" | "repeatDays" | "templateId" | "isCompleted" | "completedAt" | "basePoints" | "xpWorth" | "isBonus" | "timeBonus" | "finalPoints" | "deadlineTime" | "allocatedDuration" | "durationMet" | "isExpired" | "frequency" | "completedFrequency" | "version" | "createdAt" | "updatedAt", ExtArgs["result"]["task"]>
 export type TaskInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   rewards?: boolean | Prisma.Task$rewardsArgs<ExtArgs>
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -1635,6 +1672,7 @@ export type $TaskPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     userId: string
     title: string
     description: string | null
+    venue: string | null
     type: $Enums.TaskType
     tier: $Enums.TaskTier
     category: $Enums.Category
@@ -2090,6 +2128,7 @@ export interface TaskFieldRefs {
   readonly userId: Prisma.FieldRef<"Task", 'String'>
   readonly title: Prisma.FieldRef<"Task", 'String'>
   readonly description: Prisma.FieldRef<"Task", 'String'>
+  readonly venue: Prisma.FieldRef<"Task", 'String'>
   readonly type: Prisma.FieldRef<"Task", 'TaskType'>
   readonly tier: Prisma.FieldRef<"Task", 'TaskTier'>
   readonly category: Prisma.FieldRef<"Task", 'Category'>

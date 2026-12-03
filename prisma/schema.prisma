@@ -159,6 +159,7 @@ model Task {
 
   title        String
   description  String?
+  venue        String?
   
   // Type of mission
   type         TaskType @default(DAILY)
