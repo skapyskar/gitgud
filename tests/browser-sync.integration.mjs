@@ -249,6 +249,7 @@ try {
     await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant" }).click();
     await pool.query('INSERT INTO "AssistantConnection" ("userId", "model", "encryptedKey") VALUES ($1, $2, $3)',
       [userId, "openrouter/free", "disposable-encrypted-fixture"]);
+    await assistant.getByRole("button", { name: "Account and appearance" }).click();
     await assistant.getByRole("button", { name: "OpenRouter settings", exact: true }).click();
     await assistant.getByText("OpenRouter settings · Connected", { exact: true }).waitFor();
     await assistant.getByLabel("OpenRouter model ID").fill("nvidia/nemotron-3.5-lightning:free");
@@ -266,6 +267,7 @@ try {
     await assistant.getByText("OpenRouter key removed.", { exact: true }).waitFor();
     assert.deepEqual(await (await web.request.get(connectionPath, { headers })).json(), { connected: false, model: null });
     await assistant.getByRole("button", { name: "Done", exact: true }).click();
+    await assistant.getByRole("button", { name: "Back", exact: true }).click();
     await web.setOffline(true);
     async function command(input, reply) {
       const field = assistant.getByRole("textbox", { name: "Assistant command" });
@@ -274,14 +276,18 @@ try {
       await assistant.getByText(reply, { exact: true }).last().waitFor();
     }
     await assistant.evaluate(() => {
-      const transcripts = ["Show my progress", "Where should I start?"];
+      const transcripts = ["aaaaa", "Show my", "progress"];
+      let replies = 0;
       window.SpeechRecognition = class {
         start() {
           const transcript = transcripts.shift();
           queueMicrotask(() => transcript ? this.onresult({ results: [[{ transcript }]] }) : this.onerror({ error: "no-speech" }));
         }
       };
-      window.speechSynthesis.speak = utterance => queueMicrotask(() => utterance.onend());
+      window.speechSynthesis.speak = utterance => queueMicrotask(() => {
+        if (replies++ === 0) transcripts.push("Where should I start?");
+        utterance.onend();
+      });
     });
     await assistant.getByTitle("Speak", { exact: true }).click();
     await assistant.getByText(/confirmed XP.*XP to the next level/).waitFor();
@@ -327,19 +333,22 @@ try {
     assert.equal(oversized.status(), 400);
     assert.match((await oversized.json()).error, /5,000/);
     await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant" }).click();
+    await assistant.getByRole("button", { name: "Account and appearance" }).click();
     await assistant.getByLabel("Use online AI for other requests").check();
+    await assistant.getByRole("button", { name: "Back", exact: true }).click();
     assert.equal(await field.getAttribute("maxlength"), "5000");
     const outgoing = assistant.waitForRequest("**/api/assistant/chat");
     await field.fill(longPrompt);
     await field.press("Enter");
     const payload = (await outgoing).postDataJSON();
     assert.equal(payload.message, longPrompt);
-    assert.equal(payload.history.length, 3);
+    assert.equal(payload.history.length, 9);
     await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Analysis" }).click();
     await assistant.getByRole("heading", { name: "Analysis" }).waitFor();
     await assistant.getByRole("progressbar", { name: "Progress to next level" }).waitFor();
     await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Tasks", exact: true }).click();
     await assistant.getByRole("button", { name: "Habits", exact: true }).click();
+    await assistant.getByRole("button", { name: "Add habit" }).click();
     await assistant.getByLabel("New task title").fill("Venue test habit");
     await assistant.getByLabel("New task venue").fill("SJT423");
     await assistant.getByRole("button", { name: "Add", exact: true }).click();

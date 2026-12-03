@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { App } from "@capacitor/app";
-import { ArrowLeft, ArrowRight, BarChart3, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Flame, Headphones, ListTodo, Plus, Search, Sparkles, Users, Zap } from "lucide-react";
+import { ArrowLeft, BarChart3, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Headphones, ListTodo, Plus, Search, Sparkles, Users } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
 import type DashboardShell from "../src/app/dashboard/components/DashboardShell";
 import { compareHabitSchedule, dayKey, habitWeekdayLabel, habitWeekdays, weekdayOrder } from "../src/lib/dates";
@@ -11,7 +11,7 @@ import { TaskTier } from "../prisma/generated/enums";
 import SyncStatusBadge from "../src/app/dashboard/components/SyncStatusBadge";
 import VoiceAssistantDock from "../src/app/dashboard/components/VoiceAssistantDock";
 import FamPageClient from "../src/app/fam/components/FamPageClient";
-import MiniEfficiencyGraph from "../src/app/dashboard/components/MiniEfficiencyGraph";
+import { buildDayMap, trailingDays, smoothPath } from "../src/app/dashboard/components/momentum";
 import FullPerformanceGraph from "../src/app/dashboard/components/FullPerformanceGraph";
 import Heatmap from "../src/app/components/Heatmap";
 import { Focus } from "./Focus";
@@ -38,6 +38,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [section, setSection] = useState<"Quests" | "Habits" | "Backlog">("Quests");
   const [habitDay, setHabitDay] = useState("");
   const [settings, setSettings] = useState(false);
+  const [assistantSettings, setAssistantSettings] = useState<HTMLDivElement | null>(null);
   const [wallpaperError, setWallpaperError] = useState("");
   const [progress, setProgress] = useState(false);
   const [fullGraph, setFullGraph] = useState(false);
@@ -46,6 +47,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [assistantTask, setAssistantTask] = useState<Task | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
+  const [taskTool, setTaskTool] = useState<"search" | "add" | null>(null);
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(2);
   const rows = useRef<HTMLDivElement>(null);
@@ -74,6 +76,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     return key >= dayKey(weekStart) ? [current + log.totalXP, previous] : [current, previous + log.totalXP];
   }, [0, 0]);
   const weekChange = weekXP - priorWeekXP;
+  const xpSeries = trailingDays(buildDayMap(dayLogs), 7);
+  const xpChart = smoothPath(xpSeries, 300, 90, 8, 8);
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(new Date());
   const openBacklog = backlogTasks.filter(task => !task.isCompleted).length;
 
@@ -265,6 +269,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           </label>
           {wallpaperError && <p role="alert" className="glass r-md p-2 text-sm text-rosy">{wallpaperError}</p>}
           <button className={control} onClick={() => update({ mode: mode === "light" ? "dark" : "light" })}>{mode === "light" ? "Use dark mode" : "Use light mode"}</button>
+          <h2 className="font-bold">Assistant settings</h2>
+          <div ref={setAssistantSettings} />
           <button className={control} onClick={() => onSignOut ? onSignOut() : void signOut()}>Sign out</button>
         </> : <div className="mobile-brief p-5 grid gap-3">
           <p className="text-sm text-ink2">{rankForLevel(level.level).title}</p>
@@ -282,19 +288,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           {(tab === "Today" || section === "Quests") && <button className={primary + " flex items-center gap-1"} onClick={() => edit("new")}><Plus size={16} /> New quest</button>}
         </div>
         {tab === "Today" ? <>
-          <button onClick={() => setProgress(true)} className="mobile-brief mobile-progress-card w-full text-left" aria-label="View level progress">
-            <span className="mobile-level-icon"><Zap size={22} aria-hidden="true" /></span>
-            <span className="min-w-0">
-              <span className="block text-xs font-semibold text-ink2">Level {level.level}</span>
-              <strong className="block truncate text-base">{rankForLevel(level.level).title}</strong>
-            </span>
-            <ArrowRight size={16} className="mobile-progress-arrow" aria-hidden="true" />
-            <progress className="mobile-xp-bar col-span-3" value={level.percent} max={100} aria-label="Progress to next level" />
-            <span className="col-span-3 flex items-center justify-between gap-2 text-xs tabular-nums">
-              <span className="text-acc font-bold">+{xpToday} XP today</span>
-              <span className="flex items-center gap-1"><Flame size={15} className="text-gold" />{user.streakDays} day streak</span>
-            </span>
-          </button>
+          <p className="text-sm text-ink2">+{xpToday} XP today · {user.streakDays} day streak</p>
           <div className="mobile-quick" aria-label="Quick actions">
             <button onClick={() => navigate("Focus")}><Headphones size={18} aria-hidden="true" />Focus session</button>
             <button onClick={() => { setSection("Backlog"); navigate("Tasks"); }}><ListTodo size={18} aria-hidden="true" />Backlog <span>{openBacklog}</span></button>
@@ -305,16 +299,20 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
               <button key={group} className={control + (section === group ? " text-acc" : "")} aria-pressed={section === group}
                 onClick={() => { setSection(group); setPage(0); }}>{group}</button>)}
           </div>
-          <label className="mobile-search">
+          <div className="flex gap-2">
+            <button className={control} onClick={() => setTaskTool(taskTool === "search" ? null : "search")}>Search</button>
+            {section !== "Quests" && <button className={control} onClick={() => setTaskTool(taskTool === "add" ? null : "add")}>Add {section === "Habits" ? "habit" : "item"}</button>}
+          </div>
+          {taskTool === "search" && <label className="mobile-search">
             <Search size={17} aria-hidden="true" />
             <input type="search" placeholder="Find a task" aria-label="Find a task" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }} />
-          </label>
+          </label>}
           {section === "Habits" && <select className={control} aria-label="Habit weekday" value={habitDay}
             onChange={event => { setHabitDay(event.target.value); setPage(0); }}>
             <option value="">All weekdays</option>
             {weekdayOrder.map(day => <option key={day} value={day}>{habitWeekdayLabel(String(day))}</option>)}
           </select>}
-          {section !== "Quests" && <form className="grid grid-cols-[1fr_auto] gap-2" onSubmit={addListItem}>
+          {section !== "Quests" && taskTool === "add" && <form className="grid grid-cols-[1fr_auto] gap-2" onSubmit={addListItem}>
             <input className={control + " min-w-0 flex-1"} name="name" aria-label="New task title" placeholder={section === "Habits" ? "New daily habit" : "New backlog item"} required maxLength={120} />
             <button className={primary}>Add</button>
             <input className={control + " col-span-2 min-w-0"} name="venue" aria-label="New task venue" placeholder="Venue (optional)" maxLength={200} />
@@ -362,11 +360,11 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         </div>
         <div className="mobile-brief p-4 grid gap-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-bold">Efficiency · 7 days</h2>
+            <h2 className="font-bold">XP earned · 7 days</h2>
             <button className={control} onClick={() => setFullGraph(true)}>View history</button>
           </div>
           <p className="text-sm text-ink2">{weekXP} XP over the last 7 days · {weekChange >= 0 ? "+" : ""}{weekChange} XP vs. the prior 7 days</p>
-          <div className="h-28"><MiniEfficiencyGraph dayLogs={analysisLogs} /></div>
+          <div className="h-28"><svg role="img" aria-label={`Daily XP: ${xpSeries.join(", ")}`} viewBox="0 0 300 90" className="h-full w-full" preserveAspectRatio="none"><path d={xpChart.line} fill="none" stroke="var(--acc)" strokeWidth="3" vectorEffect="non-scaling-stroke" /></svg></div>
         </div>
         <div className="mobile-brief p-4">
           <h2 className="font-bold mb-2">Activity</h2>
@@ -376,7 +374,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
       </> : tab === "Fam" ? <div className="min-h-0 flex-1"><FamPageClient compact currentUserId={user.id} onNavDash={() => navigate("Today")} /></div>
         : null}
       <div hidden={tab !== "Assistant" || settings || progress} className="flex-1 min-h-0">
-        <VoiceAssistantDock userId={user.id} activeScreen={assistantTask ? "task" : tab.toLowerCase()}
+        <VoiceAssistantDock key={user.id} settingsContainer={assistantSettings} userId={user.id} activeScreen={assistantTask ? "task" : tab.toLowerCase()}
           selectedTask={assistantTask} visible={tab === "Assistant" && !settings && !progress} embedded runLocal={runLocal}
           onWake={() => navigate("Assistant")} />
       </div>

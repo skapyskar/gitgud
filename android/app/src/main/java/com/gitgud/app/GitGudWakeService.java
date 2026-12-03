@@ -33,7 +33,7 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     private static final String ALERT_CHANNEL = "gitgud-wake-alert";
     private static final int LISTEN_NOTICE = 5101;
     private static final int ALERT_NOTICE = 5102;
-    private static final String PHRASE = "hey git good";
+    private static final String PHRASE = "scar";
     private static final String MODEL_NAME = "vosk-model-small-en-us-0.15";
     private static final int MODEL_BYTES = 41205931;
     private static final String MODEL_SHA256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498";
@@ -121,11 +121,11 @@ public final class GitGudWakeService extends Service implements RecognitionListe
         if (destroyed) { loaded.close(); return; }
         model = loaded;
         try {
-            recognizer = new Recognizer(model, 16000f, "[\"hey git good\", \"hey get good\", \"[unk]\"]");
+            recognizer = new Recognizer(model, 16000f, "[\"scar\", \"[unk]\"]");
             listener = new SpeechService(recognizer, 16000f);
             if (!listener.startListening(this)) { fail("unavailable"); return; }
             status = "listening";
-            getSystemService(NotificationManager.class).notify(LISTEN_NOTICE, ongoing("Say “Hey GitGud” to call the assistant."));
+            getSystemService(NotificationManager.class).notify(LISTEN_NOTICE, ongoing("Say “Skar” to call the assistant."));
         } catch (Exception error) {
             fail("unavailable");
         }
@@ -183,7 +183,7 @@ public final class GitGudWakeService extends Service implements RecognitionListe
         if (destroyed || !"listening".equals(status)) return;
         try {
             String text = new JSONObject(result).optString("text");
-            if (!PHRASE.equals(text) && !"hey get good".equals(text)) return;
+            if (!PHRASE.equals(text)) return;
         } catch (org.json.JSONException error) { return; }
         wakeToken = UUID.randomUUID().toString();
         wakeExpires = System.currentTimeMillis() + 120_000L;

@@ -200,11 +200,11 @@ public class GitGudSpeech extends Plugin {
                 recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext());
                 recognizer.setRecognitionListener(new RecognitionListener() {
                     public void onReadyForSpeech(Bundle params) {}
-                    public void onBeginningOfSpeech() {}
+                    public void onBeginningOfSpeech() { notifyListeners("speechActivity", new JSObject()); }
                     public void onRmsChanged(float rms) {}
                     public void onBufferReceived(byte[] buffer) {}
                     public void onEndOfSpeech() {}
-                    public void onPartialResults(Bundle results) {}
+                    public void onPartialResults(Bundle results) { notifyListeners("speechActivity", new JSObject()); }
                     public void onEvent(int type, Bundle params) {}
                     public void onError(int code) {
                         if (pending != call) return;
@@ -214,7 +214,7 @@ public class GitGudSpeech extends Plugin {
                                 finish(null, "Install or enable offline English speech in Android settings, then try again.");
                                 break;
                             case SpeechRecognizer.ERROR_NO_MATCH:
-                                finish(null, "I didn’t catch that. Try speaking again.");
+                                finish(null, "no-match");
                                 break;
                             case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
                                 finish(null, "no-speech");
@@ -231,6 +231,7 @@ public class GitGudSpeech extends Plugin {
                 });
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, commandLanguage().toLanguageTag());
                 recognizer.startListening(intent);
             } catch (RuntimeException error) {

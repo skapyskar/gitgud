@@ -323,7 +323,7 @@ try {
       const request = JSON.parse(options.body);
       assert.equal(request.model, credentials.model);
       assert.ok(request.tools.length > 0);
-      assert.deepEqual(request.messages.slice(1, -1), history.slice(-3));
+      assert.deepEqual(request.messages.slice(1, -1), history.slice(-9));
       assert.ok(request.messages.at(-1).content.endsWith(longPrompt));
       return Response.json({ choices: [{ message: { content: "Take a short break." } }] });
     };

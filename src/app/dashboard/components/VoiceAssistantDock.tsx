@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { getActiveOfflineUserId } from "./taskApi";
 import { synchronizeNow, getSyncStatus } from "@/lib/offline/syncEngine";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
+import { Copy, Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
 import { androidWake, isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 import { normalizeUtterance, parseLocalCommand, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
 import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
@@ -16,6 +17,8 @@ interface Approval {
   approvalId: string;
   changes: Array<{ kind: string; title: string; input?: Record<string, unknown>; count?: number }>;
 }
+interface ChatSession { id: string; starred: boolean; messages: Message[] }
+
 interface Message {
   role: "user" | "assistant";
   text: string;
@@ -54,9 +57,9 @@ function ApprovalChanges({ changes }: { changes: Approval["changes"] }) {
     {c.count && ` × ${c.count}`}</li>)}</ul>;
 }
 
-export default function VoiceAssistantDock({ activeScreen, userId, embedded = false, selectedTask, visible = true, runLocal, onWake }: {
+export default function VoiceAssistantDock({ activeScreen, userId, embedded = false, selectedTask, visible = true, runLocal, onWake, settingsContainer }: {
   activeScreen: string; userId: string; embedded?: boolean; visible?: boolean;
-  selectedTask?: { id: string; title: string } | null; runLocal?: (text: string) => string | null; onWake?: () => void;
+  selectedTask?: { id: string; title: string } | null; runLocal?: (text: string) => string | null; onWake?: () => void; settingsContainer?: HTMLElement | null;
 }) {
   const router = useRouter();
   const [approving, setApproving] = useState<string | null>(null);
@@ -100,7 +103,39 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   const [availableFrom, setAvailableFrom] = useState("09:00");
   const [availableUntil, setAvailableUntil] = useState("18:00");
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
+  const storageKey = `gitgud-assistant-sessions-${userId}`;
+  const [sessions, setSessions] = useState<ChatSession[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      return Array.isArray(saved) && saved.length ? saved : [{ id: crypto.randomUUID(), starred: false, messages: [] }];
+    } catch { return [{ id: crypto.randomUUID(), starred: false, messages: [] }]; }
+  });
+  const [sessionId, setSessionId] = useState(() => sessions[0].id);
+  const [messages, setMessages] = useState<Message[]>(() => sessions[0].messages || []);
+  useEffect(() => {
+    setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, messages } : session));
+  }, [messages, sessionId]);
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify(sessions)); } catch { /* Chat remains available for this app session. */ }
+  }, [sessions, storageKey]);
+  function switchSession(id: string) {
+    if (busy.current || approving) return;
+    stopVoiceTurn();
+    conversation.current = {};
+    const target = sessions.find(session => session.id === id);
+    if (!target) return;
+    setSessionId(id);
+    setMessages(target.messages);
+  }
+  function newSession() {
+    if (busy.current || approving) return;
+    stopVoiceTurn();
+    conversation.current = {};
+    const next = { id: crypto.randomUUID(), starred: false, messages: [] };
+    setSessions(previous => [next, ...previous.filter(session => session.starred || session.id === sessionId)]);
+    setSessionId(next.id);
+    setMessages([]);
+  }
   const messageList = useRef<HTMLDivElement>(null);
   const stopListenRef = useRef<(() => void) | null>(null);
   const busy = useRef(false);
@@ -395,6 +430,13 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         </div>
       </div>
 
+      <div className="flex items-center gap-2 px-3 py-2 text-xs">
+        <select aria-label="Chat session" value={sessionId} className="mobile-control min-w-0 flex-1" disabled={voiceState === "thinking" || !!approving} onChange={event => switchSession(event.target.value)}>
+          {sessions.map((session, index) => <option key={session.id} value={session.id}>{session.starred ? "★ " : ""}{session.messages.find(message => message.role === "user")?.text.slice(0, 35) || `Session ${sessions.length - index}`}</option>)}
+        </select>
+        <button type="button" className="chip px-2 py-1" disabled={voiceState === "thinking" || !!approving} onClick={() => setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, starred: !session.starred } : session))}>{sessions.find(session => session.id === sessionId)?.starred ? "Unstar" : "Star"}</button>
+        <button type="button" className="chip px-2 py-1" disabled={voiceState === "thinking" || !!approving} onClick={newSession}>New</button>
+      </div>
       {selectedTask && <p className="px-3 pt-2 text-sm text-ink2 truncate">Task: {selectedTask.title}</p>}
 
       <div ref={messageList} aria-live="polite" className={embedded ? "flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto p-3 text-sm" : "flex max-h-64 min-h-32 flex-col gap-2 overflow-y-auto p-3 text-xs"}>
@@ -419,6 +461,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
               m.role === "user" ? "mobile-chat-user ml-6 bg-indigo-600/40 text-white" : "mobile-chat-reply mr-6 bg-white/10 text-white/90"
             }`}
           >
+            <button type="button" aria-label={`Copy ${m.role} message`} title="Copy message" className="float-right ml-2 p-1" onClick={() => void navigator.clipboard.writeText(m.text)}><Copy size={15} /></button>
             <p>{m.text}</p>
             {m.offer && <button type="button" className="chip r-md my-1 min-h-11 px-3 text-left"
               disabled={voiceState === "thinking"} onClick={() => { if (m.offer) void sendMessage(m.offer.label); }}>
@@ -446,7 +489,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         ))}
       </div>
 
-      <div className={embedded ? "mobile-chat-settings" : undefined}>
+      {embedded && !settingsContainer && <div hidden><OpenRouterSettings key={userId} userId={userId} onChange={setOnlineAI} /></div>}
+      {(!embedded || settingsContainer) && (embedded && settingsContainer ? createPortal(
+      <div className="mobile-chat-settings">
       {embedded && <details className="relative px-3 py-2 text-xs">
         <summary>Voice and schedule settings</summary>
         <div className="mobile-chat-options">
@@ -469,8 +514,8 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         }} /> Listen for follow-ups after spoken replies
       </label>}
       {wakeAvailable && <details className="px-3 py-2 text-xs">
-        <summary>“Hey GitGud” · {wakeRunning ? wakeState === "preparing" ? "Preparing" : "Listening" : "Off"}</summary>
-        <p className="my-2 text-ink2">Listen for up to 30 minutes while you use other apps. The first use downloads a 41 MB offline model. Say “Hey GitGud,” then open the notification to talk.</p>
+        <summary>“Skar” · {wakeRunning ? wakeState === "preparing" ? "Preparing" : "Listening" : "Off"}</summary>
+        <p className="my-2 text-ink2">Listen for up to 30 minutes while you use other apps. The first use downloads a 41 MB offline model. Say “Skar,” then open the notification to talk.</p>
         <button type="button" className="chip r-md min-h-11 px-3" onClick={() => void toggleWake()}>
           {wakeRunning ? "Stop background listening" : "Start background listening"}
         </button>
@@ -488,7 +533,11 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         <label>From <input type="time" value={availableFrom} onChange={e => setAvailableFrom(e.target.value)} /></label>
         <label> until <input type="time" value={availableUntil} onChange={e => setAvailableUntil(e.target.value)} /></label>
       </details>}
-      </div>
+      </div>, settingsContainer) : <div className="contents">
+        <label className="flex items-center gap-2 px-3 py-2 text-xs"><input type="checkbox" checked={followUp} onChange={event => setFollowUp(event.target.checked)} /> Listen for follow-ups after spoken replies</label>
+        <label className="flex items-center gap-2 px-3 py-2 text-xs"><input type="checkbox" checked={onlineAI} onChange={event => setOnlineAI(event.target.checked)} /> Use online AI for other requests</label>
+        <OpenRouterSettings key={userId} userId={userId} onChange={setOnlineAI} />
+      </div>)}
       <form
         onSubmit={(e) => {
           e.preventDefault();

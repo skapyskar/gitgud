@@ -1,8 +1,9 @@
 "use client";
 
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
 const speech = registerPlugin<{
+  addListener(event: "speechActivity", callback: () => void): Promise<PluginListenerHandle>;
   listen(): Promise<{ transcript: string }>;
   stop(): Promise<void>;
   speak(options: { text: string }): Promise<void>;
@@ -27,16 +28,26 @@ export function isSpeechRecognitionSupported(): boolean {
   return !!(w.SpeechRecognition || w.webkitSpeechRecognition);
 }
 
-export function startListening(
+function recognizeSegment(
   onResult: (transcript: string) => void,
-  onError: (err: string) => void
+  onError: (err: string) => void,
+  onActivity: () => void
 ): () => void {
   if (Capacitor.getPlatform() === "android") {
     let stopped = false;
-    void speech.listen().then(({ transcript }) => {
-      if (!stopped) onResult(transcript);
+    const activity = speech.addListener("speechActivity", () => {
+      if (!stopped) onActivity();
+    });
+    void activity.then(() => {
+      if (!stopped) return speech.listen();
+    }).then(result => {
+      if (!stopped && result) onResult(result.transcript);
     }).catch(error => { if (!stopped) onError(error.message ?? "Recognition failed"); });
-    return () => { stopped = true; void speech.stop().catch(() => {}); };
+    return () => {
+      stopped = true;
+      void activity.then(handle => handle.remove()).catch(() => {});
+      void speech.stop().catch(() => {});
+    };
   }
   if (typeof window === "undefined") {
     onError("Speech recognition unavailable on server");
@@ -48,6 +59,7 @@ export function startListening(
       interimResults: boolean;
       maxAlternatives: number;
       onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+      onspeechstart: () => void;
       onerror: (e: { error: string }) => void;
       start: () => void;
       stop: () => void;
@@ -57,6 +69,7 @@ export function startListening(
       interimResults: boolean;
       maxAlternatives: number;
       onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+      onspeechstart: () => void;
       onerror: (e: { error: string }) => void;
       start: () => void;
       stop: () => void;
@@ -80,6 +93,7 @@ export function startListening(
     if (text) onResult(text);
     else onError("No speech recognized");
   };
+  rec.onspeechstart = onActivity;
   rec.onerror = (e) => { if (!stopped) onError(e.error || "Speech recognition error"); };
   try {
     rec.start();
@@ -95,6 +109,68 @@ export function startListening(
       // ignore
     }
   };
+}
+
+// Some recognizers close the microphone after a short pause. Keep collecting
+// segments until the app's own silence window expires.
+export function startListening(onResult: (text: string) => void, onError: (error: string) => void): () => void {
+  const silenceMs = 5000;
+  const segments: string[] = [];
+  const filler = /^(?:a+|u+h*|u+m+|e+r+|h+m+|m+|h+|ah+|eh+|oh+)$/i;
+  let closed = false;
+  let stopSegment: (() => void) | undefined;
+  let silence: ReturnType<typeof setTimeout>;
+  let restart: ReturnType<typeof setTimeout>;
+  let lastActivity = Date.now();
+
+  function close() {
+    closed = true;
+    clearTimeout(silence);
+    clearTimeout(restart);
+    stopSegment?.();
+  }
+
+  function finish() {
+    close();
+    if (segments.length) onResult(segments.join(" "));
+    else onError("no-speech");
+  }
+
+  function listen() {
+    if (closed) return;
+    stopSegment = recognizeSegment(text => {
+      if (closed) return;
+      const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
+      if (words.some(word => !filler.test(word))) segments.push(text.trim());
+      lastActivity = Date.now();
+      clearTimeout(silence);
+      silence = setTimeout(finish, silenceMs);
+      stopSegment?.();
+      restart = setTimeout(listen, 150);
+    }, error => {
+      if (closed) return;
+      if (/^(?:no-speech|no-match|aborted)$/i.test(error)) {
+        stopSegment?.();
+        restart = setTimeout(listen, 150);
+      } else {
+        close();
+        onError(error);
+      }
+    }, () => {
+      if (closed) return;
+      lastActivity = Date.now();
+      clearTimeout(silence);
+      silence = setTimeout(function checkSilence() {
+        const remaining = silenceMs - (Date.now() - lastActivity);
+        if (remaining > 0) silence = setTimeout(checkSilence, remaining);
+        else finish();
+      }, silenceMs);
+    });
+  }
+
+  silence = setTimeout(finish, Capacitor.getPlatform() === "android" ? 20_000 : silenceMs);
+  listen();
+  return close;
 }
 
 let finishBrowserSpeech: (() => void) | undefined;
