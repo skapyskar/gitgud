@@ -66,7 +66,9 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   useEffect(() => {
     if (!native) return;
     const listener = App.addListener("backButton", () => {
-      if (editing) setEditing(null);
+      const openDialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+      if (openDialog) openDialog.close();
+      else if (editing) setEditing(null);
       else if (settings) setSettings(false);
       else if (progress) setProgress(false);
       else if (tab !== "Today") setTab("Today");

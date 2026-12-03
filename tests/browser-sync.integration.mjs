@@ -249,7 +249,7 @@ try {
     await assistant.getByRole("navigation", { name: "GitGud tabs" }).getByRole("button", { name: "Assistant" }).click();
     await pool.query('INSERT INTO "AssistantConnection" ("userId", "model", "encryptedKey") VALUES ($1, $2, $3)',
       [userId, "openrouter/free", "disposable-encrypted-fixture"]);
-    await assistant.getByText("OpenRouter settings", { exact: true }).click();
+    await assistant.getByRole("button", { name: "OpenRouter settings", exact: true }).click();
     await assistant.getByText("OpenRouter settings · Connected", { exact: true }).waitFor();
     await assistant.getByLabel("OpenRouter model").selectOption("google/gemma-4-26b-a4b-it:free");
     await assistant.getByRole("button", { name: "Save OpenRouter settings" }).click();
@@ -259,7 +259,7 @@ try {
     await assistant.getByRole("button", { name: "Remove key" }).click();
     await assistant.getByText("OpenRouter key removed.", { exact: true }).waitFor();
     assert.deepEqual(await (await web.request.get(connectionPath, { headers })).json(), { connected: false, model: null });
-    await assistant.getByText("OpenRouter settings", { exact: true }).click();
+    await assistant.getByRole("button", { name: "Done", exact: true }).click();
     await web.setOffline(true);
     async function command(input, reply) {
       const field = assistant.getByRole("textbox", { name: "Assistant command" });

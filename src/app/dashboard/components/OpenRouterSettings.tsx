@@ -11,6 +11,7 @@ export default function OpenRouterSettings({ userId, onChange }: { userId: strin
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const keyInput = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   const inFlight = useRef(false);
 
   async function request(method: "GET" | "PUT" | "DELETE", apiKey?: string) {
@@ -50,12 +51,19 @@ export default function OpenRouterSettings({ userId, onChange }: { userId: strin
     void request("PUT", apiKey);
   }
 
-  return <details className="px-3 py-2 text-xs" onToggle={event => {
-    if (event.currentTarget.open) void request("GET");
-    else if (keyInput.current) keyInput.current.value = "";
-  }}>
-    <summary className="cursor-pointer">OpenRouter settings{status?.connected ? " · Connected" : ""}</summary>
-    <form onSubmit={save} className="grid max-h-[40dvh] gap-2 overflow-y-auto py-2">
+  return <>
+    <button type="button" className="px-3 py-2 text-left text-xs" onClick={() => {
+      dialog.current?.showModal();
+      void request("GET");
+    }}>OpenRouter settings{status?.connected ? " · Connected" : ""}</button>
+    <dialog ref={dialog} aria-label="OpenRouter settings"
+      className="m-auto max-h-[90dvh] w-[min(26rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-line bg-[var(--base)] p-4 text-ink backdrop:bg-black/60"
+      onClose={() => { if (keyInput.current) keyInput.current.value = ""; }}>
+    <div className="flex items-center justify-between gap-2">
+      <h2 className="font-semibold">OpenRouter settings</h2>
+      <button type="button" className="chip r-md min-h-10 px-3" onClick={() => dialog.current?.close()}>Done</button>
+    </div>
+    <form onSubmit={save} className="grid gap-3 py-2 text-sm">
       <label className="grid gap-1">OpenRouter model
         <select className="chip r-md min-h-10 px-2" value={model} disabled={busy} onChange={event => {
           if (isOpenRouterModel(event.target.value)) setModel(event.target.value);
@@ -77,5 +85,6 @@ export default function OpenRouterSettings({ userId, onChange }: { userId: strin
       </div>
       {feedback && <p role="status" className="text-ink2">{feedback}</p>}
     </form>
-  </details>;
+    </dialog>
+  </>;
 }
