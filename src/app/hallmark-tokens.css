@@ -1,35 +1,100 @@
-/* Hallmark · v2.0.0 · theme: Coral (3/3; brand-adapted) · genre: modern-minimal · redesign: full · shape: app screen · draw: 3e834c · signature: GitGud quest ledger */
-/* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V4 · weakest: S, keep the ledger tied to real XP tiers and the live quest queue. */
+/* Hallmark · v2.0.0 · theme: custom · Juniper · genre: modern-minimal · redesign: restyle · modes: light+dark · posture: Full-palette · signature: GitGud quest ledger */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · weakest: V, the layout stays in place; reserve amber for earned progress and let the public ledger carry the brand colour. */
 :root {
   --field-font: system-ui, sans-serif;
   --field-figures: ui-monospace, monospace;
-  --field-day-paper: #f0ece5;
-  --field-day-sheet: #fcf9f3;
-  --field-day-well: #e9e3d9;
-  --field-day-hover: #e1d9cc;
-  --field-day-ink: #292420;
-  --field-day-quiet: #564c43;
-  --field-day-muted: #63584e;
-  --field-day-rule: #cfc3b5;
-  --field-day-coral: #9c382d;
-  --field-day-coral-wash: #f5e2db;
-  --field-day-button: #292420;
-  --field-day-button-text: #fffaf2;
-  --field-day-focus: #9c382d;
-  --field-day-warm: #82521f;
-  --field-day-depth: #34271d24;
-  --field-day-scrim: #19130db8;
-  --field-clear: #0000;
   --field-radius: .625rem;
   --field-limit: 86rem;
   --field-space: clamp(1rem, 4vw, 3.5rem);
-  --field-theme-aurora: #a78bfa;
-  --field-theme-aurora-secondary: #e879f9;
-  --field-theme-aurora-tertiary: #22d3ee;
-  --field-theme-terminal: #022c17;
-  --field-theme-terminal-secondary: #00ff88;
-  --field-theme-zen: #62647a;
-  --field-theme-zen-secondary: #b3a6f7;
+
+  --field-plate: #20382e;
+  --field-plate-rule: #4b6658;
+  --field-day-paper: #edf2ee;
+  --field-day-sheet: #f9fbf8;
+  --field-day-well: #e3ece4;
+  --field-day-hover: #d7e5d9;
+  --field-day-ink: #172a22;
+  --field-day-quiet: #395347;
+  --field-day-muted: #496457;
+  --field-day-rule: #ccd9cf;
+  --field-day-control: #6c8273;
+  --field-day-action: #255a42;
+  --field-day-action-wash: #d7ebda;
+  --field-day-button: #24563f;
+  --field-day-button-hover: #1b4733;
+  --field-day-button-text: #f5fcf5;
+  --field-day-reward: #815110;
+  --field-day-info: #275c73;
+  --field-day-priority: #6b3967;
+  --field-day-danger: #992f2c;
+  --field-day-scrim: #13261caa;
+  --field-night-ink: #ecf4eb;
+  --field-night-quiet: #c2d2c5;
+  --field-night-action: #b5dda7;
+  --field-night-reward: #efc781;
+  --field-night-info: #a7cfdf;
+  --field-night-priority: #e7bde2;
+  --field-terminal-swatch: #69d9b8;
+  --field-zen-swatch: #aebbc5;
+
+  --field-terminal-night-action-wash: #244638;
+  --field-terminal-night-button: #81e5c4;
+  --field-terminal-night-button-hover: #a4efda;
+  --field-terminal-night-button-text: #102d24;
+  --field-terminal-day-action: #12604e;
+  --field-terminal-day-action-wash: #d1eee3;
+  --field-terminal-day-button-hover: #0b4d3d;
+  --field-zen-night-paper: #202629;
+  --field-zen-night-sheet: #292f32;
+  --field-zen-night-well: #343c41;
+  --field-zen-night-hover: #404951;
+  --field-zen-night-ink: #edf1f3;
+  --field-zen-night-quiet: #c6cfd4;
+  --field-zen-night-muted: #adbcc4;
+  --field-zen-night-rule: #49565e;
+  --field-zen-night-control: #95a5ad;
+  --field-zen-night-action: #c1d6e4;
+  --field-zen-night-action-wash: #3d4e57;
+  --field-zen-night-button-hover: #d6e5ee;
+  --field-zen-night-button-text: #1a2a32;
+  --field-zen-day-paper: #eff2f3;
+  --field-zen-day-sheet: #f8fafb;
+  --field-zen-day-well: #e5ebee;
+  --field-zen-day-hover: #dbe5eb;
+  --field-zen-day-ink: #1c2a31;
+  --field-zen-day-quiet: #405761;
+  --field-zen-day-muted: #4e6571;
+  --field-zen-day-rule: #cdd8de;
+  --field-zen-day-control: #6b828d;
+  --field-zen-day-action: #355d71;
+  --field-zen-day-action-wash: #d9e9f0;
+  --field-zen-day-button: #34596c;
+  --field-zen-day-button-hover: #284958;
+  --field-zen-day-button-text: #f5fafc;
+
+  --field-paper: #16201d;
+  --field-sheet: #202d27;
+  --field-well: #293a32;
+  --field-hover: #32473c;
+  --field-ink: var(--field-night-ink);
+  --field-quiet: var(--field-night-quiet);
+  --field-muted: #a7bcac;
+  --field-rule: #3b5045;
+  --field-control: #8da296;
+  --field-action: var(--field-night-action);
+  --field-action-wash: #314938;
+  --field-button: #c3e5b5;
+  --field-button-hover: #d6edcb;
+  --field-button-text: #172b20;
+  --field-reward: var(--field-night-reward);
+  --field-info: var(--field-night-info);
+  --field-priority: var(--field-night-priority);
+  --field-danger: #f8b3a7;
+  --field-scrim: #0e1914bd;
+  --field-clear: transparent;
+}
+
+html[data-mode="light"], .field-site, .field-auth-page {
   --field-paper: var(--field-day-paper);
   --field-sheet: var(--field-day-sheet);
   --field-well: var(--field-day-well);
@@ -38,50 +103,67 @@
   --field-quiet: var(--field-day-quiet);
   --field-muted: var(--field-day-muted);
   --field-rule: var(--field-day-rule);
-  --field-coral: var(--field-day-coral);
-  --field-coral-wash: var(--field-day-coral-wash);
+  --field-control: var(--field-day-control);
+  --field-action: var(--field-day-action);
+  --field-action-wash: var(--field-day-action-wash);
   --field-button: var(--field-day-button);
+  --field-button-hover: var(--field-day-button-hover);
   --field-button-text: var(--field-day-button-text);
-  --field-focus: var(--field-day-focus);
-  --field-warm: var(--field-day-warm);
-  --field-depth: var(--field-day-depth);
+  --field-reward: var(--field-day-reward);
+  --field-info: var(--field-day-info);
+  --field-priority: var(--field-day-priority);
+  --field-danger: var(--field-day-danger);
   --field-scrim: var(--field-day-scrim);
+  color-scheme: light;
 }
 
-html[data-mode="dark"] {
-  --field-paper: #211d19;
-  --field-sheet: #2a2521;
-  --field-well: #332d27;
-  --field-hover: #40372f;
-  --field-ink: #f6eee2;
-  --field-quiet: #d4c6b7;
-  --field-muted: #c1b09d;
-  --field-rule: #584a3e;
-  --field-coral: #efa28f;
-  --field-coral-wash: #47322b;
-  --field-button: #f3e7d8;
-  --field-button-text: #292420;
-  --field-focus: #efa28f;
-  --field-warm: #e7b779;
-  --field-depth: #110e0b55;
-  --field-scrim: #100c09c7;
+html[data-skin="terminal"] {
+  --field-action: var(--field-terminal-swatch);
+  --field-action-wash: var(--field-terminal-night-action-wash);
+  --field-button: var(--field-terminal-night-button);
+  --field-button-hover: var(--field-terminal-night-button-hover);
+  --field-button-text: var(--field-terminal-night-button-text);
 }
 
-.field-site, .field-auth-page {
-  --field-paper: var(--field-day-paper);
-  --field-sheet: var(--field-day-sheet);
-  --field-well: var(--field-day-well);
-  --field-hover: var(--field-day-hover);
-  --field-ink: var(--field-day-ink);
-  --field-quiet: var(--field-day-quiet);
-  --field-muted: var(--field-day-muted);
-  --field-rule: var(--field-day-rule);
-  --field-coral: var(--field-day-coral);
-  --field-coral-wash: var(--field-day-coral-wash);
-  --field-button: var(--field-day-button);
+html[data-skin="terminal"][data-mode="light"] {
+  --field-action: var(--field-terminal-day-action);
+  --field-action-wash: var(--field-terminal-day-action-wash);
+  --field-button: var(--field-terminal-day-action);
+  --field-button-hover: var(--field-terminal-day-button-hover);
   --field-button-text: var(--field-day-button-text);
-  --field-focus: var(--field-day-focus);
-  --field-warm: var(--field-day-warm);
-  --field-depth: var(--field-day-depth);
-  --field-scrim: var(--field-day-scrim);
+}
+
+/* Zen provides quiet, low-chroma chrome around user-selected wallpapers. */
+html[data-skin="zen"] {
+  --field-paper: var(--field-zen-night-paper);
+  --field-sheet: var(--field-zen-night-sheet);
+  --field-well: var(--field-zen-night-well);
+  --field-hover: var(--field-zen-night-hover);
+  --field-ink: var(--field-zen-night-ink);
+  --field-quiet: var(--field-zen-night-quiet);
+  --field-muted: var(--field-zen-night-muted);
+  --field-rule: var(--field-zen-night-rule);
+  --field-control: var(--field-zen-night-control);
+  --field-action: var(--field-zen-night-action);
+  --field-action-wash: var(--field-zen-night-action-wash);
+  --field-button: var(--field-zen-night-action);
+  --field-button-hover: var(--field-zen-night-button-hover);
+  --field-button-text: var(--field-zen-night-button-text);
+}
+
+html[data-skin="zen"][data-mode="light"] {
+  --field-paper: var(--field-zen-day-paper);
+  --field-sheet: var(--field-zen-day-sheet);
+  --field-well: var(--field-zen-day-well);
+  --field-hover: var(--field-zen-day-hover);
+  --field-ink: var(--field-zen-day-ink);
+  --field-quiet: var(--field-zen-day-quiet);
+  --field-muted: var(--field-zen-day-muted);
+  --field-rule: var(--field-zen-day-rule);
+  --field-control: var(--field-zen-day-control);
+  --field-action: var(--field-zen-day-action);
+  --field-action-wash: var(--field-zen-day-action-wash);
+  --field-button: var(--field-zen-day-button);
+  --field-button-hover: var(--field-zen-day-button-hover);
+  --field-button-text: var(--field-zen-day-button-text);
 }

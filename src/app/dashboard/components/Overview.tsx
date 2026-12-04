@@ -15,6 +15,7 @@ import { levelProgress, rankForLevel, tierBaseXP } from "@/lib/gamification";
 import { dayKey, todayAt, todayDayIndex } from "@/lib/dates";
 import { buildDayMap, trailingDays, smoothPath } from "./momentum";
 import SyncStatusBadge from "./SyncStatusBadge";
+import Mascot from "../../components/Mascot";
 
 interface OverviewProps {
   user: { name: string | null; username: string | null; email: string; xp: number; streakDays: number };
@@ -203,7 +204,7 @@ export default function Overview({
   /* ── momentum (14d) + week (7d) ── */
   const momentum = useMemo(() => {
     const vals = trailingDays(dayMap, 14);
-    const { line, area, points, y } = smoothPath(vals, 600, 220, 12, 32);
+    const { line, points, y } = smoothPath(vals, 600, 220, 12, 32);
     const bestVal = Math.max(0, ...vals.slice(0, -1));
     const todayVal = vals[vals.length - 1];
     const isRecord = todayVal >= bestVal && todayVal > 0;
@@ -215,7 +216,7 @@ export default function Overview({
     const msg = isRecord
       ? "Today is your best day in the last two weeks."
       : bestVal ? `Today: ${bestPct}% of your best day (${bestVal} XP).` : "Complete a quest or habit to start tracking XP.";
-    return { line, area, bestY: y(bestVal), todayPoint: points[points.length - 1], bestVal, tag, tagColor, msg };
+    return { line, bestY: y(bestVal), todayPoint: points[points.length - 1], bestVal, tag, tagColor, msg };
   }, [dayMap]);
 
   const weekBars = useMemo(() => {
@@ -338,19 +339,13 @@ export default function Overview({
               key={t}
               onClick={() => setTheme(t)}
               title={SKIN_INFO[t].label}
-              className="w-5 h-5 rounded-full border grid place-items-center transition-shadow"
+              aria-label={SKIN_INFO[t].label}
+              aria-pressed={skin === t}
+              data-theme-option={t}
+              className="field-swatch w-5 h-5 rounded-full border grid place-items-center"
               style={{
                 borderColor: "var(--line)",
-                background:
-                  t === "aurora"
-                    ? "linear-gradient(135deg,var(--field-theme-aurora),var(--field-theme-aurora-secondary),var(--field-theme-aurora-tertiary))"
-                    : t === "terminal"
-                      ? "linear-gradient(135deg,var(--field-theme-terminal),var(--field-theme-terminal-secondary))"
-                      : t === "zen"
-                        ? "linear-gradient(135deg,var(--field-theme-zen),var(--field-theme-zen-secondary))"
-                        : isWallpaperSkin(t)
-                          ? `url("${BUILTIN_WALLPAPERS[t]}") center/cover`
-                          : "transparent",
+                background: isWallpaperSkin(t) ? `url("${BUILTIN_WALLPAPERS[t]}") center/cover` : undefined,
                 borderStyle: t === "custom" ? "dashed" : "solid",
                 boxShadow: skin === t ? "0 0 0 2px var(--base), 0 0 0 4px var(--acc)" : "none",
                 color: skin === t && t === "custom" ? "var(--acc)" : "var(--ink3)",
@@ -450,13 +445,14 @@ export default function Overview({
                       >
                         {m.badgeLabel}
                       </span>
-                      <span className="text-[12.5px] font-bold text-acc shrink-0">+{m.xp} XP</span>
+                      <span className="text-[12.5px] font-bold text-gold shrink-0">+{m.xp} XP</span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center p-3">
-                  <span className="grad-text font-display font-extrabold text-lg">All clear</span>
+                <div className="field-workspace-empty flex-1 flex flex-col items-center justify-center gap-2 text-center p-3">
+                  <Mascot pose="rest" />
+                  <span className="font-display font-extrabold text-lg">All clear</span>
                   <span className="text-[13px] text-ink2 max-w-[280px]">
                     You have no quests or habits left for today.
                   </span>
@@ -520,32 +516,20 @@ export default function Overview({
                 </span>
               </div>
               <svg role="img" aria-label="XP earned over the last 14 days" viewBox="0 0 600 220" className="w-full flex-1 block overflow-visible">
-                <defs>
-                  <linearGradient id="ovMomStroke" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0" style={{ stopColor: "var(--acc)" }} />
-                    <stop offset="0.6" style={{ stopColor: "var(--acc2)" }} />
-                    <stop offset="1" style={{ stopColor: "var(--acc3)" }} />
-                  </linearGradient>
-                  <linearGradient id="ovMomFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" style={{ stopColor: "var(--acc)", stopOpacity: 0.32 }} />
-                    <stop offset="1" style={{ stopColor: "var(--acc)", stopOpacity: 0 }} />
-                  </linearGradient>
-                </defs>
                 {momentum.bestVal > 0 && <>
-                <line x1="0" x2="600" y1={momentum.bestY} y2={momentum.bestY} stroke="var(--gold)" strokeWidth="1" strokeDasharray="4 6" opacity="0.55" />
-                <text x="600" y={momentum.bestY - 7} textAnchor="end" fill="var(--gold)" fontSize="10" fontWeight="800">
+                <line x1="0" x2="600" y1={momentum.bestY} y2={momentum.bestY} stroke="var(--line)" strokeWidth="1" />
+                <text x="600" y={momentum.bestY - 7} textAnchor="end" fill="var(--ink2)" fontSize="10" fontWeight="800">
                   Best: {momentum.bestVal} XP
                 </text>
                 </>}
-                <path d={momentum.area} fill="url(#ovMomFill)" />
                 <path
                   d={momentum.line}
                   fill="none"
-                  stroke="url(#ovMomStroke)"
+                  stroke="var(--field-reward)"
                   strokeWidth="2.5"
                   strokeLinecap="round"
                 />
-                <circle cx={momentum.todayPoint[0]} cy={momentum.todayPoint[1]} r="4.5" fill="var(--acc2)" stroke="var(--base)" strokeWidth="2" />
+                <circle cx={momentum.todayPoint[0]} cy={momentum.todayPoint[1]} r="4.5" fill="var(--field-reward)" stroke="var(--workspace-panel)" strokeWidth="2" />
               </svg>
               <div className="flex justify-between text-[10.5px] text-ink3 tracking-wide mt-1.5">
                 <span>14 days ago</span>
@@ -570,7 +554,7 @@ export default function Overview({
                     className="w-full max-w-[30px] rounded-[3px]"
                     style={{
                       height: `${b.pct}%`,
-                      background: b.isToday ? "var(--acc)" : "var(--field-rule)",
+                      background: b.isToday ? "var(--field-reward)" : "var(--field-rule)",
                     }}
                   />
                   <span className={`text-[10px] font-bold tracking-wide ${b.isToday ? "text-acc" : "text-ink3"}`}>{b.label}</span>

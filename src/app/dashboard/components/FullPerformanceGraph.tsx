@@ -61,8 +61,8 @@ export default function FullPerformanceGraph({ dayLogs, onClose, onRefresh, isRe
           <div className="performance-y-labels" aria-hidden="true">{[100, 75, 50, 25, 0].map(value => <span key={value}>{value}%</span>)}</div>
           <svg role="img" aria-label="Daily efficiency, with gaps for days without scheduled XP" viewBox="0 0 300 120" preserveAspectRatio="none">
             {[3, 31.5, 60, 88.5, 117].map(y => <line key={y} x1="0" x2="300" y1={y} y2={y} stroke="var(--line)" vectorEffect="non-scaling-stroke" />)}
-            <path d={line} fill="none" stroke="var(--acc)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-            {points.map(({ x, y }, i) => y !== null && <circle key={i} cx={x} cy={y} r={i === selected ? 3 : 1.8} fill="var(--acc)" />)}
+            <path d={line} fill="none" stroke="var(--field-info)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            {points.map(({ x, y }, i) => y !== null && <circle key={i} cx={x} cy={y} r={i === selected ? 3 : 1.8} fill="var(--field-info)" />)}
           </svg>
         </div>
         <input aria-label="Select performance day" type="range" min={0} max={29} value={selected}

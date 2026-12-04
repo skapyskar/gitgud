@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { TIER_LABELS, tierBaseXP } from "@/lib/gamification";
 import Image from "next/image";
 import Link from "next/link";
+import Mascot from "./components/Mascot";
 
 const tiers = ["S", "A", "B", "C"] as const;
 
@@ -34,10 +35,13 @@ export default async function Home() {
         </div>
 
         <section className="field-reward-sheet" aria-labelledby="reward-title">
-          <h2 id="reward-title">The quest ledger</h2>
+          <div className="field-reward-heading">
+            <h2 id="reward-title">The quest ledger</h2>
+            <Mascot pose="welcome" className="field-hero-mascot" alt="Skar, the GitGud snake mascot" />
+          </div>
           <table>
             <thead><tr><th scope="col">Tier</th><th scope="col">Priority</th><th scope="col">Base XP</th></tr></thead>
-            <tbody>{tiers.map(tier => <tr key={tier}>
+            <tbody>{tiers.map(tier => <tr key={tier} data-tier={tier}>
               <th scope="row">{tier}</th><td>{TIER_LABELS[tier]}</td><td>{tierBaseXP(tier)}</td>
             </tr>)}</tbody>
           </table>

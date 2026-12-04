@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import MobileDashboard from "./Dashboard";
 import RewardProvider from "../src/app/components/RewardLayer";
 import ThemeProvider from "../src/app/components/theme";
+import Mascot from "../src/app/components/Mascot";
 import { getOfflineSnapshot, synchronizeNow } from "../src/lib/offline/syncEngine";
 import { activeKey, cancelGoogleSignIn, checkMobileBackend, installMobileTransport, openGoogleSignIn, finishGoogleSignIn, signOut } from "./platform";
 
@@ -122,13 +123,16 @@ function MobileApp() {
   return (
     <main className="mobile-entry field-entry min-h-dvh grid place-items-center px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <section className="mobile-entry-card w-full max-w-sm p-6 shadow-2xl sm:p-8" aria-labelledby="auth-title">
-        <header className="mb-6">
-          <span aria-hidden="true" className="mobile-mark block mb-4" />
-          <h1 id="auth-title" className="mobile-display text-balance">GitGud</h1>
-          <p className="mt-2 text-sm leading-relaxed text-ink2">
-            {account && !reauth ? "Sync your account to get started." :
-              reauth ? "Sign in again to sync your saved changes." : "Sign in to pick up where you left off."}
-          </p>
+        <header className="field-entry-heading mb-6">
+          <div>
+            <span aria-hidden="true" className="mobile-mark block mb-4" />
+            <h1 id="auth-title" className="mobile-display text-balance">GitGud</h1>
+            <p className="mt-2 text-sm leading-relaxed text-ink2">
+              {account && !reauth ? "Sync your account to get started." :
+                reauth ? "Sign in again to sync your saved changes." : "Sign in to pick up where you left off."}
+            </p>
+          </div>
+          <Mascot pose="welcome" />
         </header>
 
         {error && <p role="alert" className="mb-5 flex items-start gap-2 r-md border border-rosy/35 bg-rosy/10 px-3 py-3 text-sm text-ink">
@@ -137,7 +141,7 @@ function MobileApp() {
 
         {account && !reauth ? (
           <div className="grid gap-3">
-            {error ? <button type="button" className="grad-primary min-h-12 r-md text-sm font-bold text-white flex items-center justify-center gap-2"
+            {error ? <button type="button" className="grad-primary min-h-12 r-md text-sm font-bold flex items-center justify-center gap-2"
               onClick={() => { setError(""); setRetry(value => value + 1); }}><RefreshCw size={16} aria-hidden="true" />Retry sync</button>
               : <p role="status" className="flex items-center gap-2 text-sm text-ink2"><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />Loading your account…</p>}
             <button type="button" onClick={() => void signOut()} className="chip min-h-12 r-md text-sm font-semibold">Sign out</button>
@@ -165,7 +169,7 @@ function MobileApp() {
                 </button>
               </div>
             </div>
-            <button type="submit" disabled={busy !== null} className="grad-primary min-h-12 r-md text-sm font-bold text-white flex items-center justify-center gap-2 disabled:opacity-60">
+            <button type="submit" disabled={busy !== null} className="grad-primary min-h-12 r-md text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60">
               {busy === "password" ? "Signing in…" : "Sign in"}
               {busy === "password" ? <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" /> : <ArrowRight size={16} aria-hidden="true" />}
             </button>

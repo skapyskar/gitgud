@@ -16,6 +16,7 @@ import FullPerformanceGraph from "../src/app/dashboard/components/FullPerformanc
 import ActivityChart from "../src/app/dashboard/components/ActivityChart";
 import { Focus } from "./Focus";
 import { signOut } from "./platform";
+import Mascot from "../src/app/components/Mascot";
 
 const tabs = [
   { name: "Today", Icon: Calendar }, { name: "Tasks", Icon: ListTodo },
@@ -333,8 +334,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         <div className="mobile-section-title field-queue-title"><h2>{tab === "Today" ? "Up next" : section}</h2><span>{items.length}</span></div>
         {error && <p role="alert" className="text-sm text-rosy">{error}</p>}
         <div ref={rows} className="field-mobile-queue flex-1 min-h-0 overflow-hidden grid content-start gap-2">
-          {items.length === 0 && <div className="mobile-empty">
-            <CircleCheck size={25} aria-hidden="true" />
+          {items.length === 0 && <div className={`mobile-empty${tab === "Today" ? " field-workspace-empty" : ""}`}>
+            {tab === "Today" ? <Mascot pose="rest" /> : <CircleCheck size={25} aria-hidden="true" />}
             <div><strong>{filter ? "No matches" : tab === "Today" ? "You’re all caught up" : `No ${section.toLowerCase()} yet`}</strong>
               <p>{filter ? "Try another search." : tab === "Today" ? "Nothing due today." : section === "Quests" ? "Add a quest to make a plan." : "Add an item above when you’re ready."}</p></div>
           </div>}
@@ -353,7 +354,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             </button>
             {!task.isCompleted && task.completedFrequency > 0 && <button className="chip r-md min-h-11 px-2 text-xs"
               aria-label={`Undo completion ${task.completedFrequency}`} onClick={() => void toggleTask(task, true)}>Undo</button>}
-            {"_pendingLocal" in task && task._pendingLocal === true && <span className="text-xs text-acc">Pending sync</span>}
+            {"_pendingLocal" in task && task._pendingLocal === true && <span className="text-xs text-hab">Pending sync</span>}
           </article>)}
         </div>
         {pages > 1 && <div className="flex justify-between items-center gap-2 text-sm">
@@ -365,14 +366,17 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         <h1 className="mobile-display">Analysis</h1>
         <section className="mobile-brief analysis-xp" aria-labelledby="xp-title">
           <div className="analysis-heading">
-            <div><h2 id="xp-title">XP earned</h2><p>Last 7 days</p></div>
+            <div className="field-xp-heading">
+              <Mascot pose="firefly" />
+              <div><h2 id="xp-title">XP earned</h2><p>Last 7 days</p></div>
+            </div>
             <button className={control} onClick={() => setFullGraph(true)}>View history</button>
           </div>
           <div className="analysis-total"><strong>{weekXP.toLocaleString()} XP</strong>
             <span>{weekChange >= 0 ? "+" : ""}{weekChange} vs. previous week</span></div>
           <svg role="img" aria-label={`Daily XP: ${xpSeries.join(", ")}`} viewBox="0 0 300 90" preserveAspectRatio="none">
             <path d="M0 24H300 M0 52H300 M0 82H300" fill="none" stroke="var(--line)" vectorEffect="non-scaling-stroke" />
-            <polyline points={xpLine} fill="none" stroke="var(--acc)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+            <polyline points={xpLine} fill="none" stroke="var(--field-reward)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
           </svg>
           <div className="analysis-axis"><span>6 days ago</span><span>Today</span></div>
           <div className="analysis-level">

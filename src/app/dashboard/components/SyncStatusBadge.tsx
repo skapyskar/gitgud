@@ -113,16 +113,18 @@ export default function SyncStatusBadge({ userId, inline = false }: { userId: st
                 ? `Last synced: ${new Date(status.lastSyncAt).toLocaleTimeString()}`
                 : "Click to synchronize")
         }
-        className={(inline ? "" : "fixed top-[calc(env(safe-area-inset-top)+0.75rem)] right-3 z-40 ") + "flex items-center gap-1.5 min-h-11 rounded-full border border-line bg-base px-3 py-1.5 text-xs font-medium text-ink transition-colors"}
+        className={(inline ? "" : "fixed top-[calc(env(safe-area-inset-top)+0.75rem)] right-3 z-40 ") + "field-sync-badge flex items-center gap-1.5 min-h-11 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink"}
       >
         {syncing ? (
-          <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-400" />
+          <RefreshCw className="h-3.5 w-3.5 motion-safe:animate-spin text-hab" />
+        ) : syncError ? (
+          <AlertTriangle className="h-3.5 w-3.5 text-rosy" />
         ) : hasConflict || status.delayedWarning ? (
-          <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+          <AlertTriangle className="h-3.5 w-3.5 text-gold" />
         ) : isOffline ? (
-          <CloudOff className="h-3.5 w-3.5 text-rose-400" />
+          <CloudOff className="h-3.5 w-3.5 text-ink3" />
         ) : (
-          <Cloud className="h-3.5 w-3.5 text-emerald-400" />
+          <Cloud className={`h-3.5 w-3.5 ${status.pendingCount > 0 ? "text-hab" : "text-acc"}`} />
         )}
         <span>
           {syncing
@@ -130,7 +132,7 @@ export default function SyncStatusBadge({ userId, inline = false }: { userId: st
             : syncError ? "Sync failed" : hasConflict
               ? `Conflict (${status.conflicts.length})`
               : status.delayedWarning
-                ? `Offline · saved (${status.pendingCount})`
+                ? `Saved offline (${status.pendingCount})`
                 : isOffline
                   ? `Offline (${status.pendingCount})`
                   : status.pendingCount > 0
@@ -140,35 +142,35 @@ export default function SyncStatusBadge({ userId, inline = false }: { userId: st
       </button>
 
       {showConflicts && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" aria-labelledby="sync-heading" className="w-full max-w-md rounded-2xl border border-white/15 bg-zinc-950 p-4 text-white shadow-2xl">
+        <div className="field-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="sync-heading" className="field-sync-dialog w-full max-w-md r-lg border p-4">
             <div className="mb-3 flex items-center justify-between">
               <h3 id="sync-heading" className="text-base font-semibold">Review sync changes</h3>
-              <button type="button" onClick={() => setShowConflicts(false)} aria-label="Close sync changes" className="grid h-11 w-11 place-items-center rounded-lg text-white/70 hover:text-white">
+              <button type="button" onClick={() => setShowConflicts(false)} aria-label="Close sync changes" className="grid h-11 w-11 place-items-center r-md text-ink2 hover:text-ink">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {resolutionError && <p role="alert" className="mb-3 text-sm text-amber-200">{resolutionError}</p>}
+            {resolutionError && <p role="alert" className="mb-3 text-sm text-rosy">{resolutionError}</p>}
             <div className="flex max-h-72 flex-col gap-3 overflow-y-auto text-xs">
               {status.conflicts.map((c) => (
-                <div key={c.clientMutationId} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                  <p className="font-medium text-amber-200">{c.rejected ? "Change rejected" : "Changed on another device"}</p>
+                <div key={c.clientMutationId} className="r-md border border-line p-3">
+                  <p className="font-medium text-gold">{c.rejected ? "Change rejected" : "Changed on another device"}</p>
                   <p>{c.lastError}</p>
-                  <p className="mt-1 text-white/70">Local title: {String(c.payload.title ?? "(unchanged)")}</p>
-                  <p className="text-white/70">Server title: {String(c.conflictServerTask?.title ?? "(unknown)")}</p>
+                  <p className="mt-1 text-ink2">Local title: {String(c.payload.title ?? "(unchanged)")}</p>
+                  <p className="text-ink2">Server title: {String(c.conflictServerTask?.title ?? "(unknown)")}</p>
                   <div className="mt-2.5 flex gap-2">
                     <button
                       type="button"
                       onClick={() => void handleResolve(c.clientMutationId, "keep_server")}
                       disabled={resolving}
-                      className="min-h-11 rounded-lg bg-white/10 px-3 hover:bg-white/20 disabled:opacity-50"
+                      className="chip chip-hover min-h-11 r-md px-3 disabled:opacity-50"
                     >
                       {c.rejected ? "Discard change" : "Keep Server"}
                     </button>
                     {canReapplyConflict(c) && <button
                       type="button" disabled={resolving}
                       onClick={() => void handleResolve(c.clientMutationId, "force_local")}
-                      className="min-h-11 rounded-lg bg-amber-500 px-3 font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
+                      className="grad-primary min-h-11 r-md px-3 font-semibold disabled:opacity-50"
                     >
                       Reapply my change
                     </button>}

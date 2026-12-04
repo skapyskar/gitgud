@@ -12,6 +12,7 @@ import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/
 import { approveLocalDelete, runLocalTaskCommand, type DeleteProposal, type FollowUpOffer, type TaskChoice } from "./localAssistant";
 import OpenRouterSettings from "./OpenRouterSettings";
 import { habitWeekdayLabel, weekdayOrder } from "@/lib/dates";
+import Mascot from "../../components/Mascot";
 
 interface Approval {
   approvalId: string;
@@ -423,7 +424,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open GitGud Voice Assistant"
-        className="fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-indigo-600/90 text-white shadow-lg backdrop-blur-md transition hover:scale-105 hover:bg-indigo-500 lg:bottom-6"
+        className="assistant-launch fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border lg:bottom-6"
       >
         <Sparkles className="h-5 w-5" />
       </button>
@@ -431,20 +432,20 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   }
 
   return (
-    <div className={embedded ? "mobile-chat flex flex-col h-full min-h-0" : "fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-white/15 bg-zinc-950/90 text-white shadow-2xl backdrop-blur-xl lg:bottom-6"}>
-      <div className="mobile-chat-header flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+    <div className={embedded ? "mobile-chat flex flex-col h-full min-h-0" : "mobile-chat fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-50 flex w-80 max-w-[calc(100%_-_2rem)] flex-col lg:bottom-6"}>
+      <div className="mobile-chat-header flex items-center justify-between border-b px-4 py-2.5">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Sparkles className="h-4 w-4 text-acc" />
           <span>GitGud Assistant</span>
-          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/70">{voiceState}</span>
+          <span className="field-voice-status rounded px-1.5 py-0.5 text-[11px]" data-state={voiceState}>{voiceState}</span>
         </div>
         <div className="flex items-center gap-1">
           {voiceState === "speaking" && (
-            <button type="button" onClick={stopVoiceTurn} className="p-1 text-white/70 hover:text-white" title="Stop speaking">
+            <button type="button" onClick={stopVoiceTurn} className="p-1 text-ink2 hover:text-ink" title="Stop speaking">
               <Volume2 className="h-4 w-4" />
             </button>
           )}
-          {!embedded && <button type="button" onClick={() => { stopVoiceTurn(); setOpen(false); }} className="p-1 text-white/70 hover:text-white" title="Close">
+          {!embedded && <button type="button" onClick={() => { stopVoiceTurn(); setOpen(false); }} className="p-1 text-ink2 hover:text-ink" title="Close">
             <X className="h-4 w-4" />
           </button>}
         </div>
@@ -454,7 +455,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         <select aria-label="Chat session" value={sessionId} className="mobile-control min-w-0 flex-1" disabled={voiceState === "thinking" || !!approving} onChange={event => switchSession(event.target.value)}>
           {sessions.map((session, index) => <option key={session.id} value={session.id}>{session.starred ? "★ " : ""}{session.messages.find(message => message.role === "user")?.text.slice(0, 35) || `Session ${sessions.length - index}`}</option>)}
         </select>
-        <button type="button" className="chip px-2 py-1" aria-label="Toggle starred session" aria-pressed={sessions.find(session => session.id === sessionId)?.starred ?? false} disabled={voiceState === "thinking" || !!approving} onClick={() => setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, starred: !session.starred } : session))}><Star size={16} fill={sessions.find(session => session.id === sessionId)?.starred ? "currentColor" : "none"} /></button>
+        <button type="button" className="chip px-2 py-1 aria-pressed:text-gold" aria-label="Toggle starred session" aria-pressed={sessions.find(session => session.id === sessionId)?.starred ?? false} disabled={voiceState === "thinking" || !!approving} onClick={() => setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, starred: !session.starred } : session))}><Star size={16} fill={sessions.find(session => session.id === sessionId)?.starred ? "currentColor" : "none"} /></button>
         <button type="button" className="chip px-2 py-1" disabled={voiceState === "thinking" || !!approving} onClick={newSession}>New</button>
       </div>
       {selectedTask && <p className="px-3 pt-2 text-sm text-ink2 truncate">Task: {selectedTask.title}</p>}
@@ -462,23 +463,31 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       <div ref={messageList} aria-live="polite" className={embedded ? "flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto p-3 text-sm" : "flex max-h-64 min-h-32 flex-col gap-2 overflow-y-auto p-3 text-xs"}>
         {messages.length === 0 && embedded ? (
           <div className="grid gap-2 pt-2">
-            <p className="font-semibold">What are you working on?</p>
-            <p className="text-xs text-ink2">Ask about your day or give GitGud a command.</p>
+            <div className="field-assistant-welcome">
+              <Mascot pose="listen" />
+              <div>
+                <p className="font-semibold">What are you working on?</p>
+                <p className="text-xs text-ink2">Ask about your day or give GitGud a command.</p>
+              </div>
+            </div>
             {["Show today’s tasks", "What should I do next?", "Help"].map(prompt => (
               <button type="button" key={prompt} className="mobile-control min-h-11 px-3 text-left"
                 disabled={voiceState === "thinking" || voiceState === "listening"} onClick={() => void sendMessage(prompt)}>{prompt}</button>
             ))}
           </div>
         ) : messages.length === 0 && (
-          <p className="text-white/50">
-            Try “show today’s tasks,” “add a task called Finish assignment,” or “help.” Local commands work without an AI account.
-          </p>
+          <div className="field-assistant-welcome">
+            <Mascot pose="listen" />
+            <p className="text-ink2">
+              Try “show today’s tasks,” “add a task called Finish assignment,” or “help.” Local commands work without an AI account.
+            </p>
+          </div>
         )}
         {messages.map((m, i) => (
           <div
             key={i}
             className={`whitespace-pre-wrap rounded-xl px-3 py-2 ${
-              m.role === "user" ? "mobile-chat-user ml-6 bg-indigo-600/40 text-white" : "mobile-chat-reply mr-6 bg-white/10 text-white/90"
+              m.role === "user" ? "mobile-chat-user ml-6" : "mobile-chat-reply mr-6"
             }`}
           >
             <button type="button" aria-label={`Copy ${m.role} message`} title="Copy message" className="float-right ml-2 p-1" onClick={() => void navigator.clipboard.writeText(m.text)}><Copy size={15} /></button>
@@ -566,15 +575,14 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           if (voiceState === "speaking") stopVoiceTurn();
           void sendMessage(input);
         }}
-        className="mobile-chat-composer flex items-center gap-1.5 border-t border-white/10 p-2"
+        className="mobile-chat-composer flex items-center gap-1.5 border-t p-2"
       >
         <button
           type="button"
           onClick={toggleMic}
           disabled={voiceState === "thinking"}
-          className={`rounded-lg p-2 transition ${
-            voiceState === "listening" ? "bg-rose-500 text-white animate-pulse" : "bg-white/10 text-white/80 hover:bg-white/20"
-          }`}
+          className="rounded-lg p-2"
+          data-listening={voiceState === "listening"}
           title={voiceState === "listening" ? "Stop listening" : "Speak"}
         >
           {voiceState === "listening" ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -591,14 +599,14 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
             }
           }}
           aria-label="Assistant command" placeholder="Ask or command..."
-          className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-white placeholder-white/40 outline-none"
+          className="min-w-0 flex-1"
         />
         {voiceState === "thinking" && <button type="button" title="Pause online request" aria-label="Pause online request"
           onClick={() => onlineRequest.current?.abort()}><Pause size={16} /></button>}
         <button
           type="submit"
           disabled={voiceState === "thinking" || voiceState === "listening"}
-          className="rounded-lg bg-indigo-600 p-2 text-white transition hover:bg-indigo-500"
+          className="rounded-lg p-2"
           title="Send"
         >
           <Send className="h-4 w-4" />

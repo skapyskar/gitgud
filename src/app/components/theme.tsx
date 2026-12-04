@@ -51,9 +51,9 @@ export const THEME_DEFAULTS: ThemePrefs = {
 };
 
 export const SKIN_INFO: Record<Skin, { label: string; blurb: string; icon: string }> = {
-  aurora: { label: "Aurora", blurb: "glass & gradients", icon: "✦" },
-  terminal: { label: "Terminal", blurb: "green phosphor", icon: ">_" },
-  zen: { label: "Zen", blurb: "barely there", icon: "◌" },
+  aurora: { label: "Juniper", blurb: "spruce and pale leaf", icon: "✦" },
+  terminal: { label: "Terminal", blurb: "mint accents", icon: ">_" },
+  zen: { label: "Zen", blurb: "mineral grey", icon: "◌" },
   custom: { label: "Blank", blurb: "your own wallpaper", icon: "+" },
   wallpaper1: { label: "Wallpaper 1", blurb: "built-in wallpaper", icon: "🖼️" },
   wallpaper2: { label: "Wallpaper 2", blurb: "built-in wallpaper", icon: "🖼️" },
