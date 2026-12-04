@@ -68,7 +68,9 @@ try {
   await row().getByText("0/2", { exact: true }).waitFor();
   await row().getByText("SJT423", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Account and appearance" }).click();
-  await page.getByRole("combobox", { name: "Theme" }).selectOption("wallpaper3");
+  assert.equal(await page.locator(".theme-choice").count(), 21);
+  await page.getByRole("button", { name: "Turquoise, dark theme" }).click();
+  assert.equal(await page.locator("html").getAttribute("data-skin"), "turquoise-01");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   const tabs = page.getByRole("navigation", { name: "GitGud tabs" });
   await tabs.getByRole("button", { name: "Analysis", exact: true }).click();
@@ -116,15 +118,8 @@ try {
   page = await open();
   await row().getByText("1/2", { exact: true }).waitFor();
   await row().getByText("Pending sync", { exact: true }).waitFor();
-  const wallpaper = await page.locator(".mobile-dashboard").evaluate(async element => {
-    const background = getComputedStyle(element, "::before").backgroundImage;
-    const image = new Image();
-    image.src = "/wallpaper3.jpg";
-    await image.decode();
-    return { background, width: image.naturalWidth };
-  });
-  assert.match(wallpaper.background, /wallpaper3\.jpg/);
-  assert.ok(wallpaper.width > 0);
+  assert.equal(await page.locator("html").getAttribute("data-skin"), "turquoise-01");
+  assert.equal(await page.evaluate(async () => (await fetch("/mascots/themes/turquoise-01/skar.svg")).status), 200);
   adb("shell", "cmd", "connectivity", "airplane-mode", "disable");
   adb("shell", "svc", "wifi", "enable");
   await row().getByText("Pending sync", { exact: true }).waitFor({ state: "hidden", timeout: 60000 });

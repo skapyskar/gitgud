@@ -1,0 +1,33 @@
+"use client";
+
+import { THEME_CATALOG, useTheme } from "./theme";
+
+export default function ThemePicker({ className = "" }: { className?: string }) {
+  const { skin, update } = useTheme();
+
+  return (
+    <div className={`theme-picker ${className}`} role="group" aria-label="Choose a theme">
+      {THEME_CATALOG.map((theme) => (
+        <button
+          key={theme.id}
+          type="button"
+          className="theme-choice"
+          aria-label={`${theme.name}, ${theme.mode} theme`}
+          aria-pressed={skin === theme.id}
+          onClick={() => update({ skin: theme.id })}
+        >
+          <span className="theme-choice-swatches" aria-hidden="true" style={{ backgroundColor: theme.background }}>
+            <i style={{ backgroundColor: theme.surface }} />
+            <i style={{ backgroundColor: theme.accent }} />
+            <i style={{ backgroundColor: theme.highlight }} />
+          </span>
+          <span className="theme-choice-copy">
+            <span className="theme-choice-name">{theme.name}</span>
+            <span className="theme-choice-mode">{theme.mode === "light" ? "Light" : "Dark"}</span>
+          </span>
+          <span className="theme-choice-check" aria-hidden="true">{skin === theme.id ? "✓" : ""}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

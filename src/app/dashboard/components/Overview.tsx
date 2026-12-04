@@ -2,12 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { TrendingUp, Plus, Sun, Moon, Upload, X, Droplets } from "lucide-react";
+import { TrendingUp, Plus } from "lucide-react";
 import type { Task, DayLog } from "../../../../prisma/generated/client";
 import LogoutButton from "../../components/LogoutButton";
 import { MuteToggle, useRewards } from "../../components/RewardLayer";
-import { useTheme, SKIN_INFO, BUILTIN_WALLPAPERS, isWallpaperSkin, type Skin } from "../../components/theme";
-import { useFlashToast } from "./FlashToast";
+import ThemePicker from "../../components/ThemePicker";
 import AudioDock from "./AudioDock";
 import ScheduleTaskModal, { ScheduleValues } from "./ScheduleTaskModal";
 import { completeTask, createTask } from "./taskApi";
@@ -30,17 +29,6 @@ interface OverviewProps {
   onNavDump: () => void;
   onNavFam: () => void;
 }
-
-const THEME_ORDER: Skin[] = [
-  "aurora",
-  "terminal",
-  "zen",
-  "wallpaper1",
-  "wallpaper2",
-  "wallpaper3",
-  "wallpaper4",
-  "custom",
-];
 
 function greetingFor(hour: number): string {
   if (hour < 5) return "Late-night grind";
@@ -78,13 +66,10 @@ export default function Overview({
 }: OverviewProps) {
   const router = useRouter();
   const { celebrate } = useRewards();
-  const { skin, mode, customBg, glassOpacity, showDashboardWallpaper, update } = useTheme();
-  const { flash } = useFlashToast();
 
   const [now, setNow] = useState<Date | null>(null);
   const [busyIds, setBusyIds] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
-  const fileRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     setNow(new Date());
@@ -237,37 +222,6 @@ export default function Overview({
     return { bars, total };
   }, [dayMap, todayK]);
 
-  /* ── custom background upload ── */
-  const onPickFile = () => fileRef.current?.click();
-  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    if (!f) return;
-    if (f.type.startsWith("video")) {
-      const url = URL.createObjectURL(f);
-      update({ skin: "custom", showDashboardWallpaper: true, customBg: { type: "video", url, persist: false } });
-      flash("VIDEO BACKDROP SET · lives until reload");
-    } else {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const url = reader.result as string;
-        const persist = url.length < 3_500_000;
-        update({ skin: "custom", showDashboardWallpaper: true, customBg: { type: "image", url, persist } });
-        flash(persist ? "BACKGROUND SAVED" : "BACKGROUND SET · too big to save, session only");
-      };
-      reader.readAsDataURL(f);
-    }
-  };
-  const clearBg = () => update({ customBg: null });
-  const setTheme = (t: Skin) => {
-    if (t === "custom" && skin === "custom") {
-      onPickFile();
-      return;
-    }
-    update({ skin: t, showDashboardWallpaper: isWallpaperSkin(t) || t === "custom" });
-    if (t === "custom" && !customBg) flash("BLANK MODE — upload a background →");
-  };
-
   const hh = now ? String(now.getHours()).padStart(2, "0") : "--";
   const mm = now ? String(now.getMinutes()).padStart(2, "0") : "--";
   const ss = now ? String(now.getSeconds()).padStart(2, "0") : "--";
@@ -275,40 +229,8 @@ export default function Overview({
     ? now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })
     : "";
   const name = user.name || user.email;
-  const hasCustomBg = skin === "custom" && !!customBg;
-  const wallpaperUrl = isWallpaperSkin(skin) ? BUILTIN_WALLPAPERS[skin] : null;
-  const showBgLayer = showDashboardWallpaper && (hasCustomBg || !!wallpaperUrl);
-
   return (
     <section className="desktop-overview">
-      {/* Custom / built-in background layer */}
-      {showBgLayer && (
-        <div className="desktop-wallpaper">
-          {hasCustomBg && customBg?.type === "video" ? (
-            <video
-              src={customBg.url}
-              autoPlay
-              muted
-              loop
-              playsInline
-              poster="/wallpaper1.jpg"
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-          ) : (
-            <div
-              className="absolute inset-0 bg-cover bg-center"
-              style={{
-                backgroundImage: `url("${wallpaperUrl ?? customBg?.url}")`,
-                animation: "bgdrift 45s ease-in-out infinite alternate",
-              }}
-            />
-          )}
-          <div className="absolute inset-0" style={{ background: "var(--field-scrim)" }} />
-        </div>
-      )}
-
-      <input ref={fileRef} type="file" accept="image/*,video/mp4,video/webm" className="hidden" onChange={onFileChange} />
-
       {/* Header */}
       <header className="desktop-top">
         <button type="button" aria-label="GitGud home" onClick={() => window.scrollTo({ top: 0 })} className="mobile-wordmark">
@@ -330,66 +252,9 @@ export default function Overview({
           <details className="desktop-appearance">
             <summary>Appearance</summary>
             <div className="desktop-appearance-menu">
-              <label className="flex items-center gap-2 px-2 text-sm"><input type="checkbox" checked={showDashboardWallpaper}
-                onChange={event => update({ showDashboardWallpaper: event.target.checked })} /> Show wallpaper</label>
-        <div className="flex flex-wrap items-center gap-2 py-1.5 px-2.5">
-          <span className="text-xs text-ink3 font-semibold">Theme</span>
-          {THEME_ORDER.map((t) => (
-            <button
-              key={t}
-              onClick={() => setTheme(t)}
-              title={SKIN_INFO[t].label}
-              aria-label={SKIN_INFO[t].label}
-              aria-pressed={skin === t}
-              data-theme-option={t}
-              className="field-swatch w-5 h-5 rounded-full border grid place-items-center"
-              style={{
-                borderColor: "var(--line)",
-                background: isWallpaperSkin(t) ? `url("${BUILTIN_WALLPAPERS[t]}") center/cover` : undefined,
-                borderStyle: t === "custom" ? "dashed" : "solid",
-                boxShadow: skin === t ? "0 0 0 2px var(--base), 0 0 0 4px var(--acc)" : "none",
-                color: skin === t && t === "custom" ? "var(--acc)" : "var(--ink3)",
-              }}
-            >
-              {t === "custom" && <Plus className="w-3 h-3" />}
-            </button>
-          ))}
-          {skin === "custom" && !customBg && (
-            <button onClick={onPickFile} className="r-md flex items-center gap-1.5 border border-dashed border-acc text-acc text-[11px] font-bold px-2.5 py-1 hover:bg-[var(--chip-hover)] transition-colors">
-              <Upload className="w-3 h-3" /> Upload bg
-            </button>
-          )}
-          {hasCustomBg && (
-            <button onClick={clearBg} title="Remove background" className="text-ink3 hover:text-rosy transition-colors px-0.5">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="chip r-lg hidden sm:flex items-center gap-2 py-1.5 px-2.5" title="Panel opacity: clear to solid">
-          <Droplets className="w-3.5 h-3.5 text-ink3 shrink-0" />
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={glassOpacity}
-            aria-label="Panel opacity"
-            aria-valuetext={`${Math.round(glassOpacity * 100)}% opaque`}
-            onChange={(e) => update({ glassOpacity: Number(e.target.value) })}
-            className="w-20 accent-[var(--acc)]"
-          />
-          <span className="w-8 text-right text-[10px] text-ink3 tabular-nums">{Math.round(glassOpacity * 100)}%</span>
-        </div>
-
-        <button
-          onClick={() => update({ mode: mode === "dark" ? "light" : "dark" })}
-          title="Dark / light"
-          className="chip chip-hover r-lg w-9 h-9 grid place-items-center"
-        >
-          {mode === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-        </button>
-        <MuteToggle />
+              <p className="px-2 pb-2 text-xs text-ink3">Choose one of the 21 original GitGud looks.</p>
+              <ThemePicker />
+              <div className="mt-3 border-t border-line pt-2"><MuteToggle /></div>
             </div>
           </details>
 

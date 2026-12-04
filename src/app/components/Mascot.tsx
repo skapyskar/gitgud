@@ -1,8 +1,12 @@
+"use client";
+
+import { useTheme } from "./theme";
+
 const artwork = {
-  welcome: { width: 324, height: 384 },
-  rest: { width: 384, height: 368 },
-  listen: { width: 317, height: 384 },
-  firefly: { width: 384, height: 328 },
+  welcome: { file: "skar.svg", width: 320, height: 320 },
+  rest: { file: "moss.svg", width: 320, height: 320 },
+  listen: { file: "skar-assistant.svg", width: 320, height: 320 },
+  firefly: { file: "pip.svg", width: 320, height: 320 },
 } as const;
 
 export default function Mascot({ pose, className = "", alt = "" }: {
@@ -10,8 +14,9 @@ export default function Mascot({ pose, className = "", alt = "" }: {
   className?: string;
   alt?: string;
 }) {
-  const { width, height } = artwork[pose];
-  // The same local WebP files are served by Next and bundled into the offline Android shell.
+  const { skin } = useTheme();
+  const { file, width, height } = artwork[pose];
+  // Each palette ships its own recolored version of the original GitGud mascot.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={`/mascots/${pose}.webp`} className={`field-mascot ${className}`} width={width} height={height} alt={alt} decoding="async" />;
+  return <img src={`/mascots/themes/${skin}/${file}`} className={`field-mascot ${className}`} width={width} height={height} alt={alt} decoding="async" />;
 }

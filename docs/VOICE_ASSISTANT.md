@@ -2,7 +2,7 @@
 
 GitGud runs recognized commands locally by default. Type or tap the microphone in Assistant. Say “help” for examples. Commands read the signed-in account’s local snapshot. Task changes use the same durable queue as the task editor and sync when connectivity returns. Ask “Where should I start?”, then say “Move it” and answer “Tomorrow,” or ask “What’s on my agenda today?” followed by “What about tomorrow?”
 
-Ask for today’s tasks, tomorrow’s tasks, overdue tasks, the backlog, the next task, or level progress. Add tasks and daily habits, move tasks between today and tomorrow, rename them, set priority, or log and undo one completion. Delete requires on-screen confirmation bound to the task version for five minutes. If a title is incomplete or matches multiple tasks, GitGud asks you to choose and checks the task again before applying the change. On the compact dashboard the assistant can also open a tab, change themes or wallpapers, and start a focus session.
+Ask for today’s tasks, tomorrow’s tasks, overdue tasks, the backlog, the next task, or level progress. Add tasks and daily habits, move tasks between today and tomorrow, rename them, set priority, or log and undo one completion. Delete requires on-screen confirmation bound to the task version for five minutes. If a title is incomplete or matches multiple tasks, GitGud asks you to choose and checks the task again before applying the change. On the compact dashboard the assistant can also open a tab, choose any of the 21 appearance themes, and start a focus session.
 
 ## Voice input
 

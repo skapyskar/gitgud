@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { App } from "@capacitor/app";
 import { ArrowLeft, BarChart3, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Headphones, ListTodo, Plus, Search, Sparkles, Users } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
@@ -6,7 +6,8 @@ import type DashboardShell from "../src/app/dashboard/components/DashboardShell"
 import { compareHabitSchedule, dayKey, habitWeekdayLabel, habitWeekdays, weekdayOrder } from "../src/lib/dates";
 import { levelProgress, rankForLevel } from "../src/lib/gamification";
 import { completeTask, createTask, deleteTask, updateTask, uncompleteTask } from "../src/app/dashboard/components/taskApi";
-import { isWallpaperSkin, useTheme, SKIN_INFO } from "../src/app/components/theme";
+import { THEME_CATALOG, useTheme } from "../src/app/components/theme";
+import ThemePicker from "../src/app/components/ThemePicker";
 import { TaskTier } from "../prisma/generated/enums";
 import SyncStatusBadge from "../src/app/dashboard/components/SyncStatusBadge";
 import VoiceAssistantDock from "../src/app/dashboard/components/VoiceAssistantDock";
@@ -40,7 +41,6 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [habitDay, setHabitDay] = useState("");
   const [settings, setSettings] = useState(false);
   const [assistantSettings, setAssistantSettings] = useState<HTMLDivElement | null>(null);
-  const [wallpaperError, setWallpaperError] = useState("");
   const [progress, setProgress] = useState(false);
   const [fullGraph, setFullGraph] = useState(false);
   const [editing, setEditing] = useState<Task | "new" | null>(null);
@@ -54,9 +54,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const rows = useRef<HTMLDivElement>(null);
   const busyTasks = useRef(new Set<string>());
   const [durationTask, setDurationTask] = useState<Task | null>(null);
-  const { skin, mode, customBg, showDashboardWallpaper, update } = useTheme();
-  const customVideo = showDashboardWallpaper && skin === "custom" && customBg?.type === "video" ? customBg.url : null;
-  const hasWallpaper = showDashboardWallpaper && (isWallpaperSkin(skin) || (skin === "custom" && customBg !== null));
+  const { update } = useTheme();
   const today = dayKey();
   const todaysTasks = dailyTasks.filter(task => task.scheduledDate && dayKey(new Date(task.scheduledDate)) === today);
   const habitsDue = weeklyTemplates.filter(task => task.repeatDays?.split(",").includes(String(new Date().getDay())))
@@ -119,31 +117,6 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     setEditing(task);
   }
 
-  function uploadWallpaper(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-    setWallpaperError("");
-    if (!file.type.startsWith("image/") || file.size > 2_500_000) {
-      setWallpaperError("Choose an image under 2.5 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => setWallpaperError("Could not read this image.");
-    reader.onload = async () => {
-      const url = String(reader.result);
-      const image = new Image();
-      image.src = url;
-      try {
-        await image.decode();
-        update({ skin: "custom", showDashboardWallpaper: true, customBg: { type: "image", url, persist: true } });
-      } catch {
-        setWallpaperError("This image format could not be opened.");
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
   function runLocal(command: string): string | null {
     const match = tabs.find(({ name }) => command === "open " + name.toLowerCase());
     if (match) { navigate(match.name); return `Opened ${match.name}.`; }
@@ -156,14 +129,16 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
       window.dispatchEvent(new CustomEvent("gitgud:start-focus", { detail: minutes }));
       return `Started a ${minutes}-minute focus session.`;
     }
-    if (command === "use dark mode" || command === "use light mode") {
-      update({ mode: command === "use dark mode" ? "dark" : "light" });
-      return `Set appearance to ${command === "use dark mode" ? "dark" : "light"}.`;
-    }
-    const theme = command.match(/^use (aurora|terminal|zen|wallpaper [1-4])$/)?.[1];
+    const themeCommand = command.match(/^use (.+)$/)?.[1];
+    const normalizeThemeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const theme = themeCommand && THEME_CATALOG.find(({ id, name }) =>
+      normalizeThemeName(id) === normalizeThemeName(themeCommand) || normalizeThemeName(name) === normalizeThemeName(themeCommand));
     if (theme) {
-      update({ skin: theme.replace(" ", "") as typeof skin, showDashboardWallpaper: theme.startsWith("wallpaper") });
-      return `Set appearance to ${theme}.`;
+      update({ skin: theme.id });
+      return `Set the appearance to ${theme.name}.`;
+    }
+    if (command === "use dark mode" || command === "use light mode") {
+      return "Choose one of the named light or dark themes in Settings.";
     }
     if (command === "pause music" && native) {
       window.dispatchEvent(new Event("gitgud:pause-music"));
@@ -247,8 +222,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const pages = Math.max(1, Math.ceil(items.length / perPage));
   const current = Math.min(page, pages - 1);
 
-  return <main className="mobile-dashboard field-workspace text-ink" data-native={native || undefined} data-wallpaper={hasWallpaper || undefined}>
-    {customVideo && <video aria-hidden="true" src={customVideo} autoPlay muted loop playsInline poster="/wallpaper1.jpg" className="mobile-wallpaper-video" />}
+  return <main className="mobile-dashboard field-workspace text-ink" data-native={native || undefined}>
     <header className="mobile-top">
       <button className="mobile-wordmark" onClick={() => navigate("Today")}><span className="mobile-mark" aria-hidden="true" />Git<span>Gud</span></button>
       <div className="ml-auto flex items-center gap-2">
@@ -264,21 +238,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         <button className={control + " self-start flex items-center gap-2"} onClick={() => { setSettings(false); setProgress(false); }}><ArrowLeft size={16} /> Back</button>
         <h1 className="text-2xl font-bold">{settings ? "Settings" : "Progress"}</h1>
         {settings ? <>
-          <label className="grid gap-2 text-sm">Theme<select className={control} value={skin} onChange={e => {
-            const nextSkin = e.target.value as typeof skin;
-            update({ skin: nextSkin, showDashboardWallpaper: isWallpaperSkin(nextSkin) || nextSkin === "custom" });
-          }}>
-            {Object.entries(SKIN_INFO).map(([id, info]) => <option key={id} value={id}>{id === "custom" ? "Custom wallpaper" : info.label}</option>)}
-          </select></label>
-          <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={showDashboardWallpaper}
-            onChange={event => update({ showDashboardWallpaper: event.target.checked })} /> Show wallpaper</label>
-          <label className={control + " relative grid place-items-center focus-within:outline focus-within:outline-acc"}>
-            Upload wallpaper
-            <input className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Upload wallpaper"
-              type="file" accept="image/*" onChange={uploadWallpaper} />
-          </label>
-          {wallpaperError && <p role="alert" className="glass r-md p-2 text-sm text-rosy">{wallpaperError}</p>}
-          <button className={control} onClick={() => update({ mode: mode === "light" ? "dark" : "light" })}>{mode === "light" ? "Use dark mode" : "Use light mode"}</button>
+          <p className="text-sm text-ink2">Choose a palette. Your GitGud mascots adapt to it.</p>
+          <ThemePicker className="mobile-theme-picker" />
           <h2 className="font-bold">Assistant settings</h2>
           <div ref={setAssistantSettings} />
           <button className={control} onClick={() => onSignOut ? onSignOut() : void signOut()}>Sign out</button>

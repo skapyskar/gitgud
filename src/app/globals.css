@@ -345,23 +345,7 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
   background: var(--base);
   font-family: var(--font-body-active, system-ui), system-ui, sans-serif;
 }
-.mobile-dashboard[data-wallpaper]::before, .mobile-wallpaper-video {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.mobile-dashboard[data-wallpaper]::before {
-  content: "";
-  z-index: -1;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--base) 68%, transparent), color-mix(in srgb, var(--base) 39%, transparent) 17%, var(--base) 70%),
-    var(--custom-bg-image, none) center top / cover no-repeat;
-}
-.mobile-wallpaper-video { z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 .mobile-top, .mobile-nav { background: var(--base); padding: .5rem 1rem; }
-.mobile-dashboard[data-wallpaper] :is(.mobile-top, .mobile-nav) {
-  background: color-mix(in srgb, var(--base) 88%, transparent);
-}
 .mobile-dashboard:not([data-native]) .mobile-top { padding-top: calc(.5rem + env(safe-area-inset-top)); }
 .mobile-dashboard:not([data-native]) .mobile-nav { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
 .mobile-top { display: flex; align-items: center; border-bottom: 1px solid var(--mobile-outline); }
@@ -558,7 +542,11 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
 .desktop-appearance-menu {
   position: absolute;
   inset: calc(100% + .5rem) 0 auto auto;
-  min-width: 15rem;
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: min(75dvh, 42rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 50;
   display: grid;
   gap: .5rem;
   padding: .65rem;
@@ -566,7 +554,6 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
   border: 1px solid var(--line);
   border-radius: .65rem;
 }
-.desktop-wallpaper { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .desktop-workspace { isolation: isolate; }
 .desktop-snap-page {
   height: 100dvh;
@@ -614,5 +601,4 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
 }
 
 :is(.desktop-workspace, .mobile-dashboard) .glass::before { background: var(--workspace-panel); backdrop-filter: none; }
-.desktop-workspace:has(.desktop-wallpaper) .glass { background: transparent; }
 .desktop-workspace .glass { border-radius: .75rem; }
