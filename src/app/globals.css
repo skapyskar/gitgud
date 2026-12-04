@@ -343,17 +343,11 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   background-color: var(--base);
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--field-paper) 48%, transparent), color-mix(in srgb, var(--field-paper) 72%, transparent)), var(--field-scene);
+  background-image: radial-gradient(ellipse at 76% 11%, color-mix(in srgb, var(--field-action) 10%, transparent), transparent 36%), linear-gradient(180deg, color-mix(in srgb, var(--field-paper) 52%, transparent), color-mix(in srgb, var(--field-paper) 78%, transparent)), var(--field-scene);
   background-position: center;
   background-size: cover;
   background-attachment: fixed;
   font-family: var(--font-body-active, system-ui), system-ui, sans-serif;
-}
-.mobile-dashboard::before {
-  content: ""; position: absolute; z-index: -1; inset: 0;
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--field-paper) 53%, transparent), color-mix(in srgb, var(--field-paper) 78%, transparent)), var(--field-scene);
-  background-position: center, center; background-size: cover; background-repeat: no-repeat;
-  opacity: .88; pointer-events: none;
 }
 .mobile-top, .mobile-nav { background: var(--base); padding: .5rem 1rem; }
 .mobile-dashboard:not([data-native]) .mobile-top { padding-top: calc(.5rem + env(safe-area-inset-top)); }

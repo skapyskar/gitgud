@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import themeData from "./themes.json";
 
 export type Skin = (typeof themeData)[number]["id"];
@@ -40,12 +41,14 @@ export interface ThemePrefs {
   skin: Skin;
   view: View;
   showSeconds: boolean;
+  showWallpaper: boolean;
 }
 
 export const THEME_DEFAULTS: ThemePrefs = {
   skin: DEFAULT_SKIN,
   view: "board",
   showSeconds: true,
+  showWallpaper: true,
 };
 
 function relativeLuminance(hex: string): number {
@@ -59,7 +62,9 @@ const contrastRatio = (first: string, second: string): number => {
   return (lighter + 0.05) / (darker + 0.05);
 };
 
-const cssVariables = (theme: ThemePreset) => {
+const nativeTheme = registerPlugin<{ setSystemBars(options: { background: string; light: boolean }): Promise<void> }>("GitGudTheme");
+
+const cssVariables = (theme: ThemePreset, prefs: ThemePrefs) => {
   const action = [theme.mode === "light" ? theme.secondary : theme.accent, theme.secondary, theme.highlight, theme.text]
     .find((candidate) => contrastRatio(candidate, theme.surface) >= 4.5) ?? theme.text;
   const info = contrastRatio(theme.secondary, theme.surface) >= 4.5 ? theme.secondary : theme.highlight;
@@ -94,7 +99,7 @@ const cssVariables = (theme: ThemePreset) => {
   "--field-plate": theme.surface,
   "--field-plate-rule": theme.border,
   "--field-clear": "transparent",
-  "--field-scene": `url("${theme.scene}")`,
+  "--field-scene": prefs.showWallpaper ? `url("${theme.scene}")` : "none",
   });
 };
 
@@ -122,7 +127,10 @@ function applyToDocument(prefs: ThemePrefs) {
   const theme = themeFor(prefs.skin);
   el.dataset.skin = theme.id;
   el.dataset.mode = theme.mode;
-  for (const [name, value] of Object.entries(cssVariables(theme))) el.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(cssVariables(theme, prefs))) el.style.setProperty(name, value);
+  if (Capacitor.isNativePlatform()) {
+    void nativeTheme.setSystemBars({ background: theme.background, light: theme.mode === "light" }).catch(() => undefined);
+  }
 }
 
 export function applyThemeSkin(skin: Skin) {
@@ -135,6 +143,7 @@ function readPrefs(): ThemePrefs {
     skin: themeFor(stored.skin).id,
     view: stored.view === "focus" ? "focus" : "board",
     showSeconds: typeof stored.showSeconds === "boolean" ? stored.showSeconds : true,
+    showWallpaper: typeof stored.showWallpaper === "boolean" ? stored.showWallpaper : true,
   };
 }
 

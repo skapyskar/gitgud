@@ -18,7 +18,7 @@ import CreateFamModal from "./CreateFamModal";
 import FamDetailView from "./FamDetailView";
 import FamSummaryCard, { type FamSummaryData } from "./FamSummaryCard";
 import FamRankTile from "./FamRankTile";
-import Mascot from "../../components/Mascot";
+import ThemeArtwork from "../../components/ThemeArtwork";
 
 export default function FamPageClient({
   currentUserId,
@@ -88,6 +88,7 @@ export default function FamPageClient({
 
   const summary = cachedSummary && memberships.some(member => member.fam.id === cachedSummary.id) ? cachedSummary : null;
   const ownedCount = memberships.filter((m) => m.role === "OWNER").length;
+  const emptyCommunity = compact && memberships.length === 0 && pendingInvites.length === 0 && section === "My Fams";
 
   return (
     <div
@@ -110,11 +111,12 @@ export default function FamPageClient({
           className={"chip r-md min-h-11 px-1 text-xs font-semibold " + (section === name ? "text-acc" : "")}
           aria-pressed={section === name} onClick={() => { setSection(name); setShowDetail(false); }}>{name}</button>)}
       </div>}
-      <section className="field-scene-banner field-fam-scene" aria-label="GitGud community">
-        <div><span className="field-scene-kicker">GROW TOGETHER</span><strong>Small wins add up.</strong><small>Build momentum with your Fam.</small></div>
-        <Mascot pose="team" alt="Link and Loop, GitGud's teamwork mascots" />
+      <section className="field-scene-banner field-fam-scene" data-empty={emptyCommunity || undefined} aria-label="GitGud community">
+        <div><strong>{emptyCommunity ? "Progress is better shared." : "Small wins add up."}</strong>
+          <small>{emptyCommunity ? "Create a Fam or accept an invite when you’re ready." : "Build momentum with your Fam."}</small></div>
+        {!emptyCommunity && <ThemeArtwork role="fam-skar" alt="Skar with the Fam companions" />}
       </section>
-      <div className={compact ? "flex-1 min-h-0 overflow-auto overscroll-contain" : ""}>
+      <div className={compact ? "field-fam-content flex-1 min-h-0 overflow-auto overscroll-contain" : ""}>
         {summary && (!compact || (section === "My Fams" && !showDetail)) &&
           <div className="mb-4"><FamSummaryCard fam={summary} onOpen={() => {
             setSelectedFamId(summary.id);

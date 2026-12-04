@@ -15,6 +15,8 @@ import { dayKey, todayAt, todayDayIndex } from "@/lib/dates";
 import { buildDayMap, trailingDays, smoothPath } from "./momentum";
 import SyncStatusBadge from "./SyncStatusBadge";
 import Mascot from "../../components/Mascot";
+import ThemeArtwork from "../../components/ThemeArtwork";
+import ThemeWallpaperToggle from "../../components/ThemeWallpaperToggle";
 
 interface OverviewProps {
   user: { name: string | null; username: string | null; email: string; xp: number; streakDays: number };
@@ -254,6 +256,7 @@ export default function Overview({
             <div className="desktop-appearance-menu">
               <p className="px-2 pb-2 text-xs text-ink3">Choose one of the 21 original GitGud looks.</p>
               <ThemePicker />
+              <ThemeWallpaperToggle />
               <div className="mt-3 border-t border-line pt-2"><MuteToggle /></div>
             </div>
           </details>
@@ -277,8 +280,8 @@ export default function Overview({
           </header>
 
           <section className="field-scene-banner field-desktop-scene" aria-label="Your GitGud journey">
-            <div><span className="field-scene-kicker">A fresh start</span><strong>Make today count.</strong><small>One quest at a time.</small></div>
-            <Mascot pose="working" alt="Scout, ready to help you focus" />
+            <div><span className="field-scene-kicker">YOUR NEXT WIN</span><strong>{openCount ? "One quest at a time." : "You made room to breathe."}</strong><small>{openCount ? `${openCount} missions ready when you are.` : "A clear board is a good place to begin."}</small></div>
+            <ThemeArtwork role="today-skar" alt="Skar in the selected theme's world" />
           </section>
 
           <div className="field-dash-metrics">

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import AudioDock from "../src/app/dashboard/components/AudioDock";
 import { Playback } from "./Playback";
-import Mascot from "../src/app/components/Mascot";
+import ThemeArtwork from "../src/app/components/ThemeArtwork";
 
 export function Focus({ visible, native }: { visible: boolean; native: boolean }) {
   const [view, setView] = useState<"Timer" | "Audio">("Timer");
@@ -49,7 +49,11 @@ export function Focus({ visible, native }: { visible: boolean; native: boolean }
           onClick={() => setView(name)}>{name}</button>)}
       </div>
       {view === "Timer" && <div className="mobile-brief grid gap-3 p-4 text-center">
-        <div className="field-focus-scene"><Mascot pose="sleeping" alt="Tock settling in for a focus session" /></div>
+        <div className="field-focus-scene" data-focus-state={running ? "running" : seconds === 0 ? "complete" : "ready"}>
+          <ThemeArtwork role="focus-skar" alt="Skar settling into the current theme's focus scene" />
+          {seconds === 0 && <span className="field-focus-finished" aria-hidden="true">✦</span>}
+          <span>{seconds === 0 ? "A little progress adds up" : running ? "Stay with this moment" : "Find your quiet"}</span>
+        </div>
         <div className="mobile-timer">
           <svg viewBox="0 0 160 160" aria-hidden="true">
             <circle cx="80" cy="80" r="73" />

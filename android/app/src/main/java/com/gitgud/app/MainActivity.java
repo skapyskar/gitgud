@@ -39,6 +39,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(GitGudApi.class);
+        registerPlugin(GitGudTheme.class);
         registerPlugin(GitGudSpeech.class);
         registerPlugin(GitGudPlayback.class);
         super.onCreate(savedInstanceState);

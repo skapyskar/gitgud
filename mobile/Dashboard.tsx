@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { App } from "@capacitor/app";
-import { ArrowLeft, BarChart3, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Headphones, ListTodo, Plus, Search, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Calendar, Check, CircleCheck, Headphones, ListTodo, Plus, Search, Sparkles, Users } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
 import type DashboardShell from "../src/app/dashboard/components/DashboardShell";
 import { compareHabitSchedule, dayKey, habitWeekdayLabel, habitWeekdays, weekdayOrder } from "../src/lib/dates";
@@ -18,6 +18,8 @@ import ActivityChart from "../src/app/dashboard/components/ActivityChart";
 import { Focus } from "./Focus";
 import { signOut } from "./platform";
 import Mascot from "../src/app/components/Mascot";
+import ThemeArtwork from "../src/app/components/ThemeArtwork";
+import ThemeWallpaperToggle from "../src/app/components/ThemeWallpaperToggle";
 
 const tabs = [
   { name: "Today", Icon: Calendar }, { name: "Tasks", Icon: ListTodo },
@@ -49,9 +51,6 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [taskTool, setTaskTool] = useState<"search" | "add" | null>(null);
-  const [page, setPage] = useState(0);
-  const [perPage, setPerPage] = useState(2);
-  const rows = useRef<HTMLDivElement>(null);
   const busyTasks = useRef(new Set<string>());
   const [durationTask, setDurationTask] = useState<Task | null>(null);
   const { update } = useTheme();
@@ -77,18 +76,11 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   }, [0, 0]);
   const weekChange = weekXP - priorWeekXP;
   const xpSeries = trailingDays(buildDayMap(dayLogs), 7);
+  const hasLoggedXP = xpSeries.some(xp => xp > 0);
   const peakXP = Math.max(1, ...xpSeries);
   const xpLine = xpSeries.map((xp, index) => `${2 + 296 * index / 6},${82 - 74 * xp / peakXP}`).join(" ");
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(new Date());
   const openBacklog = backlogTasks.filter(task => !task.isCompleted).length;
-
-  useEffect(() => {
-    const list = rows.current;
-    if (!list) return;
-    const observer = new ResizeObserver(([entry]) => setPerPage(Math.max(1, Math.floor(entry.contentRect.height / 66))));
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [settings, progress, tab]);
 
   useEffect(() => {
     if (!native) return;
@@ -108,7 +100,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   function navigate(next: Tab) {
     setFullGraph(false);
     if (next !== "Assistant") setAssistantTask(null);
-    setSettings(false); setProgress(false); setError(""); setTab(next); setFilter(""); setPage(0);
+    setSettings(false); setProgress(false); setError(""); setTab(next); setFilter("");
   }
 
   function edit(task: Task | "new") {
@@ -219,9 +211,6 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     .sort(compareHabitSchedule) :
     section === "Backlog" ? backlogTasks : dailyTasks)
     .filter(task => task.title.toLowerCase().includes(filter.trim().toLowerCase()));
-  const pages = Math.max(1, Math.ceil(items.length / perPage));
-  const current = Math.min(page, pages - 1);
-
   return <main className="mobile-dashboard field-workspace text-ink" data-native={native || undefined}>
     <header className="mobile-top">
       <button className="mobile-wordmark" onClick={() => navigate("Today")}><span className="mobile-mark" aria-hidden="true" />Git<span>Gud</span></button>
@@ -238,8 +227,12 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         <button className={control + " self-start flex items-center gap-2"} onClick={() => { setSettings(false); setProgress(false); }}><ArrowLeft size={16} /> Back</button>
         <h1 className="text-2xl font-bold">{settings ? "Settings" : "Progress"}</h1>
         {settings ? <>
-          <p className="text-sm text-ink2">Choose a palette. Your GitGud mascots adapt to it.</p>
+          <div className="field-settings-scene">
+            <ThemeArtwork role="settings-scene" />
+            <p>Choose a world that feels like yours.</p>
+          </div>
           <ThemePicker className="mobile-theme-picker" />
+          <ThemeWallpaperToggle />
           <h2 className="font-bold">Assistant settings</h2>
           <div ref={setAssistantSettings} />
           <button className={control} onClick={() => onSignOut ? onSignOut() : void signOut()}>Sign out</button>
@@ -260,22 +253,26 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         </div>
         {tab === "Today" ? <>
           <section className="field-scene-banner field-today-scene" aria-label="Your GitGud journey">
-            <div><span className="field-scene-kicker">A fresh start</span><strong>Keep your streak alive.</strong><small>Your daily missions are ready.</small></div>
-            <Mascot pose="working" alt="Scout, ready to help you focus" />
+            <div><strong>{pending.length ? "Your next win" : "You made room to breathe."}</strong><small>{pending.length ? `One quest at a time. ${pending.length} ${pending.length === 1 ? "mission" : "missions"} ready when you are.` : "A clear board is a good place to begin."}</small></div>
+            <ThemeArtwork role="today-skar" alt="Skar in the current theme's world" />
           </section>
           <dl className="field-today-metrics">
-            <div><dt>XP today</dt><dd>+{xpToday.toLocaleString()}</dd></div>
-            <div><dt>Day streak</dt><dd>{user.streakDays}</dd></div>
+            <div><dt>XP today</dt><dd><Mascot pose="firefly" aria-hidden="true" />+{xpToday.toLocaleString()}</dd></div>
+            <div><dt>Day streak</dt><dd><Mascot pose="celebrating" aria-hidden="true" />{user.streakDays}</dd></div>
           </dl>
           <div className="mobile-quick" aria-label="Quick actions">
             <button onClick={() => navigate("Focus")}><Headphones size={18} aria-hidden="true" />Focus session</button>
             <button onClick={() => { setSection("Backlog"); navigate("Tasks"); }}><ListTodo size={18} aria-hidden="true" />Backlog <span>{openBacklog}</span></button>
           </div>
         </> : <>
+          <div className="field-tasks-world" aria-hidden="true">
+            <Mascot pose="working" />
+            <span>Little by little, it gets done.</span>
+          </div>
           <div className="mobile-segments grid grid-cols-3" aria-label="Task lists">
             {(["Quests", "Habits", "Backlog"] as const).map(group =>
               <button key={group} className={control + (section === group ? " text-acc" : "")} aria-pressed={section === group}
-                onClick={() => { setSection(group); setPage(0); }}>{group}</button>)}
+                onClick={() => setSection(group)}>{group}</button>)}
           </div>
           <div className="flex gap-2">
             <button className={control} onClick={() => setTaskTool(taskTool === "search" ? null : "search")}>Search</button>
@@ -283,10 +280,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           </div>
           {taskTool === "search" && <label className="mobile-search">
             <Search size={17} aria-hidden="true" />
-            <input type="search" placeholder="Find a task" aria-label="Find a task" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }} />
+            <input type="search" placeholder="Find a task" aria-label="Find a task" value={filter} onChange={e => setFilter(e.target.value)} />
           </label>}
           {section === "Habits" && <select className={control} aria-label="Habit weekday" value={habitDay}
-            onChange={event => { setHabitDay(event.target.value); setPage(0); }}>
+            onChange={event => setHabitDay(event.target.value)}>
             <option value="">All weekdays</option>
             {weekdayOrder.map(day => <option key={day} value={day}>{habitWeekdayLabel(String(day))}</option>)}
           </select>}
@@ -298,13 +295,13 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         </>}
         <div className="mobile-section-title field-queue-title"><h2>{tab === "Today" ? "Up next" : section}</h2><span>{items.length}</span></div>
         {error && <p role="alert" className="text-sm text-rosy">{error}</p>}
-        <div ref={rows} className="field-mobile-queue flex-1 min-h-0 overflow-hidden grid content-start gap-2">
+        <div className="field-mobile-queue min-h-0 overflow-y-auto grid content-start gap-2">
           {items.length === 0 && <div className={`mobile-empty${tab === "Today" ? " field-workspace-empty" : ""}`}>
             {tab === "Today" ? <Mascot pose="rest" /> : <CircleCheck size={25} aria-hidden="true" />}
             <div><strong>{filter ? "No matches" : tab === "Today" ? "You’re all caught up" : `No ${section.toLowerCase()} yet`}</strong>
               <p>{filter ? "Try another search." : tab === "Today" ? "Nothing due today." : section === "Quests" ? "Add a quest to make a plan." : "Add an item above when you’re ready."}</p></div>
           </div>}
-          {items.slice(current * perPage, (current + 1) * perPage).map(task => <article key={task.id} className="mobile-task flex min-w-0 items-center gap-2 h-[58px] px-2.5" data-task-id={task.id}>
+          {items.map(task => <article key={task.id} className="mobile-task flex min-w-0 items-center gap-2 min-h-[58px] px-2.5" data-task-id={task.id}>
             <button className="mobile-task-check grid size-11 shrink-0 place-items-center" aria-pressed={task.isCompleted} aria-label={task.isCompleted ? "Undo completion" : `Log completion ${(task.completedFrequency ?? 0) + 1}`}
               onClick={() => void toggleTask(task)}><Check size={17} aria-hidden="true" /></button>
             <button className="min-w-0 flex-1 text-left" onClick={() => edit(task)}>
@@ -322,28 +319,23 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             {"_pendingLocal" in task && task._pendingLocal === true && <span className="text-xs text-hab">Pending sync</span>}
           </article>)}
         </div>
-        {pages > 1 && <div className="flex justify-between items-center gap-2 text-sm">
-          <button aria-label="Previous page" className={control} disabled={current === 0} onClick={() => setPage(current - 1)}><ChevronLeft size={18} /></button>
-          <span>{current + 1} / {pages}</span>
-          <button aria-label="Next page" className={control} disabled={current + 1 === pages} onClick={() => setPage(current + 1)}><ChevronRight size={18} /></button>
-        </div>}
       </> : tab === "Analysis" ? <>
         <h1 className="mobile-display">Analysis</h1>
         <section className="mobile-brief analysis-xp" aria-labelledby="xp-title">
           <div className="analysis-heading">
             <div className="field-xp-heading">
-              <Mascot pose="firefly" />
+              <Mascot pose="firefly" alt="Pip, the GitGud XP companion" />
               <div><h2 id="xp-title">XP earned</h2><p>Last 7 days</p></div>
             </div>
             <button className={control} onClick={() => setFullGraph(true)}>View history</button>
           </div>
           <div className="analysis-total"><strong>{weekXP.toLocaleString()} XP</strong>
             <span>{weekChange >= 0 ? "+" : ""}{weekChange} vs. previous week</span></div>
-          <svg role="img" aria-label={`Daily XP: ${xpSeries.join(", ")}`} viewBox="0 0 300 90" preserveAspectRatio="none">
+          {hasLoggedXP ? <svg role="img" aria-label={`Daily XP: ${xpSeries.join(", ")}`} viewBox="0 0 300 90" preserveAspectRatio="none">
             <path d="M0 24H300 M0 52H300 M0 82H300" fill="none" stroke="var(--line)" vectorEffect="non-scaling-stroke" />
             <polyline points={xpLine} fill="none" stroke="var(--field-reward)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-          </svg>
-          <div className="analysis-axis"><span>6 days ago</span><span>Today</span></div>
+          </svg> : <div className="analysis-no-data"><Mascot pose="firefly" /><span>Your first XP will start the trend.</span></div>}
+          {hasLoggedXP && <div className="analysis-axis"><span>6 days ago</span><span>Today</span></div>}
           <div className="analysis-level">
             <div><strong>Level {level.level}</strong><span>{rankForLevel(level.level).title}</span></div>
             <progress className="mobile-xp-bar" value={level.percent} max={100} aria-label="Progress to next level" />

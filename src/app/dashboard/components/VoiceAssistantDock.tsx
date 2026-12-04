@@ -42,7 +42,7 @@ function ApprovalChanges({ changes }: { changes: Approval["changes"] }) {
       <h3 className="font-bold">{habitWeekdayLabel(String(day))}</h3>
       <ul>{sessions.map((change, index) => <li key={index} className="my-2">
         <strong>{change.title}</strong>
-        <div>{String(change.input?.start).slice(11, 16)}–{String(change.input?.end).slice(11, 16)} · Tier {String(change.input?.tier)}
+        <div>{String(change.input?.start).slice(11, 16)} to {String(change.input?.end).slice(11, 16)} · Tier {String(change.input?.tier)}
           {change.input?.venue ? ` · ${change.input.venue}` : ""}</div>
       </li>)}</ul>
     </section>;
@@ -50,7 +50,7 @@ function ApprovalChanges({ changes }: { changes: Approval["changes"] }) {
   return <ul>{changes.map((c, i) => c.kind === "timetable" && c.input ? (
     <li key={i} className="my-2"><strong>{c.title}</strong>
       <div>{c.input.type === "WEEKLY" ? habitWeekdayLabel(String(timetableWeekday(c))) : String(c.input.start).slice(0, 10)}
-        {" · "}{String(c.input.start).slice(11, 16)}–{String(c.input.end).slice(11, 16)}</div>
+        {" · "}{String(c.input.start).slice(11, 16)} to {String(c.input.end).slice(11, 16)}</div>
       <div>{c.input.type === "WEEKLY" ? "Habit" : c.input.type === "BACKLOG" ? "Dump" : "Scheduled task"} · Tier {String(c.input.tier)}{c.input.venue ? ` · ${c.input.venue}` : ""}</div>
     </li>
   ) : <li key={i}>{c.kind} · {c.title}
@@ -460,24 +460,26 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       </div>
       {selectedTask && <p className="px-3 pt-2 text-sm text-ink2 truncate">Task: {selectedTask.title}</p>}
 
-      <div ref={messageList} aria-live="polite" className={embedded ? "flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto p-3 text-sm" : "flex max-h-64 min-h-32 flex-col gap-2 overflow-y-auto p-3 text-xs"}>
+      <div ref={messageList} aria-live="polite" data-empty={messages.length === 0 && embedded || undefined} className={embedded ? "field-assistant-messages flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto p-3 text-sm" : "flex max-h-64 min-h-32 flex-col gap-2 overflow-y-auto p-3 text-xs"}>
         {messages.length === 0 && embedded ? (
-          <div className="grid gap-2 pt-2">
+          <div className="field-assistant-empty grid gap-2 pt-2">
             <div className="field-assistant-welcome">
-              <Mascot pose="listen" />
+              <Mascot pose="listen" alt="Skar ready to listen" />
               <div>
                 <p className="font-semibold">What are you working on?</p>
                 <p className="text-xs text-ink2">Ask about your day or give GitGud a command.</p>
               </div>
             </div>
-            {["Show today’s tasks", "What should I do next?", "Help"].map(prompt => (
-              <button type="button" key={prompt} className="mobile-control min-h-11 px-3 text-left"
-                disabled={voiceState === "thinking" || voiceState === "listening"} onClick={() => void sendMessage(prompt)}>{prompt}</button>
-            ))}
+            <div className="field-assistant-suggestions grid grid-cols-2 gap-2">
+              {["Show today’s tasks", "What should I do next?", "Help"].map(prompt => (
+                <button type="button" key={prompt} className="mobile-control min-h-11 px-3 text-left"
+                  disabled={voiceState === "thinking" || voiceState === "listening"} onClick={() => void sendMessage(prompt)}>{prompt}</button>
+              ))}
+            </div>
           </div>
         ) : messages.length === 0 && (
           <div className="field-assistant-welcome">
-            <Mascot pose="listen" />
+            <Mascot pose="listen" alt="Skar ready to listen" />
             <p className="text-ink2">
               Try “show today’s tasks,” “add a task called Finish assignment,” or “help.” Local commands work without an AI account.
             </p>
