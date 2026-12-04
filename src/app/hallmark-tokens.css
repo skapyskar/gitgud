@@ -37,6 +37,7 @@
   --field-plate: var(--field-sheet);
   --field-plate-rule: var(--field-rule);
   --field-clear: transparent;
+  --field-scene: url("/theme-scenes/earthy-minimal-01.png");
 }
 
 html[data-mode="light"] { color-scheme: light; }

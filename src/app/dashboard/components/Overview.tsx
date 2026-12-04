@@ -276,6 +276,11 @@ export default function Overview({
             </div>
           </header>
 
+          <section className="field-scene-banner field-desktop-scene" aria-label="Your GitGud journey">
+            <div><span className="field-scene-kicker">A fresh start</span><strong>Make today count.</strong><small>One quest at a time.</small></div>
+            <Mascot pose="working" alt="Scout, ready to help you focus" />
+          </section>
+
           <div className="field-dash-metrics">
             <div><span>XP TODAY</span><strong>+{xpToday}</strong></div>
             <div><span>Day streak</span><strong>{user.streakDays}</strong></div>

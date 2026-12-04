@@ -16,10 +16,8 @@ export default function ThemePicker({ className = "" }: { className?: string }) 
           aria-pressed={skin === theme.id}
           onClick={() => update({ skin: theme.id })}
         >
-          <span className="theme-choice-swatches" aria-hidden="true" style={{ backgroundColor: theme.background }}>
-            <i style={{ backgroundColor: theme.surface }} />
-            <i style={{ backgroundColor: theme.accent }} />
-            <i style={{ backgroundColor: theme.highlight }} />
+          <span className="theme-choice-scene" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, ${theme.background}2b, ${theme.background}22), url("${theme.scene}")` }}>
+            <i style={{ backgroundColor: theme.surface }} /><i style={{ backgroundColor: theme.accent }} /><i style={{ backgroundColor: theme.highlight }} />
           </span>
           <span className="theme-choice-copy">
             <span className="theme-choice-name">{theme.name}</span>

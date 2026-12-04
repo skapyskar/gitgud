@@ -333,8 +333,8 @@ body {
 /* The Android WebView reserves system bars before sizing this shell. */
 body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
 .mobile-dashboard {
-  --mobile-surface: color-mix(in srgb, var(--base) 93%, var(--ink));
-  --mobile-surface-raised: color-mix(in srgb, var(--base) 87%, var(--ink));
+  --mobile-surface: color-mix(in srgb, var(--base) 83%, var(--ink));
+  --mobile-surface-raised: color-mix(in srgb, var(--base) 75%, var(--ink));
   --mobile-outline: color-mix(in srgb, var(--ink) 13%, transparent);
   position: relative;
   isolation: isolate;
@@ -342,8 +342,18 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
   overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  background: var(--base);
+  background-color: var(--base);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--field-paper) 48%, transparent), color-mix(in srgb, var(--field-paper) 72%, transparent)), var(--field-scene);
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
   font-family: var(--font-body-active, system-ui), system-ui, sans-serif;
+}
+.mobile-dashboard::before {
+  content: ""; position: absolute; z-index: -1; inset: 0;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--field-paper) 53%, transparent), color-mix(in srgb, var(--field-paper) 78%, transparent)), var(--field-scene);
+  background-position: center, center; background-size: cover; background-repeat: no-repeat;
+  opacity: .88; pointer-events: none;
 }
 .mobile-top, .mobile-nav { background: var(--base); padding: .5rem 1rem; }
 .mobile-dashboard:not([data-native]) .mobile-top { padding-top: calc(.5rem + env(safe-area-inset-top)); }
@@ -431,12 +441,31 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
   padding: .6rem;
 }
 .mobile-chat-composer textarea::placeholder { color: var(--ink2); }
+.field-scene-banner {
+  position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  min-height: clamp(5.6rem, 13dvh, 8rem); overflow: hidden; padding: .8rem 1rem;
+  border: 1px solid var(--field-rule); border-radius: 1rem;
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--field-paper) 25%, transparent), color-mix(in srgb, var(--field-paper) 65%, transparent)), var(--field-scene);
+  background-size: cover; background-position: center 48%; color: var(--field-ink);
+}
+.field-scene-banner > div { position: relative; z-index: 1; display: grid; gap: .2rem; min-width: 0; text-shadow: 0 1px 8px color-mix(in srgb, var(--field-paper) 70%, transparent); }
+.field-scene-kicker { color: var(--field-action); font-size: .68rem; line-height: 1.1; font-weight: 700; }
+.field-scene-banner strong { font-size: clamp(.95rem, 4vw, 1.2rem); line-height: 1.12; }
+.field-scene-banner small { color: var(--field-ink); font-size: .72rem; }
+.field-scene-banner .field-mascot { position: absolute; z-index: 0; right: .2rem; bottom: -.85rem; height: 115%; width: auto; max-width: 42%; }
+.field-focus-scene { position: relative; min-height: 5.5rem; overflow: hidden; border-radius: .75rem; background: linear-gradient(0deg, color-mix(in srgb, var(--field-paper) 42%, transparent), color-mix(in srgb, var(--field-paper) 50%, transparent)), var(--field-scene) center 55% / cover; }
+.field-focus-scene .field-mascot { position: absolute; height: 7rem; width: 7rem; inset: auto 0 -.65rem; margin-inline: auto; }
+.field-fam-scene { min-height: clamp(6rem, 16dvh, 9rem); }
+.field-desktop-scene { flex: none; min-height: 5.8rem; }
+.field-desktop-scene .field-mascot { height: 7rem; }
+.field-desktop-scene { background-image: linear-gradient(90deg, color-mix(in srgb, var(--field-paper) 32%, transparent), color-mix(in srgb, var(--field-paper) 68%, transparent)), var(--field-scene); }
+.desktop-snap-page .field-fam-scene { min-height: 8rem; }
 @media (max-height: 500px) {
   .mobile-dashboard:has(.mobile-chat-composer textarea:focus) .mobile-nav { display: none; }
 }
 
 .mobile-dashboard :is(.mobile-brief, .mobile-task, .mobile-chat) { border-radius: .75rem; }
-.mobile-dashboard .mobile-brief { background: var(--mobile-surface); }
+.mobile-dashboard .mobile-brief { background: color-mix(in srgb, var(--field-sheet) 76%, transparent); }
 .mobile-dashboard .mobile-display { font-size: clamp(1.6rem, 6.4vw, 2.1rem); letter-spacing: -.04em; }
 .mobile-dashboard .mobile-screen { padding: clamp(.65rem, 2.9vw, 1.25rem); gap: .65rem; }
 .mobile-dashboard .mobile-tab[aria-current="page"] .mobile-tab-icon {
@@ -555,6 +584,7 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
   border-radius: .65rem;
 }
 .desktop-workspace { isolation: isolate; }
+.desktop-workspace { background-color: var(--field-paper); background-image: linear-gradient(180deg, color-mix(in srgb, var(--field-paper) 48%, transparent), color-mix(in srgb, var(--field-paper) 72%, transparent)), var(--field-scene); background-position: center; background-size: cover; background-attachment: fixed; }
 .desktop-snap-page {
   height: 100dvh;
   padding: calc(var(--workspace-header) + var(--workspace-gutter)) var(--workspace-gutter) var(--workspace-gutter);

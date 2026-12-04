@@ -18,6 +18,7 @@ import CreateFamModal from "./CreateFamModal";
 import FamDetailView from "./FamDetailView";
 import FamSummaryCard, { type FamSummaryData } from "./FamSummaryCard";
 import FamRankTile from "./FamRankTile";
+import Mascot from "../../components/Mascot";
 
 export default function FamPageClient({
   currentUserId,
@@ -109,6 +110,10 @@ export default function FamPageClient({
           className={"chip r-md min-h-11 px-1 text-xs font-semibold " + (section === name ? "text-acc" : "")}
           aria-pressed={section === name} onClick={() => { setSection(name); setShowDetail(false); }}>{name}</button>)}
       </div>}
+      <section className="field-scene-banner field-fam-scene" aria-label="GitGud community">
+        <div><span className="field-scene-kicker">GROW TOGETHER</span><strong>Small wins add up.</strong><small>Build momentum with your Fam.</small></div>
+        <Mascot pose="team" alt="Link and Loop, GitGud's teamwork mascots" />
+      </section>
       <div className={compact ? "flex-1 min-h-0 overflow-auto overscroll-contain" : ""}>
         {summary && (!compact || (section === "My Fams" && !showDetail)) &&
           <div className="mb-4"><FamSummaryCard fam={summary} onOpen={() => {

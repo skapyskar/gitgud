@@ -259,6 +259,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           {tab === "Today" && <button className={primary + " flex items-center gap-1"} onClick={() => edit("new")}><Plus size={16} /> New quest</button>}
         </div>
         {tab === "Today" ? <>
+          <section className="field-scene-banner field-today-scene" aria-label="Your GitGud journey">
+            <div><span className="field-scene-kicker">A fresh start</span><strong>Keep your streak alive.</strong><small>Your daily missions are ready.</small></div>
+            <Mascot pose="working" alt="Scout, ready to help you focus" />
+          </section>
           <dl className="field-today-metrics">
             <div><dt>XP today</dt><dd>+{xpToday.toLocaleString()}</dd></div>
             <div><dt>Day streak</dt><dd>{user.streakDays}</dd></div>
