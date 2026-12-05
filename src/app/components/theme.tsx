@@ -1,7 +1,6 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { flushSync } from "react-dom";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import themeData from "./themes.json";
 
@@ -167,7 +166,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const update = useCallback((patch: Partial<ThemePrefs>) => {
-    const applyPatch = () => flushSync(() => setPrefs((current) => {
+    const applyPatch = () => setPrefs((current) => {
       const next: ThemePrefs = {
         ...current,
         ...patch,
@@ -180,21 +179,16 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
         // Keep the selected theme for this session when storage is unavailable.
       }
       return next;
-    }));
+    });
     const nextSkin = themeFor(patch.skin ?? prefs.skin).id;
     if (patch.skin && nextSkin !== prefs.skin) {
       const root = document.documentElement;
-      const transitionDocument = document as Document & { startViewTransition?: (callback: () => void) => unknown };
-      if (transitionDocument.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        transitionDocument.startViewTransition(applyPatch);
-      } else {
-        window.clearTimeout(themeSwitchTimer);
-        delete root.dataset.themeSwitch;
-        void root.offsetWidth;
-        root.dataset.themeSwitch = "true";
-        applyPatch();
-        themeSwitchTimer = window.setTimeout(() => { delete root.dataset.themeSwitch; }, 560);
-      }
+      window.clearTimeout(themeSwitchTimer);
+      delete root.dataset.themeSwitch;
+      void root.offsetWidth;
+      root.dataset.themeSwitch = "true";
+      applyPatch();
+      themeSwitchTimer = window.setTimeout(() => { delete root.dataset.themeSwitch; }, 560);
       return;
     }
     applyPatch();

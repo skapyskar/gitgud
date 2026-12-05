@@ -392,10 +392,6 @@ html, body { overflow-x: clip; }
 @keyframes mascot-celebrate { 0%,100% { transform:translateY(0) rotate(0); } 18% { transform:translateY(-.34rem) rotate(-3deg); } 36% { transform:translateY(0) rotate(2deg); } 54% { transform:translateY(-.18rem) rotate(-1deg); } }
 html[data-theme-switch="true"]::after { position:fixed; z-index:2147483000; inset:0; pointer-events:none; content:""; background:linear-gradient(112deg,transparent 28%,color-mix(in srgb,var(--field-action) 15%,transparent) 44%,color-mix(in srgb,var(--field-button) 25%,transparent) 51%,transparent 70%); animation:theme-swipe 520ms cubic-bezier(.2,0,0,1) both; }
 @keyframes theme-swipe { from { transform:translateX(-105%); opacity:.25; } 35% { opacity:1; } to { transform:translateX(105%); opacity:0; } }
-::view-transition-old(root) { animation:theme-old-slide 380ms cubic-bezier(.2,0,0,1) both; }
-::view-transition-new(root) { animation:theme-new-slide 380ms cubic-bezier(.2,0,0,1) both; }
-@keyframes theme-old-slide { to { transform:translateX(-4vw); opacity:.35; } }
-@keyframes theme-new-slide { from { transform:translateX(4vw); opacity:.55; } to { transform:translateX(0); opacity:1; } }
 .field-scene-banner {
   min-height:clamp(8rem,19dvh,10.5rem); overflow:visible; border:0; border-radius:0;
   background:linear-gradient(90deg,color-mix(in srgb,var(--field-paper) 60%,transparent) 0%,color-mix(in srgb,var(--field-paper) 42%,transparent) 42%,transparent 82%);
