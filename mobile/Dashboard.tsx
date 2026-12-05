@@ -254,7 +254,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         {tab === "Today" ? <>
           <section className="field-scene-banner field-today-scene" aria-label="Your GitGud journey">
             <div><strong>{pending.length ? "Your next win" : "You made room to breathe."}</strong><small>{pending.length ? `One quest at a time. ${pending.length} ${pending.length === 1 ? "mission" : "missions"} ready when you are.` : "A clear board is a good place to begin."}</small></div>
-            <ThemeArtwork role="today-skar" alt="Skar in the current theme's world" />
+            <ThemeArtwork role="today-skar" alt="Skar and Scout working together on a quest" />
           </section>
           <dl className="field-today-metrics">
             <div><dt>XP today</dt><dd><Mascot pose="firefly" aria-hidden="true" />+{xpToday.toLocaleString()}</dd></div>

@@ -48,20 +48,18 @@ export function Focus({ visible, native }: { visible: boolean; native: boolean }
           className={"chip r-md min-h-11 text-sm font-semibold " + (view === name ? "text-acc" : "")}
           onClick={() => setView(name)}>{name}</button>)}
       </div>
-      {view === "Timer" && <div className="mobile-brief grid gap-3 p-4 text-center">
-        <div className="field-focus-scene" data-focus-state={running ? "running" : seconds === 0 ? "complete" : "ready"}>
-          <ThemeArtwork role="focus-skar" alt="Skar settling into the current theme's focus scene" />
-          {seconds === 0 && <span className="field-focus-finished" aria-hidden="true">✦</span>}
-          <span>{seconds === 0 ? "A little progress adds up" : running ? "Stay with this moment" : "Find your quiet"}</span>
-        </div>
-        <div className="mobile-timer">
-          <svg viewBox="0 0 160 160" aria-hidden="true">
-            <circle cx="80" cy="80" r="73" />
-            <circle cx="80" cy="80" r="73" pathLength="100" strokeDasharray={`${100 * seconds / duration} 100`} />
-          </svg>
-          <div>
-            <p className="font-display tabular-nums text-4xl font-extrabold">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</p>
-            <p className="mt-1 text-xs text-ink2">{seconds === 0 ? "Session complete" : running ? "In focus" : "Focus timer"}</p>
+      {view === "Timer" && <div className="field-focus-content grid gap-3 text-center">
+        <div className="field-focus-stage" data-focus-state={running ? "running" : seconds === 0 ? "complete" : "ready"}>
+          <ThemeArtwork role="focus-skar" alt="Tock and Skar settling into a focus session" />
+          <div className="mobile-timer">
+            <svg viewBox="0 0 160 160" aria-hidden="true">
+              <circle cx="80" cy="80" r="73" />
+              <circle cx="80" cy="80" r="73" pathLength="100" strokeDasharray={`${100 * seconds / duration} 100`} />
+            </svg>
+            <div>
+              <p className="font-display tabular-nums text-4xl font-extrabold">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</p>
+              <p className="mt-1 text-xs text-ink2">{seconds === 0 ? "Session complete" : running ? "In focus" : "Focus session"}</p>
+            </div>
           </div>
         </div>
         <div className="mobile-segments grid grid-cols-3" aria-label="Focus duration">

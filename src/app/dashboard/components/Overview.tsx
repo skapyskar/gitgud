@@ -281,7 +281,7 @@ export default function Overview({
 
           <section className="field-scene-banner field-desktop-scene" aria-label="Your GitGud journey">
             <div><span className="field-scene-kicker">YOUR NEXT WIN</span><strong>{openCount ? "One quest at a time." : "You made room to breathe."}</strong><small>{openCount ? `${openCount} missions ready when you are.` : "A clear board is a good place to begin."}</small></div>
-            <ThemeArtwork role="today-skar" alt="Skar in the selected theme's world" />
+            <ThemeArtwork role="today-skar" alt="Skar and Scout working together on a quest" />
           </section>
 
           <div className="field-dash-metrics">

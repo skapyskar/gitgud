@@ -114,7 +114,7 @@ export default function FamPageClient({
       <section className="field-scene-banner field-fam-scene" data-empty={emptyCommunity || undefined} aria-label="GitGud community">
         <div><strong>{emptyCommunity ? "Progress is better shared." : "Small wins add up."}</strong>
           <small>{emptyCommunity ? "Create a Fam or accept an invite when you’re ready." : "Build momentum with your Fam."}</small></div>
-        {!emptyCommunity && <ThemeArtwork role="fam-skar" alt="Skar with the Fam companions" />}
+        <ThemeArtwork role="fam-skar" alt="Skar, Scout, Link and Loop together as a Fam" />
       </section>
       <div className={compact ? "field-fam-content flex-1 min-h-0 overflow-auto overscroll-contain" : ""}>
         {summary && (!compact || (section === "My Fams" && !showDetail)) &&
