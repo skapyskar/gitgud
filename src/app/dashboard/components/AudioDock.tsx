@@ -8,7 +8,7 @@ import ThemeArtwork from "../../components/ThemeArtwork";
 const AMB_ICON: Record<AmbKey, typeof CloudRain> = { rain: CloudRain, fire: Flame, wind: Wind, ocean: Waves };
 const timeLabel = (seconds: number) => `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
 
-export default function AudioDock() {
+export default function AudioDock({ ambienceOnly = false }: { ambienceOnly?: boolean }) {
   const { state, toggleMusic, prevTrack, nextTrack, pickTrack, setMusicVol, toggleSnd, setSndVol, setAmbVol, uploadMusic, useDefaultPlaylist, seek } = useAudioDock();
   const track = state.tracks[state.track];
   const uploadInput = useRef<HTMLInputElement>(null);
@@ -21,16 +21,16 @@ export default function AudioDock() {
       <div className="field-audio-companion" aria-label="Focus companions">
         <ThemeArtwork role="focus-skar" alt="Tock and Skar enjoying the music together" />
       </div>
-      <div className="mobile-segments grid grid-cols-2" role="tablist" aria-label="Audio controls">
+      {!ambienceOnly && <div className="mobile-segments grid grid-cols-2" role="tablist" aria-label="Audio controls">
         <button type="button" role="tab" aria-selected={audioView === "music"} className="r-md min-h-10 flex items-center justify-center gap-2 text-sm font-semibold" onClick={() => setAudioView("music")}>
           <Music2 size={16} aria-hidden="true" />Music{state.playing && <span className="field-audio-live" aria-label="Music playing" />}
         </button>
         <button type="button" role="tab" aria-selected={audioView === "ambience"} className="r-md min-h-10 flex items-center justify-center gap-2 text-sm font-semibold" onClick={() => setAudioView("ambience")}>
           <AudioLines size={16} aria-hidden="true" />Ambience{Object.values(state.snd).some(sound => sound.on) && <span className="field-audio-live" aria-label="Ambience playing" />}
         </button>
-      </div>
+      </div>}
       <p className="sr-only" aria-live="polite">Music and ambience have separate playback controls and can play together.</p>
-      <div hidden={audioView !== "music"} className="flex flex-col gap-3">
+      <div hidden={ambienceOnly || audioView !== "music"} className="flex flex-col gap-3">
       <div className="flex items-center gap-2.5">
         <button
           onClick={toggleMusic}
@@ -90,7 +90,7 @@ export default function AudioDock() {
       {state.loading && <p role="status" className="text-[10px] text-ink3">Loading music…</p>}
       {state.error && <p role="alert" className="text-[11px] text-rose-400">{state.error}</p>}
       </div>
-      <div hidden={audioView !== "ambience"} className="border-t border-line pt-3 flex flex-col gap-2">
+      <div hidden={!ambienceOnly && audioView !== "ambience"} className="border-t border-line pt-3 flex flex-col gap-2">
         {AMB_KEYS.map((key) => {
           const Icon = AMB_ICON[key];
           const sound = state.snd[key];

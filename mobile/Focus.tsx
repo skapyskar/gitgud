@@ -52,7 +52,7 @@ export function Focus({ visible, native }: { visible: boolean; native: boolean }
       <h1 className="mobile-display">Focus</h1>
       <div className="mobile-segments grid grid-cols-2">
         {(["Timer", "Audio"] as const).map(name => <button key={name} aria-pressed={view === name}
-          className={"chip r-md min-h-11 text-sm font-semibold " + (view === name ? "text-acc" : "")}
+          className="chip r-md min-h-11 text-sm font-semibold"
           onClick={() => setView(name)}>{name}</button>)}
       </div>
       {view === "Timer" && <div className="field-focus-content grid gap-3 text-center">
@@ -91,7 +91,9 @@ export function Focus({ visible, native }: { visible: boolean; native: boolean }
 
     </div>
     </>}
-    {native ? <Playback expanded={visible && view === "Audio"} /> :
-      <div hidden={!visible || view !== "Audio"} className="min-h-0 overflow-auto"><AudioDock /></div>}
+    {native ? <>
+      <Playback expanded={visible && view === "Audio"} />
+      <div hidden={!visible || view !== "Audio"} className="min-h-0 overflow-auto"><AudioDock ambienceOnly /></div>
+    </> : <div hidden={!visible || view !== "Audio"} className="min-h-0 overflow-auto"><AudioDock /></div>}
   </div>;
 }

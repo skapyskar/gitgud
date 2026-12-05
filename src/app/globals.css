@@ -355,7 +355,7 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
 .mobile-top { display: flex; align-items: center; border-bottom: 1px solid var(--mobile-outline); }
 .mobile-wordmark { display: flex; align-items: center; gap: .05em; min-height: 44px; font-size: 1.19rem; font-weight: 800; letter-spacing: -.055em; }
 .mobile-wordmark > span:last-child { color: var(--acc); }
-.mobile-mark { width: 2.15rem; height: 2.15rem; margin-right: .48rem; flex: none; background: url('/icon.svg') center / contain no-repeat; }
+.mobile-mark { width: 2.3rem; height: 2.3rem; margin-right: .48rem; flex: none; border-radius: 24%; background: url('/skar-app-icon.png') center / cover no-repeat; }
 .mobile-avatar { border-radius: .78rem; border: 1px solid var(--mobile-outline); color: var(--acc); background: var(--mobile-surface-raised); }
 .mobile-screen { width: min(100%, 42rem); margin-inline: auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .7rem; padding: 1rem; }
 .mobile-screen:is([data-view="settings"], [data-view="progress"]) { overflow-y: auto; }
@@ -399,7 +399,7 @@ body:has(.mobile-dashboard) { overflow-y: hidden; overscroll-behavior: none; }
 .mobile-tab[aria-current="page"] { color: var(--acc); }
 .mobile-tab[aria-current="page"] .mobile-tab-icon { background: var(--field-button); color: var(--field-button-text); }
 .mobile-entry-card { background: color-mix(in srgb, var(--base) 94%, var(--ink)); border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); border-radius: 1.3rem; }
-.mobile-entry-card .mobile-mark { width: 3rem; height: 3rem; }
+.mobile-entry-card .mobile-mark { width: 3.35rem; height: 3.35rem; }
 .mobile-timer { position: relative; display: grid; place-items: center; width: clamp(7rem, 24dvh, 10rem); aspect-ratio: 1; margin-inline: auto; }
 .mobile-timer svg { position: absolute; inset: 0; fill: none; stroke: var(--mobile-outline); stroke-width: 5; transform: rotate(-90deg); }
 .mobile-timer circle + circle { stroke: var(--acc); stroke-linecap: round; }

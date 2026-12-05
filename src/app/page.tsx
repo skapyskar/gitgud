@@ -19,7 +19,7 @@ export default async function Home() {
   return (
     <main className="field-site">
       <header className="field-site-header field-container">
-        <div className="field-site-mark"><Image src="/icon.svg" alt="" width={36} height={36} priority /> GitGud</div>
+        <div className="field-site-mark"><Image src="/skar-app-icon.png" alt="" width={36} height={36} priority /> GitGud</div>
       </header>
 
       <div className="field-stage field-container">

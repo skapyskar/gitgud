@@ -9,7 +9,9 @@ const player = registerPlugin<{ control(options: {
 }): Promise<PlaybackState>;
   addListener(event: "playbackChanged", listener: (state: PlaybackState) => void): Promise<PluginListenerHandle>;
 }>("GitGudPlayback");
-const sources = [...library.tracks, ...Object.values(library.ambience)];
+// Android's MediaSession owns music only. Ambience plays in its own Web Audio
+// engine so the two streams never replace one another.
+const sources = library.tracks;
 
 export function Playback({ expanded }: { expanded: boolean }) {
   const [selection, setSelection] = useState(sources[0].src);
@@ -52,7 +54,7 @@ export function Playback({ expanded }: { expanded: boolean }) {
 
   if (!expanded && !playing) return null;
   return <section aria-label="Focus audio" className="mobile-brief p-3 grid gap-3">
-    {expanded && <label className="grid gap-1 text-sm">Music and ambience
+    {expanded && <label className="grid gap-1 text-sm">Music
       <select className="mobile-control min-h-11 px-3 w-full" value={selection} onChange={event => setSelection(event.target.value)}>
         {sources.map(item => <option key={item.src} value={item.src}>{item.name}</option>)}
       </select>
