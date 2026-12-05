@@ -67,6 +67,8 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    env:
+      GITGUD_API_ORIGIN: https://gitgud-hq.vercel.app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -79,9 +81,17 @@ jobs:
           java-version: 21
       - run: npm ci
       - run: npm run mobile:build
-        env:
-          GITGUD_API_ORIGIN: https://gitgud.example.invalid
       - run: android/gradlew -p android assembleDebug
+      - name: Verify the APK targets the live GitGud server
+        run: |
+          unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/capacitor.config.json |
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              const config = JSON.parse(readFileSync(0, "utf8"));
+              if (config.plugins?.GitGudApi?.origin !== "https://gitgud-hq.vercel.app") {
+                throw new Error("The APK does not target the live GitGud server");
+              }
+            '
       - uses: actions/upload-artifact@v4
         with:
           name: gitgud-debug
