@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "com.gitgud.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         def targetAbi = System.getenv('GITGUD_ANDROID_ABI')
         if (targetAbi) {

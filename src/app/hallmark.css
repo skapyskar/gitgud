@@ -373,11 +373,29 @@ html, body { overflow-x: clip; }
     scroll-behavior: auto !important;
   }
   .field-action:is(:hover,:active) { transform: none; }
+  html[data-theme-switch="true"]::after { animation:none !important; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation:none !important; }
+  .field-theme-characters, .field-mascot-working, .field-mascot-listen,
+  .field-mascot-rest, .field-mascot-sleeping, .field-mascot-celebrating { animation:none !important; }
 }
 
 /* Generated transparent characters sit over continuous theme wallpaper, never inside a pasted scene card. */
 .field-theme-art { display:block; object-fit:contain; object-position:center; pointer-events:none; }
 .field-theme-characters { filter:drop-shadow(0 .35rem .65rem color-mix(in srgb,var(--field-ink) 22%,transparent)); }
+.field-theme-characters { animation:mascot-drift 5.2s ease-in-out infinite; transform-origin:50% 82%; }
+.field-mascot-working, .field-mascot-listen { animation:mascot-drift 4.8s ease-in-out infinite; transform-origin:50% 85%; }
+.field-mascot-rest, .field-mascot-sleeping { animation:mascot-rest 6s ease-in-out infinite; transform-origin:50% 85%; }
+.field-mascot-celebrating { animation:mascot-celebrate 2.8s ease-in-out infinite; transform-origin:50% 85%; }
+.field-today-metrics .field-mascot-celebrating { animation:none; }
+@keyframes mascot-drift { 0%,100% { transform:translateY(0) rotate(0); } 50% { transform:translateY(-.32rem) rotate(-1deg); } }
+@keyframes mascot-rest { 0%,100% { transform:translateY(0) rotate(-1deg); } 50% { transform:translateY(-.16rem) rotate(1deg); } }
+@keyframes mascot-celebrate { 0%,100% { transform:translateY(0) rotate(0); } 18% { transform:translateY(-.34rem) rotate(-3deg); } 36% { transform:translateY(0) rotate(2deg); } 54% { transform:translateY(-.18rem) rotate(-1deg); } }
+html[data-theme-switch="true"]::after { position:fixed; z-index:2147483000; inset:0; pointer-events:none; content:""; background:linear-gradient(112deg,transparent 28%,color-mix(in srgb,var(--field-action) 15%,transparent) 44%,color-mix(in srgb,var(--field-button) 25%,transparent) 51%,transparent 70%); animation:theme-swipe 520ms cubic-bezier(.2,0,0,1) both; }
+@keyframes theme-swipe { from { transform:translateX(-105%); opacity:.25; } 35% { opacity:1; } to { transform:translateX(105%); opacity:0; } }
+::view-transition-old(root) { animation:theme-old-slide 380ms cubic-bezier(.2,0,0,1) both; }
+::view-transition-new(root) { animation:theme-new-slide 380ms cubic-bezier(.2,0,0,1) both; }
+@keyframes theme-old-slide { to { transform:translateX(-4vw); opacity:.35; } }
+@keyframes theme-new-slide { from { transform:translateX(4vw); opacity:.55; } to { transform:translateX(0); opacity:1; } }
 .field-scene-banner {
   min-height:clamp(8rem,19dvh,10.5rem); overflow:visible; border:0; border-radius:0;
   background:linear-gradient(90deg,color-mix(in srgb,var(--field-paper) 60%,transparent) 0%,color-mix(in srgb,var(--field-paper) 42%,transparent) 42%,transparent 82%);

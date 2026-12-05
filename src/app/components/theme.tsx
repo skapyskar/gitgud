@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import themeData from "./themes.json";
 
@@ -63,6 +64,7 @@ const contrastRatio = (first: string, second: string): number => {
 };
 
 const nativeTheme = registerPlugin<{ setSystemBars(options: { background: string; light: boolean }): Promise<void> }>("GitGudTheme");
+let themeSwitchTimer: number | undefined;
 
 const cssVariables = (theme: ThemePreset, prefs: ThemePrefs) => {
   const action = [theme.mode === "light" ? theme.secondary : theme.accent, theme.secondary, theme.highlight, theme.text]
@@ -165,7 +167,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const update = useCallback((patch: Partial<ThemePrefs>) => {
-    setPrefs((current) => {
+    const applyPatch = () => flushSync(() => setPrefs((current) => {
       const next: ThemePrefs = {
         ...current,
         ...patch,
@@ -178,8 +180,25 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
         // Keep the selected theme for this session when storage is unavailable.
       }
       return next;
-    });
-  }, []);
+    }));
+    const nextSkin = themeFor(patch.skin ?? prefs.skin).id;
+    if (patch.skin && nextSkin !== prefs.skin) {
+      const root = document.documentElement;
+      const transitionDocument = document as Document & { startViewTransition?: (callback: () => void) => unknown };
+      if (transitionDocument.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        transitionDocument.startViewTransition(applyPatch);
+      } else {
+        window.clearTimeout(themeSwitchTimer);
+        delete root.dataset.themeSwitch;
+        void root.offsetWidth;
+        root.dataset.themeSwitch = "true";
+        applyPatch();
+        themeSwitchTimer = window.setTimeout(() => { delete root.dataset.themeSwitch; }, 560);
+      }
+      return;
+    }
+    applyPatch();
+  }, [prefs.skin]);
 
   return <ThemeContext.Provider value={{ ...prefs, update }}>{children}</ThemeContext.Provider>;
 }

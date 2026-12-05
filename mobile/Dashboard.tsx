@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { App } from "@capacitor/app";
 import { ArrowLeft, BarChart3, Calendar, Check, CircleCheck, Headphones, ListTodo, Plus, Search, Sparkles, Users } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
@@ -39,6 +39,8 @@ function localDateTime(value: Date | string | null | undefined) {
 
 export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTemplates, backlogTasks, famSummary, native = true, onSignOut }: Props) {
   const [tab, setTab] = useState<Tab>(() => !native && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("scrollTo") === "fam" ? "Fam" : "Today");
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const screenRef = useRef<HTMLElement>(null);
   const [section, setSection] = useState<"Quests" | "Habits" | "Backlog">("Quests");
   const [habitDay, setHabitDay] = useState("");
   const [settings, setSettings] = useState(false);
@@ -82,6 +84,24 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(new Date());
   const openBacklog = backlogTasks.filter(task => !task.isCompleted).length;
 
+  const navigate = useCallback((next: Tab) => {
+    const currentIndex = tabs.findIndex(({ name }) => name === tab);
+    const nextIndex = tabs.findIndex(({ name }) => name === next);
+    if (next !== tab) {
+      const direction = nextIndex > currentIndex ? 1 : -1;
+      setTab(next);
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        requestAnimationFrame(() => screenRef.current?.animate(
+          [{ transform: `translateX(${direction * 20}px)`, opacity: 0.72 }, { transform: "translateX(0)", opacity: 1 }],
+          { duration: 230, easing: "cubic-bezier(.2,0,0,1)" },
+        ));
+      }
+    }
+    setFullGraph(false);
+    if (next !== "Assistant") setAssistantTask(null);
+    setSettings(false); setProgress(false); setError(""); setFilter("");
+  }, [tab]);
+
   useEffect(() => {
     if (!native) return;
     const listener = App.addListener("backButton", () => {
@@ -91,16 +111,33 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
       else if (editing) setEditing(null);
       else if (settings) setSettings(false);
       else if (progress) setProgress(false);
-      else if (tab !== "Today") setTab("Today");
+      else if (tab !== "Today") navigate("Today");
       else void App.minimizeApp();
     });
     return () => { void listener.then(handle => handle.remove()); };
-  }, [editing, settings, progress, fullGraph, tab, native]);
+  }, [editing, settings, progress, fullGraph, tab, native, navigate]);
 
-  function navigate(next: Tab) {
-    setFullGraph(false);
-    if (next !== "Assistant") setAssistantTask(null);
-    setSettings(false); setProgress(false); setError(""); setTab(next); setFilter("");
+  function beginTabSwipe(event: React.TouchEvent<HTMLElement>) {
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest("input,textarea,select,[contenteditable=true],dialog,[data-no-tab-swipe],.field-mobile-queue,.mobile-chat,.field-assistant-messages,.mobile-chat-scroll")) {
+      touchStart.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    touchStart.current = { x: touch.clientX, y: touch.clientY };
+  }
+
+  function finishTabSwipe(event: React.TouchEvent<HTMLElement>) {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || settings || progress || fullGraph || editing || durationTask) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 72 || Math.abs(dy) > 56) return;
+    const index = tabs.findIndex(({ name }) => name === tab);
+    const next = tabs[index + (dx < 0 ? 1 : -1)];
+    if (next) navigate(next.name);
   }
 
   function edit(task: Task | "new") {
@@ -222,7 +259,8 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
         </button>
       </div>
     </header>
-    <section className="mobile-screen" data-view={settings ? "settings" : progress ? "progress" : tab.toLowerCase()} aria-label={settings ? "Settings" : progress ? "Progress" : tab}>
+    <section ref={screenRef} className="mobile-screen" data-view={settings ? "settings" : progress ? "progress" : tab.toLowerCase()} aria-label={settings ? "Settings" : progress ? "Progress" : tab}
+      onTouchStart={beginTabSwipe} onTouchEnd={finishTabSwipe}>
       {settings || progress ? <>
         <button className={control + " self-start flex items-center gap-2"} onClick={() => { setSettings(false); setProgress(false); }}><ArrowLeft size={16} /> Back</button>
         <h1 className="text-2xl font-bold">{settings ? "Settings" : "Progress"}</h1>

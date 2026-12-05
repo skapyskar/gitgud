@@ -22,5 +22,5 @@ export default function Mascot({ pose, className = "", alt = "" }: {
   const { file, width, height } = artwork[pose];
   // Each palette ships its own recolored version of the original GitGud mascot.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={`/mascots/themes/${skin}/${file}`} className={`field-mascot ${className}`} width={width} height={height} alt={alt} decoding="async" />;
+  return <img src={`/mascots/themes/${skin}/${file}`} className={`field-mascot field-mascot-${pose} ${className}`} width={width} height={height} alt={alt} decoding="async" />;
 }
