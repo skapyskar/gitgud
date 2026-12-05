@@ -42,6 +42,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GitGudTheme.class);
         registerPlugin(GitGudSpeech.class);
         registerPlugin(GitGudPlayback.class);
+        registerPlugin(GitGudShare.class);
         super.onCreate(savedInstanceState);
         // Keep white system icons over the same surface as the native launch screen.
         int windowColor = ContextCompat.getColor(this, R.color.gitgud_window);

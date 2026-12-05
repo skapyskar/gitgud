@@ -9,6 +9,13 @@ export function Focus({ visible, native }: { visible: boolean; native: boolean }
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [seconds, setSeconds] = useState(25 * 60);
   const [duration, setDuration] = useState(25 * 60);
+  const [companionLine, setCompanionLine] = useState("");
+
+  useEffect(() => {
+    if (!companionLine) return;
+    const timeout = window.setTimeout(() => setCompanionLine(""), 2600);
+    return () => window.clearTimeout(timeout);
+  }, [companionLine]);
 
   useEffect(() => {
     if (!endsAt) return;
@@ -50,7 +57,7 @@ export function Focus({ visible, native }: { visible: boolean; native: boolean }
       </div>
       {view === "Timer" && <div className="field-focus-content grid gap-3 text-center">
         <div className="field-focus-stage" data-focus-state={running ? "running" : seconds === 0 ? "complete" : "ready"}>
-          <ThemeArtwork role="focus-skar" alt="Tock and Skar settling into a focus session" />
+          <ThemeArtwork role="focus-skar" alt="Tock and Skar settling into a focus session" interactive onReaction={setCompanionLine} />
           <div className="mobile-timer">
             <svg viewBox="0 0 160 160" aria-hidden="true">
               <circle cx="80" cy="80" r="73" />
@@ -58,7 +65,7 @@ export function Focus({ visible, native }: { visible: boolean; native: boolean }
             </svg>
             <div>
               <p className="font-display tabular-nums text-4xl font-extrabold">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</p>
-              <p className="mt-1 text-xs text-ink2">{seconds === 0 ? "Session complete" : running ? "In focus" : "Focus session"}</p>
+              <p className="mt-1 text-xs text-ink2">{seconds === 0 ? "Session complete" : companionLine || (running ? "In focus" : "Focus session")}</p>
             </div>
           </div>
         </div>

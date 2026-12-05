@@ -38,6 +38,13 @@ export default function FamPageClient({
   const [creating, setCreating] = useState(false);
   const [section, setSection] = useState<"My Fams" | "Invites" | "Rankings">("My Fams");
   const [showDetail, setShowDetail] = useState(false);
+  const [companionLine, setCompanionLine] = useState("");
+
+  useEffect(() => {
+    if (!companionLine) return;
+    const timeout = window.setTimeout(() => setCompanionLine(""), 2600);
+    return () => window.clearTimeout(timeout);
+  }, [companionLine]);
 
   const loadMine = useCallback(async () => {
     const res = await fetchMyFams();
@@ -114,9 +121,10 @@ export default function FamPageClient({
       <section className="field-scene-banner field-fam-scene" data-empty={emptyCommunity || undefined} aria-label="GitGud community">
         <div><strong>{emptyCommunity ? "Progress is better shared." : "Small wins add up."}</strong>
           <small>{emptyCommunity ? "Create a Fam or accept an invite when you’re ready." : "Build momentum with your Fam."}</small></div>
-        <ThemeArtwork role="fam-skar" alt="Skar, Scout, Link and Loop together as a Fam" />
+        <ThemeArtwork role="fam-skar" alt="Skar, Scout, Link and Loop together as a Fam" interactive onReaction={setCompanionLine} />
       </section>
       <div className={compact ? "field-fam-content flex-1 min-h-0 overflow-auto overscroll-contain" : ""}>
+        {companionLine && <p className="field-fam-reaction" role="status" aria-live="polite">{companionLine}</p>}
         {summary && (!compact || (section === "My Fams" && !showDetail)) &&
           <div className="mb-4"><FamSummaryCard fam={summary} onOpen={() => {
             setSelectedFamId(summary.id);

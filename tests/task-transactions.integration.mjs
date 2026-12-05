@@ -225,7 +225,7 @@ try {
   assert.ok(await db.task.findUnique({ where: { id: candidate.entityId } }));
   await assert.rejects(approveChanges(other.id, preview.result.approvalId));
   await approveChanges(user.id, preview.result.approvalId);
-  await assert.rejects(approveChanges(user.id, preview.result.approvalId));
+  assert.deepEqual(await approveChanges(user.id, preview.result.approvalId), { appliedCount: 1 });
   assert.equal(await db.task.count({ where: { id: candidate.entityId } }), 0);
   const { runAssistantTurn } = await jiti.import("../src/lib/assistant/provider.ts");
   const originalFetch = globalThis.fetch;
@@ -243,9 +243,8 @@ try {
   };
   try {
     const response = await runAssistantTurn(user.id, "Request deletion", scene);
-    assert.equal(turns, 3);
+    assert.equal(turns, 1);
     assert.equal(response.toolResults[1].result.requiresConfirmation, true);
-    assert.equal(response.toolResults[2].ok, false);
     assert.ok(await db.task.findUnique({ where: { id: weekly.id } }));
   } finally {
     globalThis.fetch = originalFetch;
@@ -268,9 +267,9 @@ try {
     assert.equal(response.reply, "No memberships");
     assert.deepEqual(response.toolResults[1].result.memberships, []);
     globalThis.fetch = async () => new Response(null, { status: 503 });
-    assert.match((await runAssistantTurn(user.id, "Create a task", scene)).reply, /provider could not finish/);
+    assert.equal((await runAssistantTurn(user.id, "Create a task", scene)).issue, "provider-503");
     globalThis.fetch = async () => { throw new TypeError("Network interrupted"); };
-    assert.match((await runAssistantTurn(user.id, "Create a task", scene)).reply, /provider could not finish/);
+    assert.equal((await runAssistantTurn(user.id, "Create a task", scene)).issue, "provider-timeout");
   } finally {
     globalThis.fetch = originalFetch;
     if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
@@ -334,6 +333,16 @@ try {
       return new Response(null, { status: 402 });
     };
     assert.match((await runAssistantTurn(user.id, "Give me a focus tip", scene, [], paid)).reply, /credits/);
+    globalThis.fetch = async () => Response.json({ error: { code: 429, message: "Upstream limit" } });
+    assert.equal((await runAssistantTurn(user.id, "Give me a focus tip", scene, [], credentials)).issue, "rate-limit");
+    let attempts = 0;
+    globalThis.fetch = async () => ++attempts === 1 ? Response.json({ choices: [{ finish_reason: "length", message: {
+      tool_calls: [{ id: "truncated", function: { name: "delete_task", arguments: '{"taskId":' } }],
+    } }] }) : Response.json({ choices: [{ message: { content: [{ type: "text", text: "Please confirm which task." }] } }] });
+    const recovered = await runAssistantTurn(user.id, "Delete something", scene, [], credentials);
+    assert.equal(recovered.reply, "Please confirm which task.");
+    assert.equal(attempts, 2);
+    assert.ok(!recovered.toolResults.some(result => result.tool === "delete_task"));
   } finally {
     globalThis.fetch = originalFetch;
     if (oldProvider == null) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
@@ -365,6 +374,14 @@ try {
     await pool.query(`ALTER TABLE "Task" DROP CONSTRAINT "${constraintName}"`);
   }
   assert.equal((await approveChanges(user.id, schedule.result.approvalId)).appliedCount, 2);
+  const conflictingCopy = await processTaskMutation(user.id, {
+    clientMutationId: randomUUID(), operation: "CREATE_TASK", entityType: "TASK", entityId: "local_" + randomUUID(),
+    payload: { title: "Conflicting paste", type: "DAILY", scheduledDate: start,
+      plannedStartTime: start, plannedEndTime: end, pasteTimeZone: "UTC" },
+  });
+  assert.equal(conflictingCopy.status, "REJECTED");
+  assert.match(conflictingCopy.error, /Time clash with “Plan A”/);
+  assert.equal(await db.task.count({ where: { userId: user.id, title: "Conflicting paste" } }), 0);
   console.log("Verified assistant deletion approval, expiry, wrong user and single consumption");
   console.log("Verified receipt contention, replay, payload mismatch, ownership and rollback");
   console.log("Concurrent task, weekly instance, partial reward and undo checks passed");

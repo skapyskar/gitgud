@@ -11,6 +11,7 @@ import { useRewards } from "../../components/RewardLayer";
 import { completeTask, createTask, deleteTask, uncompleteTask, updateTask } from "./taskApi";
 import { tierBaseXP } from "@/lib/gamification";
 import { compareHabitSchedule, dayKey, dayStart, habitWeekdayLabel, taskPeriodLabel } from "@/lib/dates";
+import { CopyTaskButton, PasteTaskControl } from "./TaskClipboardControls";
 
 interface TheGrindProps {
   weeklyTemplates: Task[];
@@ -307,6 +308,7 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
             <span className="r-md text-[11px] font-extrabold text-acc bg-acc/12 px-2.5 py-1">
               {habitsDoneToday} / {habitRows.length} today
             </span>
+            <PasteTaskControl type="WEEKLY" />
           </div>
 
           <div className="desktop-list-rows" tabIndex={0} aria-label="Habits list">
@@ -341,6 +343,7 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
                       <span className="text-ink3"> · {streak > 0 ? `${streak} day streak` : "streak broken — restart today"}</span>
                     </div>
                   </div>
+                  <CopyTaskButton task={habit} />
                   <div className="flex gap-[5px] shrink-0">
                     {dots.map((d) => (
                       <span
@@ -405,6 +408,7 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
                 CLEAR DONE
               </button>
             )}
+            <PasteTaskControl type="BACKLOG" />
           </div>
 
           <input className={`${inputCls} mb-2`} aria-label="Dump venue" placeholder="Venue (optional)" maxLength={200}
@@ -429,6 +433,7 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
                 {t.venue && <span className="text-xs text-ink2 truncate">{t.venue}</span>}
                 {t.plannedStartTime && t.plannedEndTime && <span className="text-xs text-ink2">{taskPeriodLabel(t.plannedStartTime, t.plannedEndTime)}</span>}
                 <span className="text-[10px] text-ink3 font-semibold shrink-0">+{tierBaseXP(t.tier)}</span>
+                <CopyTaskButton task={t} />
                 <button
                   onClick={() => cycleTier(t)}
                   disabled={isTemp(t.id)}
@@ -465,6 +470,7 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
                   </svg>
                 </button>
                 <span className="flex-1 min-w-0 text-[13px] font-medium truncate line-through text-ink3">{t.title}</span>
+                <CopyTaskButton task={t} />
                 <button
                   onClick={() => setDeletingDump(t)}
                   disabled={isTemp(t.id)}

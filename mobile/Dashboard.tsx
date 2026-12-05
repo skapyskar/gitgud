@@ -20,6 +20,9 @@ import { signOut } from "./platform";
 import Mascot from "../src/app/components/Mascot";
 import ThemeArtwork from "../src/app/components/ThemeArtwork";
 import ThemeWallpaperToggle from "../src/app/components/ThemeWallpaperToggle";
+import CharacterMotionToggle from "../src/app/components/CharacterMotionToggle";
+import { CopyTaskButton, PasteTaskControl } from "../src/app/dashboard/components/TaskClipboardControls";
+import { compareQuestSchedule } from "../src/lib/taskClipboard";
 
 const tabs = [
   { name: "Today", Icon: Calendar }, { name: "Tasks", Icon: ListTodo },
@@ -45,6 +48,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [habitDay, setHabitDay] = useState("");
   const [settings, setSettings] = useState(false);
   const [assistantSettings, setAssistantSettings] = useState<HTMLDivElement | null>(null);
+  const [todayCompanionLine, setTodayCompanionLine] = useState("");
   const [progress, setProgress] = useState(false);
   const [fullGraph, setFullGraph] = useState(false);
   const [editing, setEditing] = useState<Task | "new" | null>(null);
@@ -83,6 +87,12 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const xpLine = xpSeries.map((xp, index) => `${2 + 296 * index / 6},${82 - 74 * xp / peakXP}`).join(" ");
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(new Date());
   const openBacklog = backlogTasks.filter(task => !task.isCompleted).length;
+
+  useEffect(() => {
+    if (!todayCompanionLine) return;
+    const timeout = window.setTimeout(() => setTodayCompanionLine(""), 2600);
+    return () => window.clearTimeout(timeout);
+  }, [todayCompanionLine]);
 
   const navigate = useCallback((next: Tab) => {
     const currentIndex = tabs.findIndex(({ name }) => name === tab);
@@ -246,7 +256,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const items = (tab === "Today" ? pending : section === "Habits" ? weeklyTemplates
     .filter(task => habitDay === "" || habitWeekdays(task.repeatDays).includes(Number(habitDay)))
     .sort(compareHabitSchedule) :
-    section === "Backlog" ? backlogTasks : dailyTasks)
+    section === "Backlog" ? backlogTasks : [...dailyTasks].sort(compareQuestSchedule))
     .filter(task => task.title.toLowerCase().includes(filter.trim().toLowerCase()));
   return <main className="mobile-dashboard field-workspace text-ink" data-native={native || undefined}>
     <header className="mobile-top">
@@ -271,6 +281,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           </div>
           <ThemePicker className="mobile-theme-picker" />
           <ThemeWallpaperToggle />
+          <CharacterMotionToggle compact />
           <h2 className="font-bold">Assistant settings</h2>
           <div ref={setAssistantSettings} />
           <button className={control} onClick={() => onSignOut ? onSignOut() : void signOut()}>Sign out</button>
@@ -287,12 +298,12 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             {tab === "Today" && <p className="mobile-date">{dateLabel}</p>}
             <h1 className="mobile-display">{tab}</h1>
           </div>
-          {tab === "Today" && <button className={primary + " flex items-center gap-1"} onClick={() => edit("new")}><Plus size={16} /> New quest</button>}
+          {tab === "Today" && <div className="field-mobile-actions"><button aria-label="New quest" title="New quest" className="mobile-icon-action" onClick={() => edit("new")}><Plus size={18} /></button><PasteTaskControl type="DAILY" /></div>}
         </div>
         {tab === "Today" ? <>
           <section className="field-scene-banner field-today-scene" aria-label="Your GitGud journey">
-            <div><strong>{pending.length ? "Your next win" : "You made room to breathe."}</strong><small>{pending.length ? `One quest at a time. ${pending.length} ${pending.length === 1 ? "mission" : "missions"} ready when you are.` : "A clear board is a good place to begin."}</small></div>
-            <ThemeArtwork role="today-skar" alt="Skar and Scout working together on a quest" />
+            <div><strong>{pending.length ? "Your next win" : "You made room to breathe."}</strong><small>{todayCompanionLine || (pending.length ? `One quest at a time. ${pending.length} ${pending.length === 1 ? "mission" : "missions"} ready when you are.` : "A clear board is a good place to begin.")}</small></div>
+            <ThemeArtwork role="today-skar" alt="Skar and Scout working together on a quest" interactive onReaction={setTodayCompanionLine} />
           </section>
           <dl className="field-today-metrics">
             <div><dt>XP today</dt><dd><Mascot pose="firefly" aria-hidden="true" />+{xpToday.toLocaleString()}</dd></div>
@@ -312,9 +323,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
               <button key={group} className={control + (section === group ? " text-acc" : "")} aria-pressed={section === group}
                 onClick={() => setSection(group)}>{group}</button>)}
           </div>
-          <div className="flex gap-2">
-            <button className={control} onClick={() => setTaskTool(taskTool === "search" ? null : "search")}>Search</button>
-            {<button className={control} onClick={() => section === "Quests" ? edit("new") : setTaskTool(taskTool === "add" ? null : "add")}>Add {section === "Habits" ? "habit" : section === "Quests" ? "quest" : "backlog"}</button>}
+          <div className="field-mobile-actions">
+            <button className="mobile-icon-action" aria-label="Search tasks" title="Search tasks" onClick={() => setTaskTool(taskTool === "search" ? null : "search")}><Search size={17} /></button>
+            <button className="mobile-icon-action" aria-label={section === "Habits" ? "Add habit" : section === "Quests" ? "New quest" : "Add backlog item"} title={section === "Habits" ? "Add habit" : section === "Quests" ? "New quest" : "Add backlog item"} onClick={() => section === "Quests" ? edit("new") : setTaskTool(taskTool === "add" ? null : "add")}><Plus size={18} /></button>
+            <PasteTaskControl type={section === "Quests" ? "DAILY" : section === "Habits" ? "WEEKLY" : "BACKLOG"} weekday={habitDay !== "" ? Number(habitDay) : undefined} />
           </div>
           {taskTool === "search" && <label className="mobile-search">
             <Search size={17} aria-hidden="true" />
@@ -352,6 +364,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
                   `${localDateTime(task.plannedStartTime).slice(11)}–${localDateTime(task.plannedEndTime).slice(11)}`}
               </span>}
             </button>
+            <CopyTaskButton task={task} className="mobile-task-copy" />
             {!task.isCompleted && task.completedFrequency > 0 && <button className="chip r-md min-h-11 px-2 text-xs"
               aria-label={`Undo completion ${task.completedFrequency}`} onClick={() => void toggleTask(task, true)}>Undo</button>}
             {"_pendingLocal" in task && task._pendingLocal === true && <span className="text-xs text-hab">Pending sync</span>}
@@ -441,6 +454,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
             defaultValue={editing === "new" ? "" : editing.allocatedDuration ?? ""} /></label>
         </div>
         <div className="flex flex-wrap gap-2 justify-end">
+          {editing !== "new" && <CopyTaskButton task={editing} className="mobile-task-copy" />}
           {editing !== "new" && <button type="button" className={control}
             onClick={() => { setAssistantTask(editing); setEditing(null); navigate("Assistant"); }}>Ask assistant</button>}
           {editing !== "new" && <button type="button" className={control + " mr-auto text-rosy"}

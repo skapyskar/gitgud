@@ -52,6 +52,10 @@ export function approveChanges(userId: string, approvalId: string) {
     if (row?.undone && (row.toolName === "approved_timetable" || (row.toolName === "approved" && Array.isArray(row.argsJson)))) {
       return { appliedCount: timetableTasks(row.argsJson).length };
     }
+    if (row?.undone && row.toolName === "approved") {
+      const proposal = row.argsJson as unknown as Proposal;
+      if (Array.isArray(proposal?.changes)) return { appliedCount: proposal.changes.length };
+    }
     if (!row || row.undone || row.createdAt.getTime() <= Date.now() - 300_000)
       throw new TaskDomainError("Approval unavailable or expired. Request a fresh preview.", 409);
     if (row.toolName === "pending_timetable") {

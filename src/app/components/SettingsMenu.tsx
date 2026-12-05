@@ -5,6 +5,7 @@ import { Settings, Check } from "lucide-react";
 import { useTheme } from "./theme";
 import ThemePicker from "./ThemePicker";
 import { MuteToggle } from "./RewardLayer";
+import CharacterMotionToggle from "./CharacterMotionToggle";
 
 /** Appearance popover shared by any surface that mounts the settings menu. */
 export default function SettingsMenu() {
@@ -48,6 +49,7 @@ export default function SettingsMenu() {
                 <span className="text-sm text-ink2">Reward sounds</span>
                 <MuteToggle />
               </div>
+              <CharacterMotionToggle />
             </div>
           </div>
         </>

@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, CalendarClock, X, ArrowRight, Inbox } from "lucide-react";
 import type { Task } from "../../../../prisma/generated/client";
+import { CopyTaskButton, PasteTaskControl } from "./TaskClipboardControls";
 import { Panel, HudButton, ConfirmModal, inputCls } from "../../components/ui";
 import ScheduleTaskModal, { ScheduleValues } from "./ScheduleTaskModal";
 import { createTask, deleteTask, uncompleteTask, updateTask } from "./taskApi";
@@ -141,6 +142,7 @@ export default function BacklogPanel({ tasks }: BacklogPanelProps) {
   return (
     <Panel title="The Dump" subtitle="capture now, schedule later" accent="gold" className="h-full">
       <div className="flex flex-col h-full">
+        <PasteTaskControl type="BACKLOG" className="field-action mb-2" onPasted={() => router.refresh()} />
         <form onSubmit={handleAdd} className="space-y-2 mb-3">
           <input className={inputCls} aria-label="Venue (optional)" placeholder="Venue (optional)" maxLength={200} value={venue} onChange={e => setVenue(e.target.value)} />
           <input
@@ -194,6 +196,7 @@ export default function BacklogPanel({ tasks }: BacklogPanelProps) {
                       </span>
                     )}
                   </div>
+                  <CopyTaskButton task={task} />
                   <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                     <HudButton variant="primary" onClick={() => setScheduling(task)} title="Schedule for today">
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -223,6 +226,7 @@ export default function BacklogPanel({ tasks }: BacklogPanelProps) {
                     className="group flex items-center justify-between gap-2 r-lg chip px-4 py-2.5 mt-2 opacity-60 hover:opacity-90 transition-opacity"
                   >
                     <span className="text-sm text-ink3 line-through truncate">{task.title}</span>
+                    <CopyTaskButton task={task} />
                     <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                       <HudButton variant="ghost" onClick={() => handleUncomplete(task)}>
                         undo

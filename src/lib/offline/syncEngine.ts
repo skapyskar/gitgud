@@ -1,6 +1,7 @@
 "use client";
 
 import { dayStart } from "../dates";
+import { pasteScheduleConflict } from "../taskClipboard";
 import {
   localTransaction,
   getMeta,
@@ -55,14 +56,17 @@ export function projectTasks(
   confirmed: Record<string, unknown>[], pending: OutboxMutation[], userId: string
 ) {
   const tasks = new Map(confirmed.map(task => [task.id, task]));
-  for (const { operation, entityId, payload, createdAt } of pending) {
+  for (const { operation, entityId, payload, createdAt, rejected } of pending) {
     if (!entityId) continue;
     const task = tasks.get(entityId);
     if (operation === "DELETE_TASK") tasks.delete(entityId);
     else if (operation === "CREATE_TASK") {
+      if (payload.pasteTimeZone && rejected) continue;
+      const fields = { ...payload };
+      delete fields.pasteTimeZone;
       tasks.set(entityId, { type: "DAILY", tier: "C", category: "LIFE", frequency: 1,
         plannedDate: payload.scheduledDate ?? new Date(createdAt).toISOString(),
-        ...payload, id: entityId, userId, version: 1, completedFrequency: 0, isCompleted: false, _pendingLocal: true });
+        ...fields, id: entityId, userId, version: 1, completedFrequency: 0, isCompleted: false, _pendingLocal: true });
     } else if (task) {
       if (operation === "UPDATE_TASK") {
         const scheduled = payload.plannedDate !== undefined ? payload.plannedDate : payload.scheduledDate;
@@ -102,16 +106,31 @@ export async function enqueueOfflineMutation(
     createdAt: Date.now(),
     retries: 0,
   };
-  await localTransaction(userId, ["meta", "outbox"], "readwrite", tx => {
+  const guardedPaste = operation === "CREATE_TASK" && typeof payload.pasteTimeZone === "string";
+  const error = await localTransaction(userId, guardedPaste ? ["meta", "outbox", "tasks"] : ["meta", "outbox"], "readwrite", tx => {
     const meta = tx.objectStore("meta");
+    const outbox = tx.objectStore("outbox");
     const sequence = meta.get("lastEnqueuedAt");
-    sequence.onsuccess = () => {
+    const insert = () => {
       mut.createdAt = Math.max(mut.createdAt, Number(sequence.result?.value ?? 0) + 1);
       meta.put({ key: "lastEnqueuedAt", value: mut.createdAt });
-      tx.objectStore("outbox").put(mut);
+      outbox.put(mut);
     };
-    return () => undefined;
+    if (!guardedPaste) {
+      sequence.onsuccess = insert;
+      return () => null;
+    }
+    const confirmed = tx.objectStore("tasks").getAll();
+    const pending = outbox.getAll();
+    let conflict: string | null = null;
+    pending.onsuccess = () => {
+      const tasks = projectTasks(confirmed.result, (pending.result as OutboxMutation[]).sort((a, b) => a.createdAt - b.createdAt), userId);
+      conflict = pasteScheduleConflict(payload, tasks);
+      if (!conflict) insert();
+    };
+    return () => conflict;
   });
+  if (error) throw new Error(error);
   const offlineSince = await getMeta<number>(userId, "offlineSince");
   if (!offlineSince) await setMeta(userId, "offlineSince", Date.now());
   if (typeof window !== "undefined") {

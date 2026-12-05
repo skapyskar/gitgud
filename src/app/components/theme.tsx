@@ -42,6 +42,7 @@ export interface ThemePrefs {
   view: View;
   showSeconds: boolean;
   showWallpaper: boolean;
+  animateCharacters: boolean;
 }
 
 export const THEME_DEFAULTS: ThemePrefs = {
@@ -49,6 +50,7 @@ export const THEME_DEFAULTS: ThemePrefs = {
   view: "board",
   showSeconds: true,
   showWallpaper: true,
+  animateCharacters: true,
 };
 
 function relativeLuminance(hex: string): number {
@@ -128,6 +130,7 @@ function applyToDocument(prefs: ThemePrefs) {
   const theme = themeFor(prefs.skin);
   el.dataset.skin = theme.id;
   el.dataset.mode = theme.mode;
+  el.dataset.characterMotion = prefs.animateCharacters ? "on" : "off";
   for (const [name, value] of Object.entries(cssVariables(theme, prefs))) el.style.setProperty(name, value);
   if (Capacitor.isNativePlatform()) {
     void nativeTheme.setSystemBars({ background: theme.background, light: theme.mode === "light" }).catch(() => undefined);
@@ -145,6 +148,7 @@ function readPrefs(): ThemePrefs {
     view: stored.view === "focus" ? "focus" : "board",
     showSeconds: typeof stored.showSeconds === "boolean" ? stored.showSeconds : true,
     showWallpaper: typeof stored.showWallpaper === "boolean" ? stored.showWallpaper : true,
+    animateCharacters: typeof stored.animateCharacters === "boolean" ? stored.animateCharacters : true,
   };
 }
 
@@ -201,4 +205,4 @@ const bootThemes = JSON.stringify(THEME_CATALOG);
 const bootFallback = JSON.stringify(DEFAULT_SKIN);
 
 /** Apply the selected palette before first paint in both the website and bundled mobile app. */
-export const THEME_BOOT_SCRIPT = `try{var themes=${bootThemes};var fallback=${bootFallback};var p=JSON.parse(localStorage.getItem("gg-prefs")||"{}");var t=themes.find(function(x){return x.id===p.skin})||themes.find(function(x){return x.id===fallback});var d=document.documentElement;var luminance=function(h){var c=h.slice(1).match(/.{2}/g).map(function(v){return parseInt(v,16)/255});return c.map(function(v){return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}).reduce(function(sum,v,i){return sum+v*[.2126,.7152,.0722][i]},0)};var actionCandidates=t.mode==="light"?[t.secondary,t.accent,t.highlight,t.text]:[t.accent,t.secondary,t.highlight,t.text];var action=actionCandidates.find(function(c){var l=luminance(c);return(Math.max(l,luminance(t.surface))+.05)/(Math.min(l,luminance(t.surface))+.05)>=4.5})||t.text;var secondaryLum=luminance(t.secondary);var surfaceLum=luminance(t.surface);var info=(Math.max(secondaryLum,surfaceLum)+.05)/(Math.min(secondaryLum,surfaceLum)+.05)>=4.5?t.secondary:t.highlight;var highlightLum=luminance(t.highlight);var reward=(Math.max(highlightLum,surfaceLum)+.05)/(Math.min(highlightLum,surfaceLum)+.05)>=4.5?t.highlight:t.secondary;var buttonInk=(Math.max(luminance(t.accent),0)+.05)/(Math.min(luminance(t.accent),0)+.05)>=4.5?"#000000":"#ffffff";var v={"--field-paper":t.background,"--field-sheet":t.surface,"--field-well":"color-mix(in srgb, "+t.surface+" 93%, "+t.text+")","--field-hover":"color-mix(in srgb, "+t.surface+" 84%, "+t.accent+")","--field-ink":t.text,"--field-quiet":t.muted,"--field-muted":"color-mix(in srgb, "+t.muted+" 86%, "+t.text+")","--field-rule":t.border,"--field-control":t.muted,"--field-action":action,"--field-action-wash":"color-mix(in srgb, "+action+" 18%, "+t.surface+")","--field-button":t.accent,"--field-button-hover":"color-mix(in srgb, "+t.accent+" 86%, "+t.text+")","--field-button-text":buttonInk,"--field-reward":reward,"--field-info":info,"--field-priority":reward,"--field-night-ink":t.text,"--field-night-quiet":t.muted,"--field-night-action":action,"--field-night-reward":reward,"--field-night-info":info,"--field-night-priority":reward,"--field-danger":t.mode==="light"?"#a93432":"#ffaaa3","--field-scrim":"color-mix(in srgb, "+t.background+" 82%, transparent)","--field-plate":t.surface,"--field-plate-rule":t.border,"--field-clear":"transparent","--field-scene":"url("+JSON.stringify(t.scene)+")"};d.dataset.skin=t.id;d.dataset.mode=t.mode;Object.keys(v).forEach(function(k){d.style.setProperty(k,v[k])})}catch(e){}`;
+export const THEME_BOOT_SCRIPT = `try{var themes=${bootThemes};var fallback=${bootFallback};var p=JSON.parse(localStorage.getItem("gg-prefs")||"{}");var t=themes.find(function(x){return x.id===p.skin})||themes.find(function(x){return x.id===fallback});var d=document.documentElement;var luminance=function(h){var c=h.slice(1).match(/.{2}/g).map(function(v){return parseInt(v,16)/255});return c.map(function(v){return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}).reduce(function(sum,v,i){return sum+v*[.2126,.7152,.0722][i]},0)};var actionCandidates=t.mode==="light"?[t.secondary,t.accent,t.highlight,t.text]:[t.accent,t.secondary,t.highlight,t.text];var action=actionCandidates.find(function(c){var l=luminance(c);return(Math.max(l,luminance(t.surface))+.05)/(Math.min(l,luminance(t.surface))+.05)>=4.5})||t.text;var secondaryLum=luminance(t.secondary);var surfaceLum=luminance(t.surface);var info=(Math.max(secondaryLum,surfaceLum)+.05)/(Math.min(secondaryLum,surfaceLum)+.05)>=4.5?t.secondary:t.highlight;var highlightLum=luminance(t.highlight);var reward=(Math.max(highlightLum,surfaceLum)+.05)/(Math.min(highlightLum,surfaceLum)+.05)>=4.5?t.highlight:t.secondary;var buttonInk=(Math.max(luminance(t.accent),0)+.05)/(Math.min(luminance(t.accent),0)+.05)>=4.5?"#000000":"#ffffff";var v={"--field-paper":t.background,"--field-sheet":t.surface,"--field-well":"color-mix(in srgb, "+t.surface+" 93%, "+t.text+")","--field-hover":"color-mix(in srgb, "+t.surface+" 84%, "+t.accent+")","--field-ink":t.text,"--field-quiet":t.muted,"--field-muted":"color-mix(in srgb, "+t.muted+" 86%, "+t.text+")","--field-rule":t.border,"--field-control":t.muted,"--field-action":action,"--field-action-wash":"color-mix(in srgb, "+action+" 18%, "+t.surface+")","--field-button":t.accent,"--field-button-hover":"color-mix(in srgb, "+t.accent+" 86%, "+t.text+")","--field-button-text":buttonInk,"--field-reward":reward,"--field-info":info,"--field-priority":reward,"--field-night-ink":t.text,"--field-night-quiet":t.muted,"--field-night-action":action,"--field-night-reward":reward,"--field-night-info":info,"--field-night-priority":reward,"--field-danger":t.mode==="light"?"#a93432":"#ffaaa3","--field-scrim":"color-mix(in srgb, "+t.background+" 82%, transparent)","--field-plate":t.surface,"--field-plate-rule":t.border,"--field-clear":"transparent","--field-scene":"url("+JSON.stringify(t.scene)+")"};d.dataset.skin=t.id;d.dataset.mode=t.mode;d.dataset.characterMotion=p.animateCharacters===false?"off":"on";Object.keys(v).forEach(function(k){d.style.setProperty(k,v[k])})}catch(e){}`;

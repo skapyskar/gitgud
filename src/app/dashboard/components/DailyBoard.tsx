@@ -11,6 +11,7 @@ import TaskTimer from "./TaskTimer";
 import { completeTask, createTask, deleteTask, uncompleteTask, updateTask } from "./taskApi";
 import { tierBaseXP } from "@/lib/gamification";
 import { dayKey, dayStart, todayAt, todayDayIndex, taskPeriodLabel } from "@/lib/dates";
+import { CopyTaskButton, PasteTaskControl } from "./TaskClipboardControls";
 
 interface DailyBoardProps {
   dailyTasks: Task[];
@@ -396,7 +397,8 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
             )}
           </div>
 
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <CopyTaskButton task={task} />
+          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
             {!expired && (
               <button
                 onClick={() => setTimerFor(item)}
@@ -432,9 +434,12 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
       accent="neon"
       className="h-full"
       right={
-        <HudButton variant="primary" className="flex items-center gap-1.5" onClick={() => setCreating(true)}>
-          <Plus className="w-3.5 h-3.5" /> New quest
+        <div className="field-inline-actions">
+        <PasteTaskControl type="DAILY" />
+        <HudButton variant="primary" className="field-icon-action" title="New quest" aria-label="New quest" onClick={() => setCreating(true)}>
+          <Plus className="w-4 h-4" />
         </HudButton>
+        </div>
       }
     >
       <div className="h-full overflow-y-auto pr-1 space-y-2">
@@ -487,6 +492,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
                         )}
                       </div>
                       <TierBadge tier={task.tier} />
+                      <CopyTaskButton task={task} />
                       <button
                         onClick={() => setDeleting({ task, isVirtualHabit: false })}
                         className="p-1.5 r-md text-rosy hover:bg-rosy/15 opacity-0 group-hover:opacity-100 transition-all"
@@ -528,7 +534,8 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
                             · not counted until rescheduled
                           </span>
                         </div>
-                        <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <CopyTaskButton task={task} />
+                        <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                           <HudButton variant="primary" onClick={() => setRescheduling(task)}>
                             Today
                           </HudButton>

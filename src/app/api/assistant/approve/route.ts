@@ -4,7 +4,8 @@ import { approveChanges } from "@/lib/assistant/approval";
 import { TaskDomainError } from "@/lib/services/taskService";
 
 export async function POST(request: Request) {
-  const auth = await requireUser();
+  const auth = await requireUser().catch(() => null);
+  if (!auth) return NextResponse.json({ error: "GitGud could not check your session. Try Approve changes again." }, { status: 503 });
   if (auth.error) return auth.error;
   if (request.headers.get("X-GitGud-Account") !== auth.user.id) {
     return NextResponse.json({ error: "Session account changed. Sign in again to continue." }, { status: 403 });

@@ -237,7 +237,10 @@ export async function executeAssistantTool(
       return { ok: true, result: await proposeTimetable(userId, args.items) };
     case "get_scene": {
       const today = dayStart();
-      const [user, pendingTasks, completedTasks, selectedTask] = await Promise.all([
+      const around = new Date(scene.activeDate ?? today);
+      const windowStart = Number.isFinite(+around) ? new Date(+around - 86_400_000) : today;
+      const windowEnd = new Date(+windowStart + 15 * 86_400_000);
+      const [user, pendingTasks, completedTasks, selectedTask, scheduledCommitments] = await Promise.all([
         prisma.user.findUnique({
           where: { id: userId },
           select: { id: true, name: true, username: true, xp: true, level: true, coins: true, streakDays: true },
@@ -258,6 +261,14 @@ export async function executeAssistantTool(
           select: { id: true, title: true, type: true, tier: true, isCompleted: true,
             scheduledDate: true, deadline: true, frequency: true, completedFrequency: true },
         }) : null,
+        prisma.task.findMany({
+          where: { userId, OR: [
+            { type: "WEEKLY", plannedStartTime: { not: null }, plannedEndTime: { not: null } },
+            { type: "DAILY", plannedStartTime: { lt: windowEnd }, plannedEndTime: { gt: windowStart } },
+          ] },
+          select: { title: true, type: true, repeatDays: true, plannedStartTime: true, plannedEndTime: true },
+          orderBy: { plannedStartTime: "asc" }, take: 120,
+        }),
       ]);
       const progress = levelProgress(user?.xp ?? 0);
       const rank = rankForLevel(progress.level);
@@ -269,6 +280,7 @@ export async function executeAssistantTool(
         timeZone: scene.timeZone, availability: scene.availability,
         user: { ...user, rank: rank.title, levelProgress: progress },
         pendingTasks,
+        scheduledCommitments,
         completedTasks,
         pendingSyncCount: scene.pendingSyncCount ?? 0,
       };

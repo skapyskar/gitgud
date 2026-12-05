@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { getActiveOfflineUserId } from "./taskApi";
 import { synchronizeNow, getSyncStatus } from "@/lib/offline/syncEngine";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Star, Trash2, Pause, Copy, Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
+import { Star, Trash2, Pause, Copy, ClipboardPaste, Share2, Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
 import { androidWake, isSpeechRecognitionSupported, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 import { normalizeUtterance, parseLocalCommand, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
 import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
@@ -13,10 +13,13 @@ import { approveLocalDelete, runLocalTaskCommand, type DeleteProposal, type Foll
 import OpenRouterSettings from "./OpenRouterSettings";
 import { habitWeekdayLabel, weekdayOrder } from "@/lib/dates";
 import Mascot from "../../components/Mascot";
+import { readClipboard, shareChatMarkdown, writeClipboard } from "@/lib/deviceShare";
+import { jsonObject } from "@/lib/assistant/providerReply";
 
 interface Approval {
   approvalId: string;
   changes: Array<{ kind: string; title: string; input?: Record<string, unknown>; count?: number }>;
+  applied?: boolean;
 }
 interface ChatSession { id: string; starred: boolean; messages: Message[] }
 
@@ -27,6 +30,21 @@ interface Message {
   deleteProposal?: DeleteProposal;
   choices?: TaskChoice[];
   offer?: FollowUpOffer;
+  issue?: string;
+}
+
+function chatMarkdown(messages: Message[]) {
+  const sections = messages.map(message => {
+    const heading = message.role === "user" ? "You" : "GitGud Assistant";
+    const previews = message.approvals?.flatMap(approval => approval.changes.map(change => ({
+      kind: change.kind, title: change.title, input: change.input, count: change.count,
+      status: approval.applied ? "applied" : "awaiting approval",
+    })));
+    const details = previews?.length ? "\n\nApproval preview\n\n````json\n" +
+      JSON.stringify(previews, null, 2) + "\n````" : "";
+    return `## ${heading}\n\n${message.text}${message.issue ? `\n\nDiagnostic: \`${message.issue}\`` : ""}${details}`;
+  });
+  return "# GitGud assistant chat\n\n" + sections.join("\n\n---\n\n") + "\n";
 }
 
 function timetableWeekday(change: Approval["changes"][number]) {
@@ -85,7 +103,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       if (!response.ok || typeof data?.appliedCount !== "number") {
         throw new Error(data?.error || "GitGud could not confirm the approval. Try Approve changes again.");
       }
-      setMessages(prev => [...prev.map(m => ({ ...m, approvals: m.approvals?.filter(a => a.approvalId !== approvalId) })),
+      setMessages(prev => [...prev.map(m => ({ ...m, approvals: m.approvals?.map(a => a.approvalId === approvalId ? { ...a, applied: true } : a) })),
         { role: "assistant", text: `Applied ${data.appliedCount} approved change(s).` }]);
       await reconcile();
     } catch (error) {
@@ -105,6 +123,37 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   const [availableFrom, setAvailableFrom] = useState("09:00");
   const [availableUntil, setAvailableUntil] = useState("18:00");
   const [input, setInput] = useState("");
+  const [chatNotice, setChatNotice] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  async function copyText(text: string) {
+    try {
+      await writeClipboard(text);
+      setChatNotice("Copied to clipboard.");
+    } catch { setChatNotice("This device couldn’t write to the clipboard."); }
+  }
+  async function pasteDraft() {
+    try {
+      const pasted = await readClipboard();
+      if (!pasted) { setChatNotice("There’s no text on the clipboard."); return; }
+      const start = composer.current?.selectionStart ?? input.length;
+      const end = composer.current?.selectionEnd ?? input.length;
+      const remaining = ASSISTANT_MESSAGE_MAX_LENGTH - (input.length - (end - start));
+      const text = pasted.slice(0, remaining);
+      setInput(input.slice(0, start) + text + input.slice(end));
+      setChatNotice(text.length < pasted.length ? "Pasted up to the 5,000 character limit." : "Pasted into draft.");
+      requestAnimationFrame(() => composer.current?.setSelectionRange(start + text.length, start + text.length));
+    } catch { setChatNotice("Use your keyboard’s Paste command to insert text."); }
+  }
+  async function exportChat() {
+    if (exporting || !messages.length) return;
+    setExporting(true);
+    setChatNotice("");
+    try { await shareChatMarkdown(chatMarkdown(messages)); }
+    catch (error) {
+      if (!(error instanceof Error && error.name === "AbortError")) setChatNotice("Couldn’t share the chat. Try exporting again.");
+    } finally { setExporting(false); }
+  }
   const storageKey = `gitgud-assistant-sessions-${userId}`;
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
     try {
@@ -259,7 +308,11 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     if (!trimmed || busy.current) return;
     busy.current = true;
     setVoiceState("thinking");
-    const history = messages.slice(-ASSISTANT_HISTORY_MAX_MESSAGES).map((m) => ({ role: m.role, content: m.text }));
+    const contextMessages = messages.filter(message => !message.issue);
+    if (messages.at(-1)?.issue && contextMessages.at(-1)?.role === "user" && contextMessages.at(-1)?.text === trimmed) {
+      contextMessages.pop();
+    }
+    const history = contextMessages.slice(-ASSISTANT_HISTORY_MAX_MESSAGES).map((m) => ({ role: m.role, content: m.text }));
     const promptMessage: Message = { role: "user", text: trimmed };
     setMessages((prev) => [...prev.map(message => message.choices || message.deleteProposal || message.offer ?
       { ...message, choices: undefined, deleteProposal: undefined, offer: undefined } : message),
@@ -339,20 +392,28 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           activeDate: new Date().toISOString(), availability: { start: todayAt(availableFrom), end: todayAt(availableUntil) },
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, pendingSyncCount }, history }),
       });
-      const data = (await res.json()) as { reply?: string; error?: string; toolResults?: Array<{
-        tool: string; ok: boolean; result?: Partial<Approval> & { title?: string; newCompletedFrequency?: number };
-      }> };
-      const reply = data.reply ?? data.error ?? "Unable to reach assistant.";
-      const results = data.toolResults ?? [];
-      const approvals = results.flatMap(r => r.ok && r.result?.approvalId && Array.isArray(r.result.changes)
-        ? [r.result as Approval] : []);
-      const mutations = results.filter(r => r.ok && ["create_task", "complete_task"].includes(r.tool));
-      const receipts = mutations.map(r => r.tool === "create_task"
-        ? (r.result?.title ? `Created “${r.result.title}”.` : "Created a task.")
-        : "Task progress saved.");
-      setMessages((prev) => [...prev, { role: "assistant", text: [reply, ...receipts].join("\n"), approvals }]);
+      const data = jsonObject(await res.json().catch(() => null));
+      const reply = typeof data?.reply === "string" ? data.reply : typeof data?.error === "string" ? data.error
+        : res.ok ? "GitGud received an empty or unreadable response. Try again." : `GitGud couldn’t finish the request (HTTP ${res.status}).`;
+      const issue = typeof data?.issue === "string" ? data.issue :
+        !res.ok || typeof data?.reply !== "string" ? `http-${res.status}` : undefined;
+      const results = (Array.isArray(data?.toolResults) ? data.toolResults : []).flatMap(value => {
+        const record = jsonObject(value);
+        return typeof record?.tool === "string" ? [{ tool: record.tool, ok: record.ok === true, result: jsonObject(record.result) }] : [];
+      });
+      const approvals = results.flatMap(({ ok, result }) => ok && typeof result?.approvalId === "string" && Array.isArray(result.changes)
+        ? [{ approvalId: result.approvalId, changes: result.changes as Approval["changes"] }] : []);
+      const mutations = results.filter(r => r.ok && ["create_task", "update_task", "complete_task"].includes(r.tool));
+      const receipts = mutations.map(({ tool, result }) => {
+        if (tool === "create_task") return typeof result?.title === "string" ? `Created “${result.title}”.` : "Created a task.";
+        return tool === "update_task" ? "Task changes saved." : "Task progress saved.";
+      });
+      for (const result of results) {
+        if (!result.ok && typeof result.result?.error === "string") receipts.push(result.result.error);
+      }
+      setMessages((prev) => [...prev, { role: "assistant", text: [reply, ...new Set(receipts)].join("\n"), approvals, issue }]);
       if (mutations.length) await reconcile();
-      speakReply(reply, spoken, approvals.length === 0);
+      speakReply(reply, spoken, !issue && approvals.length === 0);
     } catch {
       if (onlineRequest.current?.signal.aborted) {
         setMessages(previous => previous.filter(message => message !== promptMessage));
@@ -363,7 +424,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       setMessages((prev) => [
         ...prev,
         { role: "assistant", text: !onlineAI || parseLocalCommand(trimmed) ? "Could not finish this command. Check your tasks and sync status." :
-          navigator.onLine ? "Could not reach online AI." : "Online AI needs an internet connection." },
+          navigator.onLine ? "Could not reach online AI." : "Online AI needs an internet connection.", issue: "request-failed" },
       ]);
       setVoiceState("error");
     } finally {
@@ -457,6 +518,8 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         </select>
         <button type="button" className="chip px-2 py-1 aria-pressed:text-gold" aria-label="Toggle starred session" aria-pressed={sessions.find(session => session.id === sessionId)?.starred ?? false} disabled={voiceState === "thinking" || !!approving} onClick={() => setSessions(previous => previous.map(session => session.id === sessionId ? { ...session, starred: !session.starred } : session))}><Star size={16} fill={sessions.find(session => session.id === sessionId)?.starred ? "currentColor" : "none"} /></button>
         <button type="button" className="chip px-2 py-1" disabled={voiceState === "thinking" || !!approving} onClick={newSession}>New</button>
+        <button type="button" className="chip px-2 py-1" aria-label="Export chat as Markdown"
+          title="Export chat as Markdown" disabled={exporting || !messages.length} onClick={() => void exportChat()}><Share2 size={16} /></button>
       </div>
       {selectedTask && <p className="px-3 pt-2 text-sm text-ink2 truncate">Task: {selectedTask.title}</p>}
 
@@ -492,7 +555,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
               m.role === "user" ? "mobile-chat-user ml-6" : "mobile-chat-reply mr-6"
             }`}
           >
-            <button type="button" aria-label={`Copy ${m.role} message`} title="Copy message" className="float-right ml-2 p-1" onClick={() => void navigator.clipboard.writeText(m.text)}><Copy size={15} /></button>
+            <button type="button" aria-label={`Copy ${m.role} message`} title="Copy message" className="float-right ml-2 p-1" onClick={() => void copyText(m.text)}><Copy size={15} /></button>
             <button type="button" aria-label={`Delete ${m.role} message`} className="float-right ml-1 p-1" disabled={!!approving}
               onClick={() => setMessages(previous => previous.filter(message => message !== m))}><Trash2 size={15} /></button>
             <p>{m.text}</p>
@@ -511,7 +574,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
               <button type="button" className="chip r-md min-h-11 px-3" onClick={() => setMessages(previous =>
                 previous.map(message => message === m ? { ...message, deleteProposal: undefined } : message))}>Cancel</button>
             </div>}
-            {m.approvals?.map(action => (
+            {m.approvals?.filter(action => !action.applied).map(action => (
               <div key={action.approvalId} className="mt-2">
                 <ApprovalChanges changes={action.changes} />
                 <button type="button" className="underline disabled:opacity-60" disabled={!!approving}
@@ -571,6 +634,11 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         <label className="flex items-center gap-2 px-3 py-2 text-xs"><input type="checkbox" checked={onlineAI} onChange={event => setOnlineAI(event.target.checked)} /> Use online AI for other requests</label>
         <OpenRouterSettings key={userId} userId={userId} onChange={setOnlineAI} />
       </div>)}
+      <div className="field-chat-draft-tools">
+        <span role="status">{chatNotice}</span>
+        <button type="button" title="Copy draft" aria-label="Copy draft" disabled={!input} onClick={() => void copyText(input)}><Copy size={15} /></button>
+        <button type="button" title="Paste into draft" aria-label="Paste into draft" onClick={() => void pasteDraft()}><ClipboardPaste size={16} /></button>
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -590,6 +658,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           {voiceState === "listening" ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
         </button>
         <textarea
+          ref={composer}
           rows={3}
           value={input}
           maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}

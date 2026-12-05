@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { pasteScheduleConflict } from "../taskClipboard";
 import type { Prisma } from "../../../prisma/generated/client";
 import {
   completeTaskForUser, createTaskForUser, deleteTaskForUser, TaskDomainError,
@@ -40,6 +41,20 @@ async function apply(tx: Prisma.TransactionClient, userId: string, m: PushMutati
   if (m.operation === "CREATE_TASK") {
     if (typeof p.title !== "string") throw new TaskDomainError("A title is required");
     if (p.templateId) throw new TaskDomainError("Weekly instances are created through completion");
+    if (p.pasteTimeZone !== undefined && (p.type === "DAILY" || p.type === "WEEKLY")) {
+      const start = new Date(String(p.plannedStartTime));
+      const end = new Date(String(p.plannedEndTime));
+      if (!(start < end)) throw new TaskDomainError("The pasted task has an invalid time range.");
+      const tasks = await tx.task.findMany({
+        where: { userId, plannedStartTime: { not: null }, plannedEndTime: { not: null },
+          OR: [{ type: "WEEKLY" }, { type: "DAILY", ...(p.type === "DAILY" && {
+            plannedStartTime: { lt: end }, plannedEndTime: { gt: start },
+          }) }] },
+        select: { id: true, title: true, type: true, repeatDays: true, plannedStartTime: true, plannedEndTime: true },
+      });
+      const conflict = pasteScheduleConflict(p, tasks);
+      if (conflict) throw new TaskDomainError(conflict);
+    }
     return createTaskForUser(userId, { ...p, id } as CreateTaskInput, tx);
   }
   if (p.expectedVersion !== undefined) {

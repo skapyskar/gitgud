@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TrendingUp, Plus } from "lucide-react";
 import type { Task, DayLog } from "../../../../prisma/generated/client";
+import { CopyTaskButton, PasteTaskControl } from "./TaskClipboardControls";
 import LogoutButton from "../../components/LogoutButton";
 import { MuteToggle, useRewards } from "../../components/RewardLayer";
 import ThemePicker from "../../components/ThemePicker";
@@ -147,6 +148,7 @@ export default function Overview({
   }, [dailyTasks, weeklyTemplates, backlogTasks, todayK, pendingMissions, optimisticallyDone]);
 
   const openCount = missions.length;
+  const missionTasks = new Map([...dailyTasks, ...weeklyTemplates, ...backlogTasks].map(task => [task.id, task]));
 
   const handleCompleteMission = async (m: Mission) => {
     if (busyIds.includes(m.id)) return;
@@ -296,9 +298,9 @@ export default function Overview({
               <div className="field-ledger-bar">
                 <div><h2>Today&apos;s missions</h2><p>Due habits and top quests</p></div>
                 <button type="button" onClick={onNavGrind} className="field-text-action">View all</button>
-                <button type="button" onClick={() => setCreating(true)} className="field-action field-primary" title="New quest">
-                  <Plus size={15} aria-hidden="true" /> New quest
-                </button>
+                <div className="field-inline-actions"><button type="button" onClick={() => setCreating(true)} className="field-action field-primary field-icon-action" title="New quest" aria-label="New quest">
+                  <Plus size={16} aria-hidden="true" />
+                </button><PasteTaskControl type="DAILY" /></div>
               </div>
               {missions.length > 0 ? (
                 <div className="field-ledger-rows">
@@ -319,6 +321,7 @@ export default function Overview({
                         {m.badgeLabel}
                       </span>
                       <span className="text-[12.5px] font-bold text-gold shrink-0">+{m.xp} XP</span>
+                      {missionTasks.has(m.id) && <CopyTaskButton task={missionTasks.get(m.id)!} />}
                     </div>
                   ))}
                 </div>

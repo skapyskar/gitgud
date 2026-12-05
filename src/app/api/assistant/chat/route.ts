@@ -7,8 +7,11 @@ import { prisma } from "@/lib/db";
 import { openRouterCredentials } from "@/lib/assistant/openRouterConnection";
 import { ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
-  const auth = await requireUser();
+  const auth = await requireUser().catch(() => null);
+  if (!auth) return NextResponse.json({ error: "GitGud could not check your session. Try again.", issue: "session-unavailable" }, { status: 503 });
   if (auth.error) return auth.error;
   if (req.headers.get("X-GitGud-Account") !== auth.user.id) {
     return NextResponse.json({ error: "Session account changed. Sign in again to continue." }, { status: 403 });
@@ -57,12 +60,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Could not load your OpenRouter connection. Reconnect it in Assistant settings." }, { status: 503 });
     }
   }
-  const response = await runAssistantTurn(
-    auth.user.id,
-    body.message,
-    scene,
-    Array.isArray(body.history) ? body.history : [],
-    personal
-  );
-  return NextResponse.json({ success: true, ...response });
+  try {
+    const response = await runAssistantTurn(
+      auth.user.id, body.message, scene, Array.isArray(body.history) ? body.history : [], personal,
+    );
+    const toolResults = response.toolResults.filter(result => result.tool !== "get_scene");
+    return NextResponse.json({ success: true, ...response, toolResults });
+  } catch (error) {
+    console.error("Assistant turn failed", error instanceof Error ? error.name : "Unknown error");
+    return NextResponse.json({ error: "GitGud could not finish the assistant request. Try again.",
+      issue: "server-error" }, { status: 503 });
+  }
 }

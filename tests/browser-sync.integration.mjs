@@ -390,6 +390,7 @@ try {
   await layoutPage.setViewportSize({ width: 1024, height: 700 });
   await layoutPage.goto("/dashboard");
   const desktopNav = layoutPage.getByRole("navigation", { name: "Dashboard sections" });
+  await desktopNav.waitFor();
   assert.deepEqual(await desktopNav.getByRole("button").allTextContents(), ["Overview", "Habits", "Backlog", "Fam"]);
   assert.equal(await layoutPage.getByRole("button", { name: "Analysis", exact: true }).count(), 0);
   assert.ok(await desktopNav.locator("..").evaluate(header => {
