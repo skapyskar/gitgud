@@ -89,3 +89,13 @@ export const FamChallengeStatus = {
 } as const
 
 export type FamChallengeStatus = (typeof FamChallengeStatus)[keyof typeof FamChallengeStatus]
+
+
+export const ReminderStatus = {
+  PENDING_DELIVERY: 'PENDING_DELIVERY',
+  SCHEDULED: 'SCHEDULED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED'
+} as const
+
+export type ReminderStatus = (typeof ReminderStatus)[keyof typeof ReminderStatus]

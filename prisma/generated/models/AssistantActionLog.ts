@@ -27,6 +27,10 @@ export type AggregateAssistantActionLog = {
 export type AssistantActionLogMinAggregateOutputType = {
   id: string | null
   userId: string | null
+  requestId: string | null
+  workflowId: string | null
+  operationId: string | null
+  operationFingerprint: string | null
   toolName: string | null
   undone: boolean | null
   createdAt: Date | null
@@ -35,6 +39,10 @@ export type AssistantActionLogMinAggregateOutputType = {
 export type AssistantActionLogMaxAggregateOutputType = {
   id: string | null
   userId: string | null
+  requestId: string | null
+  workflowId: string | null
+  operationId: string | null
+  operationFingerprint: string | null
   toolName: string | null
   undone: boolean | null
   createdAt: Date | null
@@ -43,6 +51,10 @@ export type AssistantActionLogMaxAggregateOutputType = {
 export type AssistantActionLogCountAggregateOutputType = {
   id: number
   userId: number
+  requestId: number
+  workflowId: number
+  operationId: number
+  operationFingerprint: number
   toolName: number
   argsJson: number
   resultJson: number
@@ -56,6 +68,10 @@ export type AssistantActionLogCountAggregateOutputType = {
 export type AssistantActionLogMinAggregateInputType = {
   id?: true
   userId?: true
+  requestId?: true
+  workflowId?: true
+  operationId?: true
+  operationFingerprint?: true
   toolName?: true
   undone?: true
   createdAt?: true
@@ -64,6 +80,10 @@ export type AssistantActionLogMinAggregateInputType = {
 export type AssistantActionLogMaxAggregateInputType = {
   id?: true
   userId?: true
+  requestId?: true
+  workflowId?: true
+  operationId?: true
+  operationFingerprint?: true
   toolName?: true
   undone?: true
   createdAt?: true
@@ -72,6 +92,10 @@ export type AssistantActionLogMaxAggregateInputType = {
 export type AssistantActionLogCountAggregateInputType = {
   id?: true
   userId?: true
+  requestId?: true
+  workflowId?: true
+  operationId?: true
+  operationFingerprint?: true
   toolName?: true
   argsJson?: true
   resultJson?: true
@@ -156,6 +180,10 @@ export type AssistantActionLogGroupByArgs<ExtArgs extends runtime.Types.Extensio
 export type AssistantActionLogGroupByOutputType = {
   id: string
   userId: string
+  requestId: string | null
+  workflowId: string | null
+  operationId: string | null
+  operationFingerprint: string | null
   toolName: string
   argsJson: runtime.JsonValue
   resultJson: runtime.JsonValue | null
@@ -188,6 +216,10 @@ export type AssistantActionLogWhereInput = {
   NOT?: Prisma.AssistantActionLogWhereInput | Prisma.AssistantActionLogWhereInput[]
   id?: Prisma.StringFilter<"AssistantActionLog"> | string
   userId?: Prisma.StringFilter<"AssistantActionLog"> | string
+  requestId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  workflowId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  operationId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  operationFingerprint?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
   toolName?: Prisma.StringFilter<"AssistantActionLog"> | string
   argsJson?: Prisma.JsonFilter<"AssistantActionLog">
   resultJson?: Prisma.JsonNullableFilter<"AssistantActionLog">
@@ -195,11 +227,16 @@ export type AssistantActionLogWhereInput = {
   undone?: Prisma.BoolFilter<"AssistantActionLog"> | boolean
   createdAt?: Prisma.DateTimeFilter<"AssistantActionLog"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
+  workflow?: Prisma.XOR<Prisma.AssistantWorkflowNullableScalarRelationFilter, Prisma.AssistantWorkflowWhereInput> | null
 }
 
 export type AssistantActionLogOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   userId?: Prisma.SortOrder
+  requestId?: Prisma.SortOrderInput | Prisma.SortOrder
+  workflowId?: Prisma.SortOrderInput | Prisma.SortOrder
+  operationId?: Prisma.SortOrderInput | Prisma.SortOrder
+  operationFingerprint?: Prisma.SortOrderInput | Prisma.SortOrder
   toolName?: Prisma.SortOrder
   argsJson?: Prisma.SortOrder
   resultJson?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -207,14 +244,20 @@ export type AssistantActionLogOrderByWithRelationInput = {
   undone?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   user?: Prisma.UserOrderByWithRelationInput
+  workflow?: Prisma.AssistantWorkflowOrderByWithRelationInput
 }
 
 export type AssistantActionLogWhereUniqueInput = Prisma.AtLeast<{
   id?: string
+  userId_operationId?: Prisma.AssistantActionLogUserIdOperationIdCompoundUniqueInput
   AND?: Prisma.AssistantActionLogWhereInput | Prisma.AssistantActionLogWhereInput[]
   OR?: Prisma.AssistantActionLogWhereInput[]
   NOT?: Prisma.AssistantActionLogWhereInput | Prisma.AssistantActionLogWhereInput[]
   userId?: Prisma.StringFilter<"AssistantActionLog"> | string
+  requestId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  workflowId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  operationId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  operationFingerprint?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
   toolName?: Prisma.StringFilter<"AssistantActionLog"> | string
   argsJson?: Prisma.JsonFilter<"AssistantActionLog">
   resultJson?: Prisma.JsonNullableFilter<"AssistantActionLog">
@@ -222,11 +265,16 @@ export type AssistantActionLogWhereUniqueInput = Prisma.AtLeast<{
   undone?: Prisma.BoolFilter<"AssistantActionLog"> | boolean
   createdAt?: Prisma.DateTimeFilter<"AssistantActionLog"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
-}, "id">
+  workflow?: Prisma.XOR<Prisma.AssistantWorkflowNullableScalarRelationFilter, Prisma.AssistantWorkflowWhereInput> | null
+}, "id" | "userId_operationId">
 
 export type AssistantActionLogOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   userId?: Prisma.SortOrder
+  requestId?: Prisma.SortOrderInput | Prisma.SortOrder
+  workflowId?: Prisma.SortOrderInput | Prisma.SortOrder
+  operationId?: Prisma.SortOrderInput | Prisma.SortOrder
+  operationFingerprint?: Prisma.SortOrderInput | Prisma.SortOrder
   toolName?: Prisma.SortOrder
   argsJson?: Prisma.SortOrder
   resultJson?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -244,6 +292,10 @@ export type AssistantActionLogScalarWhereWithAggregatesInput = {
   NOT?: Prisma.AssistantActionLogScalarWhereWithAggregatesInput | Prisma.AssistantActionLogScalarWhereWithAggregatesInput[]
   id?: Prisma.StringWithAggregatesFilter<"AssistantActionLog"> | string
   userId?: Prisma.StringWithAggregatesFilter<"AssistantActionLog"> | string
+  requestId?: Prisma.StringNullableWithAggregatesFilter<"AssistantActionLog"> | string | null
+  workflowId?: Prisma.StringNullableWithAggregatesFilter<"AssistantActionLog"> | string | null
+  operationId?: Prisma.StringNullableWithAggregatesFilter<"AssistantActionLog"> | string | null
+  operationFingerprint?: Prisma.StringNullableWithAggregatesFilter<"AssistantActionLog"> | string | null
   toolName?: Prisma.StringWithAggregatesFilter<"AssistantActionLog"> | string
   argsJson?: Prisma.JsonWithAggregatesFilter<"AssistantActionLog">
   resultJson?: Prisma.JsonNullableWithAggregatesFilter<"AssistantActionLog">
@@ -254,6 +306,9 @@ export type AssistantActionLogScalarWhereWithAggregatesInput = {
 
 export type AssistantActionLogCreateInput = {
   id?: string
+  requestId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
   toolName: string
   argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -261,11 +316,16 @@ export type AssistantActionLogCreateInput = {
   undone?: boolean
   createdAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutAssistantLogsInput
+  workflow?: Prisma.AssistantWorkflowCreateNestedOneWithoutOperationsInput
 }
 
 export type AssistantActionLogUncheckedCreateInput = {
   id?: string
   userId: string
+  requestId?: string | null
+  workflowId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
   toolName: string
   argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -276,6 +336,9 @@ export type AssistantActionLogUncheckedCreateInput = {
 
 export type AssistantActionLogUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   toolName?: Prisma.StringFieldUpdateOperationsInput | string
   argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -283,11 +346,16 @@ export type AssistantActionLogUpdateInput = {
   undone?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutAssistantLogsNestedInput
+  workflow?: Prisma.AssistantWorkflowUpdateOneWithoutOperationsNestedInput
 }
 
 export type AssistantActionLogUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   userId?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   toolName?: Prisma.StringFieldUpdateOperationsInput | string
   argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -299,6 +367,10 @@ export type AssistantActionLogUncheckedUpdateInput = {
 export type AssistantActionLogCreateManyInput = {
   id?: string
   userId: string
+  requestId?: string | null
+  workflowId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
   toolName: string
   argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -309,6 +381,9 @@ export type AssistantActionLogCreateManyInput = {
 
 export type AssistantActionLogUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   toolName?: Prisma.StringFieldUpdateOperationsInput | string
   argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -320,6 +395,10 @@ export type AssistantActionLogUpdateManyMutationInput = {
 export type AssistantActionLogUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   userId?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   toolName?: Prisma.StringFieldUpdateOperationsInput | string
   argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -338,9 +417,18 @@ export type AssistantActionLogOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
 }
 
+export type AssistantActionLogUserIdOperationIdCompoundUniqueInput = {
+  userId: string
+  operationId: string
+}
+
 export type AssistantActionLogCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   userId?: Prisma.SortOrder
+  requestId?: Prisma.SortOrder
+  workflowId?: Prisma.SortOrder
+  operationId?: Prisma.SortOrder
+  operationFingerprint?: Prisma.SortOrder
   toolName?: Prisma.SortOrder
   argsJson?: Prisma.SortOrder
   resultJson?: Prisma.SortOrder
@@ -352,6 +440,10 @@ export type AssistantActionLogCountOrderByAggregateInput = {
 export type AssistantActionLogMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   userId?: Prisma.SortOrder
+  requestId?: Prisma.SortOrder
+  workflowId?: Prisma.SortOrder
+  operationId?: Prisma.SortOrder
+  operationFingerprint?: Prisma.SortOrder
   toolName?: Prisma.SortOrder
   undone?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -360,6 +452,10 @@ export type AssistantActionLogMaxOrderByAggregateInput = {
 export type AssistantActionLogMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   userId?: Prisma.SortOrder
+  requestId?: Prisma.SortOrder
+  workflowId?: Prisma.SortOrder
+  operationId?: Prisma.SortOrder
+  operationFingerprint?: Prisma.SortOrder
   toolName?: Prisma.SortOrder
   undone?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -407,18 +503,68 @@ export type AssistantActionLogUncheckedUpdateManyWithoutUserNestedInput = {
   deleteMany?: Prisma.AssistantActionLogScalarWhereInput | Prisma.AssistantActionLogScalarWhereInput[]
 }
 
+export type AssistantActionLogCreateNestedManyWithoutWorkflowInput = {
+  create?: Prisma.XOR<Prisma.AssistantActionLogCreateWithoutWorkflowInput, Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput> | Prisma.AssistantActionLogCreateWithoutWorkflowInput[] | Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput[]
+  connectOrCreate?: Prisma.AssistantActionLogCreateOrConnectWithoutWorkflowInput | Prisma.AssistantActionLogCreateOrConnectWithoutWorkflowInput[]
+  createMany?: Prisma.AssistantActionLogCreateManyWorkflowInputEnvelope
+  connect?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+}
+
+export type AssistantActionLogUncheckedCreateNestedManyWithoutWorkflowInput = {
+  create?: Prisma.XOR<Prisma.AssistantActionLogCreateWithoutWorkflowInput, Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput> | Prisma.AssistantActionLogCreateWithoutWorkflowInput[] | Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput[]
+  connectOrCreate?: Prisma.AssistantActionLogCreateOrConnectWithoutWorkflowInput | Prisma.AssistantActionLogCreateOrConnectWithoutWorkflowInput[]
+  createMany?: Prisma.AssistantActionLogCreateManyWorkflowInputEnvelope
+  connect?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+}
+
+export type AssistantActionLogUpdateManyWithoutWorkflowNestedInput = {
+  create?: Prisma.XOR<Prisma.AssistantActionLogCreateWithoutWorkflowInput, Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput> | Prisma.AssistantActionLogCreateWithoutWorkflowInput[] | Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput[]
+  connectOrCreate?: Prisma.AssistantActionLogCreateOrConnectWithoutWorkflowInput | Prisma.AssistantActionLogCreateOrConnectWithoutWorkflowInput[]
+  upsert?: Prisma.AssistantActionLogUpsertWithWhereUniqueWithoutWorkflowInput | Prisma.AssistantActionLogUpsertWithWhereUniqueWithoutWorkflowInput[]
+  createMany?: Prisma.AssistantActionLogCreateManyWorkflowInputEnvelope
+  set?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+  disconnect?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+  delete?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+  connect?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+  update?: Prisma.AssistantActionLogUpdateWithWhereUniqueWithoutWorkflowInput | Prisma.AssistantActionLogUpdateWithWhereUniqueWithoutWorkflowInput[]
+  updateMany?: Prisma.AssistantActionLogUpdateManyWithWhereWithoutWorkflowInput | Prisma.AssistantActionLogUpdateManyWithWhereWithoutWorkflowInput[]
+  deleteMany?: Prisma.AssistantActionLogScalarWhereInput | Prisma.AssistantActionLogScalarWhereInput[]
+}
+
+export type AssistantActionLogUncheckedUpdateManyWithoutWorkflowNestedInput = {
+  create?: Prisma.XOR<Prisma.AssistantActionLogCreateWithoutWorkflowInput, Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput> | Prisma.AssistantActionLogCreateWithoutWorkflowInput[] | Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput[]
+  connectOrCreate?: Prisma.AssistantActionLogCreateOrConnectWithoutWorkflowInput | Prisma.AssistantActionLogCreateOrConnectWithoutWorkflowInput[]
+  upsert?: Prisma.AssistantActionLogUpsertWithWhereUniqueWithoutWorkflowInput | Prisma.AssistantActionLogUpsertWithWhereUniqueWithoutWorkflowInput[]
+  createMany?: Prisma.AssistantActionLogCreateManyWorkflowInputEnvelope
+  set?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+  disconnect?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+  delete?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+  connect?: Prisma.AssistantActionLogWhereUniqueInput | Prisma.AssistantActionLogWhereUniqueInput[]
+  update?: Prisma.AssistantActionLogUpdateWithWhereUniqueWithoutWorkflowInput | Prisma.AssistantActionLogUpdateWithWhereUniqueWithoutWorkflowInput[]
+  updateMany?: Prisma.AssistantActionLogUpdateManyWithWhereWithoutWorkflowInput | Prisma.AssistantActionLogUpdateManyWithWhereWithoutWorkflowInput[]
+  deleteMany?: Prisma.AssistantActionLogScalarWhereInput | Prisma.AssistantActionLogScalarWhereInput[]
+}
+
 export type AssistantActionLogCreateWithoutUserInput = {
   id?: string
+  requestId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
   toolName: string
   argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   undoJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   undone?: boolean
   createdAt?: Date | string
+  workflow?: Prisma.AssistantWorkflowCreateNestedOneWithoutOperationsInput
 }
 
 export type AssistantActionLogUncheckedCreateWithoutUserInput = {
   id?: string
+  requestId?: string | null
+  workflowId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
   toolName: string
   argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -459,6 +605,10 @@ export type AssistantActionLogScalarWhereInput = {
   NOT?: Prisma.AssistantActionLogScalarWhereInput | Prisma.AssistantActionLogScalarWhereInput[]
   id?: Prisma.StringFilter<"AssistantActionLog"> | string
   userId?: Prisma.StringFilter<"AssistantActionLog"> | string
+  requestId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  workflowId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  operationId?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
+  operationFingerprint?: Prisma.StringNullableFilter<"AssistantActionLog"> | string | null
   toolName?: Prisma.StringFilter<"AssistantActionLog"> | string
   argsJson?: Prisma.JsonFilter<"AssistantActionLog">
   resultJson?: Prisma.JsonNullableFilter<"AssistantActionLog">
@@ -467,8 +617,66 @@ export type AssistantActionLogScalarWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"AssistantActionLog"> | Date | string
 }
 
+export type AssistantActionLogCreateWithoutWorkflowInput = {
+  id?: string
+  requestId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
+  toolName: string
+  argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undoJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undone?: boolean
+  createdAt?: Date | string
+  user: Prisma.UserCreateNestedOneWithoutAssistantLogsInput
+}
+
+export type AssistantActionLogUncheckedCreateWithoutWorkflowInput = {
+  id?: string
+  userId: string
+  requestId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
+  toolName: string
+  argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undoJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undone?: boolean
+  createdAt?: Date | string
+}
+
+export type AssistantActionLogCreateOrConnectWithoutWorkflowInput = {
+  where: Prisma.AssistantActionLogWhereUniqueInput
+  create: Prisma.XOR<Prisma.AssistantActionLogCreateWithoutWorkflowInput, Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput>
+}
+
+export type AssistantActionLogCreateManyWorkflowInputEnvelope = {
+  data: Prisma.AssistantActionLogCreateManyWorkflowInput | Prisma.AssistantActionLogCreateManyWorkflowInput[]
+  skipDuplicates?: boolean
+}
+
+export type AssistantActionLogUpsertWithWhereUniqueWithoutWorkflowInput = {
+  where: Prisma.AssistantActionLogWhereUniqueInput
+  update: Prisma.XOR<Prisma.AssistantActionLogUpdateWithoutWorkflowInput, Prisma.AssistantActionLogUncheckedUpdateWithoutWorkflowInput>
+  create: Prisma.XOR<Prisma.AssistantActionLogCreateWithoutWorkflowInput, Prisma.AssistantActionLogUncheckedCreateWithoutWorkflowInput>
+}
+
+export type AssistantActionLogUpdateWithWhereUniqueWithoutWorkflowInput = {
+  where: Prisma.AssistantActionLogWhereUniqueInput
+  data: Prisma.XOR<Prisma.AssistantActionLogUpdateWithoutWorkflowInput, Prisma.AssistantActionLogUncheckedUpdateWithoutWorkflowInput>
+}
+
+export type AssistantActionLogUpdateManyWithWhereWithoutWorkflowInput = {
+  where: Prisma.AssistantActionLogScalarWhereInput
+  data: Prisma.XOR<Prisma.AssistantActionLogUpdateManyMutationInput, Prisma.AssistantActionLogUncheckedUpdateManyWithoutWorkflowInput>
+}
+
 export type AssistantActionLogCreateManyUserInput = {
   id?: string
+  requestId?: string | null
+  workflowId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
   toolName: string
   argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -479,16 +687,24 @@ export type AssistantActionLogCreateManyUserInput = {
 
 export type AssistantActionLogUpdateWithoutUserInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   toolName?: Prisma.StringFieldUpdateOperationsInput | string
   argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   undoJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   undone?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workflow?: Prisma.AssistantWorkflowUpdateOneWithoutOperationsNestedInput
 }
 
 export type AssistantActionLogUncheckedUpdateWithoutUserInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   toolName?: Prisma.StringFieldUpdateOperationsInput | string
   argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -499,6 +715,66 @@ export type AssistantActionLogUncheckedUpdateWithoutUserInput = {
 
 export type AssistantActionLogUncheckedUpdateManyWithoutUserInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  toolName?: Prisma.StringFieldUpdateOperationsInput | string
+  argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undoJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undone?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type AssistantActionLogCreateManyWorkflowInput = {
+  id?: string
+  userId: string
+  requestId?: string | null
+  operationId?: string | null
+  operationFingerprint?: string | null
+  toolName: string
+  argsJson: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undoJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undone?: boolean
+  createdAt?: Date | string
+}
+
+export type AssistantActionLogUpdateWithoutWorkflowInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  toolName?: Prisma.StringFieldUpdateOperationsInput | string
+  argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undoJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undone?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  user?: Prisma.UserUpdateOneRequiredWithoutAssistantLogsNestedInput
+}
+
+export type AssistantActionLogUncheckedUpdateWithoutWorkflowInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  userId?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  toolName?: Prisma.StringFieldUpdateOperationsInput | string
+  argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undoJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  undone?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type AssistantActionLogUncheckedUpdateManyWithoutWorkflowInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  userId?: Prisma.StringFieldUpdateOperationsInput | string
+  requestId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  operationFingerprint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   toolName?: Prisma.StringFieldUpdateOperationsInput | string
   argsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   resultJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -512,6 +788,10 @@ export type AssistantActionLogUncheckedUpdateManyWithoutUserInput = {
 export type AssistantActionLogSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   userId?: boolean
+  requestId?: boolean
+  workflowId?: boolean
+  operationId?: boolean
+  operationFingerprint?: boolean
   toolName?: boolean
   argsJson?: boolean
   resultJson?: boolean
@@ -519,11 +799,16 @@ export type AssistantActionLogSelect<ExtArgs extends runtime.Types.Extensions.In
   undone?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  workflow?: boolean | Prisma.AssistantActionLog$workflowArgs<ExtArgs>
 }, ExtArgs["result"]["assistantActionLog"]>
 
 export type AssistantActionLogSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   userId?: boolean
+  requestId?: boolean
+  workflowId?: boolean
+  operationId?: boolean
+  operationFingerprint?: boolean
   toolName?: boolean
   argsJson?: boolean
   resultJson?: boolean
@@ -531,11 +816,16 @@ export type AssistantActionLogSelectCreateManyAndReturn<ExtArgs extends runtime.
   undone?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  workflow?: boolean | Prisma.AssistantActionLog$workflowArgs<ExtArgs>
 }, ExtArgs["result"]["assistantActionLog"]>
 
 export type AssistantActionLogSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   userId?: boolean
+  requestId?: boolean
+  workflowId?: boolean
+  operationId?: boolean
+  operationFingerprint?: boolean
   toolName?: boolean
   argsJson?: boolean
   resultJson?: boolean
@@ -543,11 +833,16 @@ export type AssistantActionLogSelectUpdateManyAndReturn<ExtArgs extends runtime.
   undone?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  workflow?: boolean | Prisma.AssistantActionLog$workflowArgs<ExtArgs>
 }, ExtArgs["result"]["assistantActionLog"]>
 
 export type AssistantActionLogSelectScalar = {
   id?: boolean
   userId?: boolean
+  requestId?: boolean
+  workflowId?: boolean
+  operationId?: boolean
+  operationFingerprint?: boolean
   toolName?: boolean
   argsJson?: boolean
   resultJson?: boolean
@@ -556,25 +851,33 @@ export type AssistantActionLogSelectScalar = {
   createdAt?: boolean
 }
 
-export type AssistantActionLogOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "toolName" | "argsJson" | "resultJson" | "undoJson" | "undone" | "createdAt", ExtArgs["result"]["assistantActionLog"]>
+export type AssistantActionLogOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "requestId" | "workflowId" | "operationId" | "operationFingerprint" | "toolName" | "argsJson" | "resultJson" | "undoJson" | "undone" | "createdAt", ExtArgs["result"]["assistantActionLog"]>
 export type AssistantActionLogInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  workflow?: boolean | Prisma.AssistantActionLog$workflowArgs<ExtArgs>
 }
 export type AssistantActionLogIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  workflow?: boolean | Prisma.AssistantActionLog$workflowArgs<ExtArgs>
 }
 export type AssistantActionLogIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  workflow?: boolean | Prisma.AssistantActionLog$workflowArgs<ExtArgs>
 }
 
 export type $AssistantActionLogPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "AssistantActionLog"
   objects: {
     user: Prisma.$UserPayload<ExtArgs>
+    workflow: Prisma.$AssistantWorkflowPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
     userId: string
+    requestId: string | null
+    workflowId: string | null
+    operationId: string | null
+    operationFingerprint: string | null
     toolName: string
     argsJson: runtime.JsonValue
     resultJson: runtime.JsonValue | null
@@ -976,6 +1279,7 @@ readonly fields: AssistantActionLogFieldRefs;
 export interface Prisma__AssistantActionLogClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   user<T extends Prisma.UserDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.UserDefaultArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  workflow<T extends Prisma.AssistantActionLog$workflowArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.AssistantActionLog$workflowArgs<ExtArgs>>): Prisma.Prisma__AssistantWorkflowClient<runtime.Types.Result.GetResult<Prisma.$AssistantWorkflowPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1007,6 +1311,10 @@ export interface Prisma__AssistantActionLogClient<T, Null = never, ExtArgs exten
 export interface AssistantActionLogFieldRefs {
   readonly id: Prisma.FieldRef<"AssistantActionLog", 'String'>
   readonly userId: Prisma.FieldRef<"AssistantActionLog", 'String'>
+  readonly requestId: Prisma.FieldRef<"AssistantActionLog", 'String'>
+  readonly workflowId: Prisma.FieldRef<"AssistantActionLog", 'String'>
+  readonly operationId: Prisma.FieldRef<"AssistantActionLog", 'String'>
+  readonly operationFingerprint: Prisma.FieldRef<"AssistantActionLog", 'String'>
   readonly toolName: Prisma.FieldRef<"AssistantActionLog", 'String'>
   readonly argsJson: Prisma.FieldRef<"AssistantActionLog", 'Json'>
   readonly resultJson: Prisma.FieldRef<"AssistantActionLog", 'Json'>
@@ -1406,6 +1714,25 @@ export type AssistantActionLogDeleteManyArgs<ExtArgs extends runtime.Types.Exten
    * Limit how many AssistantActionLogs to delete.
    */
   limit?: number
+}
+
+/**
+ * AssistantActionLog.workflow
+ */
+export type AssistantActionLog$workflowArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AssistantWorkflow
+   */
+  select?: Prisma.AssistantWorkflowSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AssistantWorkflow
+   */
+  omit?: Prisma.AssistantWorkflowOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AssistantWorkflowInclude<ExtArgs> | null
+  where?: Prisma.AssistantWorkflowWhereInput
 }
 
 /**

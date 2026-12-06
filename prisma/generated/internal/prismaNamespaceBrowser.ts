@@ -73,7 +73,20 @@ export const ModelName = {
   VerificationToken: 'VerificationToken',
   SyncMutation: 'SyncMutation',
   AssistantActionLog: 'AssistantActionLog',
+  AssistantWorkflow: 'AssistantWorkflow',
+  AssistantWorkflowEvent: 'AssistantWorkflowEvent',
+  AssistantWorkflowStep: 'AssistantWorkflowStep',
+  AssistantRoutine: 'AssistantRoutine',
+  AssistantRoutineVersion: 'AssistantRoutineVersion',
+  AssistantRoutineRun: 'AssistantRoutineRun',
+  AssistantRule: 'AssistantRule',
+  AssistantRuleEvent: 'AssistantRuleEvent',
   AssistantConnection: 'AssistantConnection',
+  AssistantSettings: 'AssistantSettings',
+  AssistantSession: 'AssistantSession',
+  AssistantMemory: 'AssistantMemory',
+  Reminder: 'Reminder',
+  ReminderDelivery: 'ReminderDelivery',
   TaskTombstone: 'TaskTombstone'
 } as const
 
@@ -163,6 +176,7 @@ export const TaskScalarFieldEnum = {
   repeatDays: 'repeatDays',
   templateId: 'templateId',
   isCompleted: 'isCompleted',
+  isSkipped: 'isSkipped',
   completedAt: 'completedAt',
   basePoints: 'basePoints',
   xpWorth: 'xpWorth',
@@ -395,6 +409,10 @@ export type SyncMutationScalarFieldEnum = (typeof SyncMutationScalarFieldEnum)[k
 export const AssistantActionLogScalarFieldEnum = {
   id: 'id',
   userId: 'userId',
+  requestId: 'requestId',
+  workflowId: 'workflowId',
+  operationId: 'operationId',
+  operationFingerprint: 'operationFingerprint',
   toolName: 'toolName',
   argsJson: 'argsJson',
   resultJson: 'resultJson',
@@ -406,6 +424,136 @@ export const AssistantActionLogScalarFieldEnum = {
 export type AssistantActionLogScalarFieldEnum = (typeof AssistantActionLogScalarFieldEnum)[keyof typeof AssistantActionLogScalarFieldEnum]
 
 
+export const AssistantWorkflowScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  requestId: 'requestId',
+  inputFingerprint: 'inputFingerprint',
+  status: 'status',
+  outcomeJson: 'outcomeJson',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type AssistantWorkflowScalarFieldEnum = (typeof AssistantWorkflowScalarFieldEnum)[keyof typeof AssistantWorkflowScalarFieldEnum]
+
+
+export const AssistantWorkflowEventScalarFieldEnum = {
+  id: 'id',
+  workflowId: 'workflowId',
+  state: 'state',
+  code: 'code',
+  detailsJson: 'detailsJson',
+  createdAt: 'createdAt'
+} as const
+
+export type AssistantWorkflowEventScalarFieldEnum = (typeof AssistantWorkflowEventScalarFieldEnum)[keyof typeof AssistantWorkflowEventScalarFieldEnum]
+
+
+export const AssistantWorkflowStepScalarFieldEnum = {
+  id: 'id',
+  workflowId: 'workflowId',
+  ordinal: 'ordinal',
+  operationId: 'operationId',
+  capabilityId: 'capabilityId',
+  inputFingerprint: 'inputFingerprint',
+  state: 'state',
+  receiptId: 'receiptId',
+  errorCode: 'errorCode',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type AssistantWorkflowStepScalarFieldEnum = (typeof AssistantWorkflowStepScalarFieldEnum)[keyof typeof AssistantWorkflowStepScalarFieldEnum]
+
+
+export const AssistantRoutineScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  name: 'name',
+  normalizedName: 'normalizedName',
+  version: 'version',
+  enabled: 'enabled',
+  stepsJson: 'stepsJson',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  deletedAt: 'deletedAt'
+} as const
+
+export type AssistantRoutineScalarFieldEnum = (typeof AssistantRoutineScalarFieldEnum)[keyof typeof AssistantRoutineScalarFieldEnum]
+
+
+export const AssistantRoutineVersionScalarFieldEnum = {
+  id: 'id',
+  routineId: 'routineId',
+  version: 'version',
+  name: 'name',
+  stepsJson: 'stepsJson',
+  createdAt: 'createdAt'
+} as const
+
+export type AssistantRoutineVersionScalarFieldEnum = (typeof AssistantRoutineVersionScalarFieldEnum)[keyof typeof AssistantRoutineVersionScalarFieldEnum]
+
+
+export const AssistantRoutineRunScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  routineId: 'routineId',
+  routineName: 'routineName',
+  routineVersion: 'routineVersion',
+  requestId: 'requestId',
+  status: 'status',
+  resultsJson: 'resultsJson',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type AssistantRoutineRunScalarFieldEnum = (typeof AssistantRoutineRunScalarFieldEnum)[keyof typeof AssistantRoutineRunScalarFieldEnum]
+
+
+export const AssistantRuleScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  name: 'name',
+  triggerType: 'triggerType',
+  actionType: 'actionType',
+  notificationTitle: 'notificationTitle',
+  notificationBody: 'notificationBody',
+  timeZone: 'timeZone',
+  triggerTime: 'triggerTime',
+  weekdays: 'weekdays',
+  quietHoursStart: 'quietHoursStart',
+  quietHoursEnd: 'quietHoursEnd',
+  maxPerDay: 'maxPerDay',
+  enabled: 'enabled',
+  expiresAt: 'expiresAt',
+  deletedAt: 'deletedAt',
+  version: 'version',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AssistantRuleScalarFieldEnum = (typeof AssistantRuleScalarFieldEnum)[keyof typeof AssistantRuleScalarFieldEnum]
+
+
+export const AssistantRuleEventScalarFieldEnum = {
+  id: 'id',
+  ruleId: 'ruleId',
+  eventKey: 'eventKey',
+  triggerType: 'triggerType',
+  state: 'state',
+  outcome: 'outcome',
+  occurredAt: 'occurredAt',
+  createdAt: 'createdAt',
+  completedAt: 'completedAt'
+} as const
+
+export type AssistantRuleEventScalarFieldEnum = (typeof AssistantRuleEventScalarFieldEnum)[keyof typeof AssistantRuleEventScalarFieldEnum]
+
+
 export const AssistantConnectionScalarFieldEnum = {
   userId: 'userId',
   model: 'model',
@@ -413,6 +561,82 @@ export const AssistantConnectionScalarFieldEnum = {
 } as const
 
 export type AssistantConnectionScalarFieldEnum = (typeof AssistantConnectionScalarFieldEnum)[keyof typeof AssistantConnectionScalarFieldEnum]
+
+
+export const AssistantSettingsScalarFieldEnum = {
+  userId: 'userId',
+  onlineEnabled: 'onlineEnabled',
+  memoryEnabled: 'memoryEnabled',
+  sessionSyncEnabled: 'sessionSyncEnabled',
+  availabilityProfile: 'availabilityProfile',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AssistantSettingsScalarFieldEnum = (typeof AssistantSettingsScalarFieldEnum)[keyof typeof AssistantSettingsScalarFieldEnum]
+
+
+export const AssistantSessionScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  starred: 'starred',
+  messages: 'messages',
+  updatedAt: 'updatedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type AssistantSessionScalarFieldEnum = (typeof AssistantSessionScalarFieldEnum)[keyof typeof AssistantSessionScalarFieldEnum]
+
+
+export const AssistantMemoryScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  kind: 'kind',
+  content: 'content',
+  scope: 'scope',
+  sourceType: 'sourceType',
+  confidence: 'confidence',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AssistantMemoryScalarFieldEnum = (typeof AssistantMemoryScalarFieldEnum)[keyof typeof AssistantMemoryScalarFieldEnum]
+
+
+export const ReminderScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  clientRequestId: 'clientRequestId',
+  title: 'title',
+  scheduledAt: 'scheduledAt',
+  timeZone: 'timeZone',
+  repeatDays: 'repeatDays',
+  status: 'status',
+  taskId: 'taskId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ReminderScalarFieldEnum = (typeof ReminderScalarFieldEnum)[keyof typeof ReminderScalarFieldEnum]
+
+
+export const ReminderDeliveryScalarFieldEnum = {
+  id: 'id',
+  reminderId: 'reminderId',
+  deviceId: 'deviceId',
+  notificationId: 'notificationId',
+  notificationIds: 'notificationIds',
+  status: 'status',
+  lastError: 'lastError',
+  scheduledAt: 'scheduledAt',
+  deliveredAt: 'deliveredAt',
+  lastAction: 'lastAction',
+  lastActionAt: 'lastActionAt',
+  snoozedUntil: 'snoozedUntil',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ReminderDeliveryScalarFieldEnum = (typeof ReminderDeliveryScalarFieldEnum)[keyof typeof ReminderDeliveryScalarFieldEnum]
 
 
 export const TaskTombstoneScalarFieldEnum = {

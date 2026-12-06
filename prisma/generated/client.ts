@@ -56,7 +56,7 @@ export type TaskChange = Prisma.TaskChangeModel
 export type User = Prisma.UserModel
 /**
  * Model TaskReward
- *
+ * 
  */
 export type TaskReward = Prisma.TaskRewardModel
 /**
@@ -150,10 +150,75 @@ export type SyncMutation = Prisma.SyncMutationModel
  */
 export type AssistantActionLog = Prisma.AssistantActionLogModel
 /**
+ * Model AssistantWorkflow
+ * 
+ */
+export type AssistantWorkflow = Prisma.AssistantWorkflowModel
+/**
+ * Model AssistantWorkflowEvent
+ * 
+ */
+export type AssistantWorkflowEvent = Prisma.AssistantWorkflowEventModel
+/**
+ * Model AssistantWorkflowStep
+ * 
+ */
+export type AssistantWorkflowStep = Prisma.AssistantWorkflowStepModel
+/**
+ * Model AssistantRoutine
+ * 
+ */
+export type AssistantRoutine = Prisma.AssistantRoutineModel
+/**
+ * Model AssistantRoutineVersion
+ * 
+ */
+export type AssistantRoutineVersion = Prisma.AssistantRoutineVersionModel
+/**
+ * Model AssistantRoutineRun
+ * 
+ */
+export type AssistantRoutineRun = Prisma.AssistantRoutineRunModel
+/**
+ * Model AssistantRule
+ * 
+ */
+export type AssistantRule = Prisma.AssistantRuleModel
+/**
+ * Model AssistantRuleEvent
+ * 
+ */
+export type AssistantRuleEvent = Prisma.AssistantRuleEventModel
+/**
  * Model AssistantConnection
- *
+ * 
  */
 export type AssistantConnection = Prisma.AssistantConnectionModel
+/**
+ * Model AssistantSettings
+ * 
+ */
+export type AssistantSettings = Prisma.AssistantSettingsModel
+/**
+ * Model AssistantSession
+ * 
+ */
+export type AssistantSession = Prisma.AssistantSessionModel
+/**
+ * Model AssistantMemory
+ * 
+ */
+export type AssistantMemory = Prisma.AssistantMemoryModel
+/**
+ * Model Reminder
+ * 
+ */
+export type Reminder = Prisma.ReminderModel
+/**
+ * Model ReminderDelivery
+ * 
+ */
+export type ReminderDelivery = Prisma.ReminderDeliveryModel
 /**
  * Model TaskTombstone
  * 
