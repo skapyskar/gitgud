@@ -1,0 +1,129 @@
+export interface OfflineSearchTask {
+  id?: unknown;
+  templateId?: unknown;
+  title: string;
+  description?: unknown;
+  venue?: unknown;
+  category?: unknown;
+  type?: unknown;
+  isCompleted?: unknown;
+  isSkipped?: unknown;
+  tier?: unknown;
+  deadline?: unknown;
+  deadlineTime?: unknown;
+  scheduledDate?: unknown;
+  plannedStartTime?: unknown;
+  plannedEndTime?: unknown;
+  createdAt?: unknown;
+  repeatDays?: unknown;
+  frequency?: unknown;
+  completedFrequency?: unknown;
+}
+
+export type OfflineSearchList = "all" | "backlog" | "habits" | "today" | "tomorrow" | "overdue";
+export type OfflineSearchOptions = {
+  status?: "open" | "completed" | "all";
+  tier?: "S" | "A" | "B" | "C";
+  category?: "DEV" | "ACADEMICS" | "HEALTH" | "LIFE";
+  sortBy?: "priority" | "deadline" | "schedule" | "title" | "newest";
+  referenceDate?: Date;
+};
+
+function timestamp(value: unknown) {
+  const time = value ? new Date(String(value)).getTime() : Number.NaN;
+  return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY;
+}
+
+export function formatTaskScheduleDetails(task: Pick<OfflineSearchTask, "plannedStartTime" | "plannedEndTime" | "venue">) {
+  const start = new Date(String(task.plannedStartTime ?? ""));
+  const end = new Date(String(task.plannedEndTime ?? ""));
+  const validStart = typeof task.plannedStartTime === "string" && Number.isFinite(start.getTime());
+  const validEnd = typeof task.plannedEndTime === "string" && Number.isFinite(end.getTime());
+  const time = validStart ? `${start.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${validEnd ? `–${end.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}` : null;
+  const venue = typeof task.venue === "string" && task.venue.trim() ? task.venue.trim() : null;
+  return [time, venue].filter(Boolean).join(" · ");
+}
+
+export function formatOfflineTaskDetails(task: OfflineSearchTask) {
+  const categoryNames: Record<string, string> = { DEV: "Development", ACADEMICS: "Academics", HEALTH: "Health", LIFE: "Life" };
+  const kind = task.type === "WEEKLY" ? "Habit" : task.type === "BACKLOG" ? "Backlog" : "Quest";
+  const tier = typeof task.tier === "string" ? task.tier : "C";
+  const lines = [`${task.title}`, `${kind} · Tier ${tier}${categoryNames[String(task.category)] ? ` · ${categoryNames[String(task.category)]}` : ""}`];
+  if (task.type === "WEEKLY") {
+    const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const days = String(task.repeatDays ?? "").split(",").map(Number).map(day => dayNames[day]).filter(Boolean);
+    lines.push(`Repeats: ${days.length === 7 ? "Every day" : days.length ? days.join(", ") : "No repeat days set"}`);
+  } else {
+    const scheduled = timestamp(task.scheduledDate);
+    if (Number.isFinite(scheduled)) lines.push(`Scheduled: ${new Date(scheduled).toLocaleDateString([], { dateStyle: "medium" })}`);
+  }
+  const schedule = formatTaskScheduleDetails(task);
+  if (schedule) lines.push(`Time / venue: ${schedule}`);
+  const deadline = task.deadlineTime ?? task.deadline;
+  if (deadline) {
+    const date = new Date(String(deadline));
+    if (Number.isFinite(date.getTime())) lines.push(`Deadline: ${date.toLocaleString([], { dateStyle: "medium", ...(task.deadlineTime ? { timeStyle: "short" as const } : {}) })}`);
+  }
+  const frequency = Math.max(1, Number(task.frequency ?? 1));
+  if (frequency > 1) lines.push(`Progress: ${Number(task.completedFrequency ?? 0)} of ${frequency} repetitions`);
+  lines.push(`Status: ${task.isCompleted === true ? "Completed" : "Open"}`);
+  if (typeof task.description === "string" && task.description.trim()) lines.push(`Notes: ${task.description.trim().slice(0, 500)}`);
+  return lines.join("\n");
+}
+
+/** Search only the caller-supplied local projection; never performs network access. */
+export function searchOfflineTasks<T extends OfflineSearchTask>(tasks: readonly T[], query: string, list: OfflineSearchList, options: OfflineSearchOptions = {}) {
+  const terms = query.normalize("NFKC").toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  const referenceDate = options.referenceDate ?? new Date();
+  const today = new Date(referenceDate);
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  if (list === "tomorrow") start.setDate(start.getDate() + 1);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const instantiatedTemplates = new Set(tasks.filter(task => {
+    const scheduled = timestamp(task.scheduledDate);
+    return scheduled >= start.getTime() && scheduled < end.getTime() && typeof task.templateId === "string";
+  }).map(task => task.templateId));
+  const matches = tasks.filter(task => {
+    if (task.isSkipped === true) return false;
+    if (!terms.length && !options.status && !options.tier && !options.category && !options.sortBy) return false;
+    if (options.status !== "all" && (task.isCompleted === true) !== (options.status === "completed")) return false;
+    if (list === "backlog" && task.type !== "BACKLOG") return false;
+    if (list === "habits" && task.type !== "WEEKLY") return false;
+    if (list === "today" || list === "tomorrow") {
+      const scheduled = timestamp(task.scheduledDate);
+      const recurringToday = task.type === "WEEKLY" && String(task.repeatDays ?? "").split(",").includes(String(start.getDay()));
+      if (task.type === "WEEKLY" && typeof task.id === "string" && instantiatedTemplates.has(task.id)) return false;
+      if (!recurringToday && !(scheduled >= start.getTime() && scheduled < end.getTime())) return false;
+    }
+    if (list === "overdue") {
+      const due = Math.min(timestamp(task.deadline), timestamp(task.deadlineTime));
+      if (!Number.isFinite(due) || due >= referenceDate.getTime()) return false;
+    }
+    if (options.tier && task.tier !== options.tier) return false;
+    if (options.category && task.category !== options.category) return false;
+    const text = [task.title, task.description, task.venue, task.category]
+      .filter((value): value is string => typeof value === "string")
+      .join(" ").normalize("NFKC").toLocaleLowerCase();
+    return terms.every(term => text.includes(term));
+  }).sort((a, b) => {
+    const compareDate = (left: number, right: number) => left - right;
+    const priority = (task: T) => ({ S: 0, A: 1, B: 2, C: 3 } as Record<string, number>)[String(task.tier)] ?? 4;
+    if (options.sortBy === "priority" && priority(a) !== priority(b)) return priority(a) - priority(b);
+    if (options.sortBy === "deadline") {
+      const diff = compareDate(Math.min(timestamp(a.deadline), timestamp(a.deadlineTime)), Math.min(timestamp(b.deadline), timestamp(b.deadlineTime)));
+      if (diff) return diff;
+    }
+    if (options.sortBy === "schedule") {
+      const diff = compareDate(timestamp(a.scheduledDate), timestamp(b.scheduledDate)) || compareDate(timestamp(a.plannedStartTime), timestamp(b.plannedStartTime));
+      if (diff) return diff;
+    }
+    if (options.sortBy === "newest") {
+      const diff = compareDate(timestamp(b.createdAt), timestamp(a.createdAt));
+      if (diff) return diff;
+    }
+    return a.title.localeCompare(b.title);
+  });
+  return { matches: matches.slice(0, 8), total: matches.length };
+}

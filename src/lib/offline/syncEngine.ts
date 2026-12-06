@@ -60,6 +60,24 @@ export function projectTasks(
     if (!entityId) continue;
     const task = tasks.get(entityId);
     if (operation === "DELETE_TASK") tasks.delete(entityId);
+    else if (operation === "SKIP_HABIT_OCCURRENCE" || operation === "RESTORE_HABIT_OCCURRENCE") {
+      const instanceId = typeof payload.instanceId === "string" ? payload.instanceId : null;
+      const template = tasks.get(entityId);
+      if (instanceId && template) {
+        const current = tasks.get(instanceId);
+        const plannedDay = typeof payload.scheduledDate === "string"
+          ? /^\d{4}-\d{2}-\d{2}$/.test(payload.scheduledDate)
+            ? new Date(`${payload.scheduledDate}T12:00:00`)
+            : new Date(payload.scheduledDate)
+          : new Date(createdAt);
+        const hasExistingOccurrence = !!current;
+        tasks.set(instanceId, { ...template, ...current, id: instanceId, type: "DAILY", templateId: entityId,
+          plannedDate: plannedDay.toISOString(), scheduledDate: plannedDay.toISOString(),
+          isSkipped: operation === "SKIP_HABIT_OCCURRENCE",
+          ...(!hasExistingOccurrence && { isCompleted: false, completedFrequency: 0 }),
+          version: Number(current?.version ?? 0) + 1, _pendingLocal: true });
+      }
+    }
     else if (operation === "CREATE_TASK") {
       if (payload.pasteTimeZone && rejected) continue;
       const fields = { ...payload };

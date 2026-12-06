@@ -1,6 +1,6 @@
 "use client";
 
-import { dayKey } from "@/lib/dates";
+import { dayKey, dayStart } from "@/lib/dates";
 import type { RewardEvent } from "../../components/RewardLayer";
 import { enqueueOfflineMutation, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
 
@@ -14,6 +14,7 @@ export function getActiveOfflineUserId(): string | null {
 
 export interface CompleteResponse extends RewardEvent {
   success: boolean;
+  syncState?: "queued";
   isFullyCompleted: boolean;
   newCompletedFrequency: number;
 }
@@ -21,7 +22,7 @@ export interface CompleteResponse extends RewardEvent {
 async function call<T>(
   operation: Parameters<typeof enqueueOfflineMutation>[1],
   body: Record<string, unknown>, entityId: string, pendingResult: T
-): Promise<T | null> {
+): Promise<(T & { syncState: "queued" }) | null> {
   const userId = activeOfflineUserId;
   if (!userId) return null;
   const snapshot = await getOfflineSnapshot(userId);
@@ -47,9 +48,9 @@ async function call<T>(
   if (operation === "COMPLETE_TASK" && task) {
     const frequency = Number(task.frequency ?? 1);
     const progress = Math.min(frequency, Number(task.completedFrequency ?? 0) + Number(payload.count ?? 1));
-    return { ...pendingResult, isFullyCompleted: progress >= frequency, newCompletedFrequency: progress };
+    return { ...pendingResult, syncState: "queued", isFullyCompleted: progress >= frequency, newCompletedFrequency: progress };
   }
-  return pendingResult;
+  return { ...(pendingResult as Record<string, unknown>), syncState: "queued" } as T & { syncState: "queued" };
 }
 
 export function createTask(payload: Record<string, unknown>) {
@@ -81,4 +82,11 @@ export function deleteTask(taskId: string, expectedVersion?: number) {
 
 export function updateTask(payload: Record<string, unknown> & { taskId: string }) {
   return call("UPDATE_TASK", payload, payload.taskId, { success: true });
+}
+
+export function setHabitOccurrenceSkipped(payload: { taskId: string; instanceId: string; skipped: boolean; occurrenceDate?: Date }) {
+  return call(payload.skipped ? "SKIP_HABIT_OCCURRENCE" : "RESTORE_HABIT_OCCURRENCE", {
+    taskId: payload.taskId, instanceId: payload.instanceId, skipped: payload.skipped,
+    scheduledDate: dayKey(dayStart(payload.occurrenceDate)),
+  }, payload.taskId, { success: true });
 }

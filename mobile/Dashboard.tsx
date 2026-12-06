@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { App } from "@capacitor/app";
-import { ArrowLeft, BarChart3, Calendar, Check, CircleCheck, Headphones, ListTodo, Plus, Search, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Calendar, Check, CircleCheck, Headphones, ListTodo, Plus, Search, SkipForward, Sparkles, Users } from "lucide-react";
 import type { Task } from "../prisma/generated/client";
 import type DashboardShell from "../src/app/dashboard/components/DashboardShell";
 import { compareHabitSchedule, dayKey, habitWeekdayLabel, habitWeekdays, weekdayOrder } from "../src/lib/dates";
 import { levelProgress, rankForLevel } from "../src/lib/gamification";
-import { completeTask, createTask, deleteTask, updateTask, uncompleteTask } from "../src/app/dashboard/components/taskApi";
+import { completeTask, createTask, deleteTask, setHabitOccurrenceSkipped, updateTask, uncompleteTask } from "../src/app/dashboard/components/taskApi";
 import { THEME_CATALOG, useTheme } from "../src/app/components/theme";
 import ThemePicker from "../src/app/components/ThemePicker";
 import { TaskTier } from "../prisma/generated/enums";
@@ -23,6 +23,11 @@ import ThemeWallpaperToggle from "../src/app/components/ThemeWallpaperToggle";
 import CharacterMotionToggle from "../src/app/components/CharacterMotionToggle";
 import { CopyTaskButton, PasteTaskControl } from "../src/app/dashboard/components/TaskClipboardControls";
 import { compareQuestSchedule } from "../src/lib/taskClipboard";
+import { parseFocusCommand } from "../src/lib/assistant/focusCommands";
+import { parseFocusAudioCommand } from "../src/lib/assistant/compoundCommands";
+import { dispatchAudioCommand, parseAudioCommand } from "../src/lib/assistant/audioCommands";
+import { parseNavigationCommand } from "../src/lib/assistant/localCommands";
+import { runAssistantRuleCommand } from "../src/lib/assistant/ruleCommands";
 
 const tabs = [
   { name: "Today", Icon: Calendar }, { name: "Tasks", Icon: ListTodo },
@@ -59,11 +64,22 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
   const [taskTool, setTaskTool] = useState<"search" | "add" | null>(null);
   const busyTasks = useRef(new Set<string>());
   const [durationTask, setDurationTask] = useState<Task | null>(null);
+  const [skippedHabits, setSkippedHabits] = useState<Record<string, boolean>>({});
   const { update } = useTheme();
   const today = dayKey();
-  const todaysTasks = dailyTasks.filter(task => task.scheduledDate && dayKey(new Date(task.scheduledDate)) === today);
+  const focusTaskMap = new Map<string, { id: string; title: string }>();
+  for (const task of [...dailyTasks, ...weeklyTemplates, ...backlogTasks]) {
+    if (!task.isCompleted) {
+      const key = task.templateId || task.id;
+      if (!focusTaskMap.has(key)) focusTaskMap.set(key, { id: task.id, title: task.title });
+    }
+  }
+  const focusTasks = [...focusTaskMap.values()];
+  const todayInstances = dailyTasks.filter(task => task.scheduledDate && dayKey(new Date(task.scheduledDate)) === today);
+  const todaysTasks = todayInstances.filter(task => !task.isSkipped);
   const habitsDue = weeklyTemplates.filter(task => task.repeatDays?.split(",").includes(String(new Date().getDay())))
-    .filter(task => !todaysTasks.some(instance => instance.templateId === task.id));
+    .filter(task => !todayInstances.some(instance => instance.templateId === task.id))
+    .filter(task => !skippedHabits[task.id]);
   const pending = [...todaysTasks, ...habitsDue].filter(task => !task.isCompleted).sort((a, b) => {
     const timeOf = (task: Task) => localDateTime(task.plannedStartTime).slice(11) || "24:00";
     return timeOf(a).localeCompare(timeOf(b));
@@ -156,18 +172,77 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     setEditing(task);
   }
 
-  function runLocal(command: string): string | null {
-    const match = tabs.find(({ name }) => command === "open " + name.toLowerCase());
-    if (match) { navigate(match.name); return `Opened ${match.name}.`; }
-    const focus = command.match(/^start(?: a)? (?:(\d{1,3})[- ]minutes?[- ])?focus(?: session)?$/) ??
-      command.match(/^start (?:a )?focus(?: session)? for (\d{1,3}) minutes?$/);
-    if (focus) {
-      const minutes = Number(focus[1] ?? 25);
-      if (minutes < 1 || minutes > 180) return "Choose a focus session of 1 to 180 minutes.";
-      navigate("Focus");
-      window.dispatchEvent(new CustomEvent("gitgud:start-focus", { detail: minutes }));
-      return `Started a ${minutes}-minute focus session.`;
+  async function runLocal(command: string): Promise<string | null> {
+    const ruleReply = await runAssistantRuleCommand(user.id, command);
+    if (ruleReply) return ruleReply;
+    const destination = parseNavigationCommand(command);
+    if (destination) {
+      if (destination === "habits" || destination === "backlog" || destination === "tasks") {
+        setSection(destination === "habits" ? "Habits" : destination === "backlog" ? "Backlog" : "Quests");
+        navigate("Tasks");
+        return `Opened ${destination === "tasks" ? "quests" : destination}.`;
+      }
+      if (destination === "today" || destination === "focus" || destination === "analysis" || destination === "fam" || destination === "assistant") {
+        const target = destination === "today" ? "Today" : destination[0].toUpperCase() + destination.slice(1) as Tab;
+        navigate(target);
+        return `Opened ${target}.`;
+      }
+      if (destination === "settings") { setSettings(true); setProgress(false); return "Opened Settings."; }
     }
+    const focusAudio = parseFocusAudioCommand(command);
+    const focus = focusAudio?.focus ?? parseFocusCommand(command);
+    if (focus) {
+      if (focus.kind === "status") {
+        const event = new CustomEvent("gitgud:focus-status", { detail: { handled: false, state: "idle", remainingSeconds: 0 } });
+        window.dispatchEvent(event);
+        if (!event.detail.handled || event.detail.state === "idle") return "There isn’t an active focus session right now.";
+        if (event.detail.state === "complete") return "Your focus session is complete.";
+        const minutes = Math.floor(event.detail.remainingSeconds / 60);
+        const seconds = event.detail.remainingSeconds % 60;
+        const remaining = minutes ? `${minutes} minute${minutes === 1 ? "" : "s"}${seconds ? ` and ${seconds} second${seconds === 1 ? "" : "s"}` : ""}` : `${seconds} seconds`;
+        return `Your focus session is ${event.detail.state}. ${remaining} remaining.`;
+      }
+      if (focus.kind !== "start") {
+        const event = new CustomEvent("gitgud:focus-control", { detail: {
+          action: focus.kind, ...(focus.kind === "adjust" ? { seconds: focus.seconds } : {}), handled: false,
+        } });
+        window.dispatchEvent(event);
+        if (!event.detail.handled) return focus.kind === "resume" ? "There isn’t a paused focus timer to resume." :
+          focus.kind === "adjust" ? "There isn’t an active focus session to adjust, or it has reached the supported duration limit." : "There isn’t an active focus timer.";
+        if (focus.kind === "adjust") {
+          const appliedSeconds = Number((event.detail as { appliedSeconds?: number }).appliedSeconds ?? focus.seconds);
+          const actualMinutes = Math.abs(appliedSeconds) / 60;
+          const requestedMinutes = Math.abs(focus.seconds) / 60;
+          return `${appliedSeconds > 0 ? "Extended" : "Shortened"} the focus timer by ${actualMinutes} minute${actualMinutes === 1 ? "" : "s"}${actualMinutes < requestedMinutes ? `; the session limit allows only ${actualMinutes} minutes` : ""}.`;
+        }
+        return focus.kind === "pause" ? "Paused the focus timer." : focus.kind === "resume" ? "Resumed the focus timer." : "Stopped the focus timer.";
+      }
+      let task: { id: string; title: string } | undefined;
+      if (focus.taskQuery) {
+        const normalizeTitle = (title: string) => title.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+        const matches = focusTasks.filter(candidate => normalizeTitle(candidate.title) === normalizeTitle(focus.taskQuery!));
+        if (matches.length !== 1) return matches.length
+          ? `More than one open task is named “${focus.taskQuery}”. Select the task in Tasks and start focus from there.`
+          : `I couldn’t find an open task named “${focus.taskQuery}”, so I didn’t start a timer.`;
+        task = matches[0];
+      }
+      const event = new CustomEvent("gitgud:start-focus", { detail: {
+        minutes: focus.minutes,
+        ...(focus.taskQuery ? { taskId: task!.id, taskTitle: task!.title } : {}),
+        handled: false,
+      } });
+      window.dispatchEvent(event);
+      if (!event.detail.handled) return "A focus session is already active; I left the current timer unchanged.";
+      navigate("Focus");
+      const started = task ? `Started a ${focus.minutes}-minute focus session on ${task.title}.` : `Started a ${focus.minutes}-minute focus session.`;
+      if (focusAudio) {
+        const audioReply = await dispatchAudioCommand(focusAudio.audio);
+        return `${started} ${audioReply}`;
+      }
+      return started;
+    }
+    const audio = parseAudioCommand(command);
+    if (audio) return dispatchAudioCommand(audio);
     const themeCommand = command.match(/^use (.+)$/)?.[1];
     const normalizeThemeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const theme = themeCommand && THEME_CATALOG.find(({ id, name }) =>
@@ -199,6 +274,28 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
       if (!result?.success) setError("This change could not be applied. Check sync status.");
     } catch { setError("This change could not be saved on this device."); }
     finally { busyTasks.current.delete(task.id); }
+  }
+
+  async function toggleHabitSkip(habit: Task) {
+    if (busyTasks.current.has(habit.id)) return;
+    const occurrence = todayInstances.find(task => task.templateId === habit.id);
+    const skipped = !(occurrence?.isSkipped || skippedHabits[habit.id]);
+    if (!skipped && !occurrence?.isSkipped) return;
+    if (skipped && occurrence?.isCompleted) return;
+    const instanceId = occurrence?.id ?? `local_${crypto.randomUUID()}`;
+    const before = skippedHabits[habit.id];
+    busyTasks.current.add(habit.id);
+    setSkippedHabits(current => ({ ...current, [habit.id]: skipped }));
+    setError("");
+    try {
+      const result = await setHabitOccurrenceSkipped({ taskId: habit.id, instanceId, skipped });
+      if (!result?.success) setSkippedHabits(current => ({ ...current, [habit.id]: before ?? false }));
+    } catch {
+      setSkippedHabits(current => ({ ...current, [habit.id]: before ?? false }));
+      setError("Could not update this habit occurrence.");
+    } finally {
+      busyTasks.current.delete(habit.id);
+    }
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -255,8 +352,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
 
   const items = (tab === "Today" ? pending : section === "Habits" ? weeklyTemplates
     .filter(task => habitDay === "" || habitWeekdays(task.repeatDays).includes(Number(habitDay)))
-    .sort(compareHabitSchedule) :
-    section === "Backlog" ? backlogTasks : [...dailyTasks].sort(compareQuestSchedule))
+    .sort(compareHabitSchedule).map(task => ({ ...task,
+      isSkipped: todayInstances.find(instance => instance.templateId === task.id)?.isSkipped === true || skippedHabits[task.id] === true,
+    })) :
+    section === "Backlog" ? backlogTasks : [...dailyTasks].filter(task => !task.isSkipped).sort(compareQuestSchedule))
     .filter(task => task.title.toLowerCase().includes(filter.trim().toLowerCase()));
   return <main className="mobile-dashboard field-workspace text-ink" data-native={native || undefined}>
     <header className="mobile-top">
@@ -352,7 +451,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
               <p>{filter ? "Try another search." : tab === "Today" ? "Nothing due today." : section === "Quests" ? "Add a quest to make a plan." : "Add an item above when you’re ready."}</p></div>
           </div>}
           {items.map(task => <article key={task.id} className="mobile-task flex min-w-0 items-center gap-2 min-h-[58px] px-2.5" data-task-id={task.id}>
-            <button className="mobile-task-check grid size-11 shrink-0 place-items-center" aria-pressed={task.isCompleted} aria-label={task.isCompleted ? "Undo completion" : `Log completion ${(task.completedFrequency ?? 0) + 1}`}
+            <button className="mobile-task-check grid size-11 shrink-0 place-items-center" aria-pressed={task.isCompleted} disabled={task.isSkipped} aria-label={task.isSkipped ? "Skipped today" : task.isCompleted ? "Undo completion" : `Log completion ${(task.completedFrequency ?? 0) + 1}`}
               onClick={() => void toggleTask(task)}><Check size={17} aria-hidden="true" /></button>
             <button className="min-w-0 flex-1 text-left" onClick={() => edit(task)}>
               <span className="block truncate text-sm font-semibold">{task.title}</span>
@@ -365,6 +464,9 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
               </span>}
             </button>
             <CopyTaskButton task={task} className="mobile-task-copy" />
+            {tab === "Tasks" && section === "Habits" && <button className="mobile-task-copy" aria-label={(todayInstances.find(instance => instance.templateId === task.id)?.isSkipped || skippedHabits[task.id]) ? `Restore ${task.title} today` : `Skip ${task.title} today`}
+              title={(todayInstances.find(instance => instance.templateId === task.id)?.isSkipped || skippedHabits[task.id]) ? "Restore today" : "Skip today"}
+              onClick={() => void toggleHabitSkip(task)}><SkipForward size={16} aria-hidden="true" /></button>}
             {!task.isCompleted && task.completedFrequency > 0 && <button className="chip r-md min-h-11 px-2 text-xs"
               aria-label={`Undo completion ${task.completedFrequency}`} onClick={() => void toggleTask(task, true)}>Undo</button>}
             {"_pendingLocal" in task && task._pendingLocal === true && <span className="text-xs text-hab">Pending sync</span>}
@@ -402,7 +504,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           selectedTask={assistantTask} visible={tab === "Assistant" && !settings && !progress} embedded runLocal={runLocal}
           onWake={() => navigate("Assistant")} />
       </div>
-      <Focus native={native} visible={tab === "Focus" && !settings && !progress} />
+      <Focus native={native} userId={user.id} tasks={focusTasks} visible={tab === "Focus" && !settings && !progress} />
     </section>
     <nav className="mobile-nav" aria-label="GitGud tabs">
       {tabs.map(({ name, Icon }) => <button key={name} aria-current={!settings && !progress && tab === name ? "page" : undefined}

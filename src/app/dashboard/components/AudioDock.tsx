@@ -9,7 +9,7 @@ const AMB_ICON: Record<AmbKey, typeof CloudRain> = { rain: CloudRain, fire: Flam
 const timeLabel = (seconds: number) => `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
 
 export default function AudioDock({ ambienceOnly = false }: { ambienceOnly?: boolean }) {
-  const { state, toggleMusic, prevTrack, nextTrack, pickTrack, setMusicVol, toggleSnd, setSndVol, setAmbVol, uploadMusic, useDefaultPlaylist, seek } = useAudioDock();
+  const { state, toggleMusic, prevTrack, nextTrack, pickTrack, setMusicVol, toggleSnd, setSndVol, setAmbVol, uploadMusic, useDefaultPlaylist, seek } = useAudioDock({ ambienceOnly });
   const track = state.tracks[state.track];
   const uploadInput = useRef<HTMLInputElement>(null);
   const id = useId();

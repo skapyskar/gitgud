@@ -1,0 +1,59 @@
+export type AssistantContextDomain = "tasks" | "schedule" | "productivity" | "fam" | "routines";
+
+const DOMAIN_PATTERNS: Record<AssistantContextDomain, RegExp> = {
+  tasks: /\b(?:overdue|unfinished|remaining|next|first|tasks?|quests?|habits?|backlog|dump|missions?|assignments?|todo|to-do|deadlines?|complete|finish|move|reschedule|rename|delete|remove|priority|priorities)\b/i,
+  schedule: /\b(?:schedule|timetable|time\s?table|calendar|class(?:es)?|lecture|exam|free time|available|availability|slot|when should|plan (?:my|the) (?:day|week|revision|study)|study session|remind(?:er| me)?|at \d{1,2}(?::\d{2})?)\b/i,
+  productivity: /\b(?:xp|experience points|level|rank|streak|coins?|progress|productivity|performance|activity|how am i doing|how much have i)\b/i,
+  fam: /\b(?:fams?|family group|invite|invitation|rankings|leaderboard|members|add (?:my )?(?:friend|someone|a person)|join (?:my )?group|group member|group goals?|shared goals?|challenges?|challenge|vote on (?:a )?(?:fam|group) goal|approve (?:a )?(?:fam|group) goal|oppose (?:a )?(?:fam|group) goal|(?:contribut\w*|add)\b.{0,35}\b(?:fam|group) (?:goal|challenge)|(?:contribute|add progress) to (?:a |my )?(?:fam |group )?(?:goal|challenge)|(?:goal|challenge) contribution|(?:goal|challenge) progress)\b/i,
+  routines: /\b(?:routine|routines|usual routine|study prep|morning routine)\b/i,
+};
+
+/**
+ * Select only the personal GitGud context needed for a request. This is a
+ * privacy filter, not an intent authorization check; capability validation
+ * and authenticated services remain responsible for every action.
+ */
+export function assistantContextDomains(messages: string[]): AssistantContextDomain[] {
+  const text = messages.filter(Boolean).join("\n");
+  const domains = (Object.keys(DOMAIN_PATTERNS) as AssistantContextDomain[])
+    .filter(domain => DOMAIN_PATTERNS[domain].test(text));
+
+  // "Goal/challenge progress" is Fam state, not personal XP history. Keep
+  // productivity data out unless the user also asks for personal metrics.
+  if (domains.includes("fam") && /\b(?:goal|challenge) progress\b/i.test(text) &&
+      !/\b(?:xp|experience points|level|rank|streak|coins?|productivity|performance|activity)\b/i.test(text)) {
+    const productivityIndex = domains.indexOf("productivity");
+    if (productivityIndex >= 0) domains.splice(productivityIndex, 1);
+  }
+
+  if (domains.includes("schedule")) domains.push("tasks");
+  const selected = new Set(domains);
+  return (["tasks", "schedule", "productivity", "fam", "routines"] as AssistantContextDomain[]).filter(domain => selected.has(domain));
+}
+
+export function hasAssistantContext(domains: AssistantContextDomain[] | undefined): boolean {
+  return Array.isArray(domains) && domains.length > 0;
+}
+
+/** Preserve a bounded, explicitly untrusted routine proposal for conversational edits. */
+export function routineDraftHistoryContent(content: string, draft?: {
+  name: string;
+  steps: Array<{ capabilityId: string; input: Record<string, unknown> }>;
+}): string {
+  if (!draft) return content;
+  const serialized = JSON.stringify({ name: draft.name, steps: draft.steps }).replace(/</g, "\\u003c");
+  if (new TextEncoder().encode(serialized).byteLength > 12_000) return content;
+  return `${content}\n<routine_draft_context_untrusted>${serialized}</routine_draft_context_untrusted>`;
+}
+
+/** Keep conversation history only when it belongs to the current data scope. */
+export function relevantConversationHistory<T extends { content: string }>(
+  history: T[],
+  currentDomains: AssistantContextDomain[],
+): T[] {
+  return history.filter(turn => {
+    const turnDomains = assistantContextDomains([turn.content]);
+    if (!currentDomains.length) return turnDomains.length === 0;
+    return turnDomains.some(domain => currentDomains.includes(domain));
+  });
+}

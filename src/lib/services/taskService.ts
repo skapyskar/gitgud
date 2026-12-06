@@ -101,8 +101,12 @@ export function seedTodayLog(userId: string, transaction?: TaskTransaction) {
     const key = { userId_date: { userId, date } };
     if ((await tx.dayLog.findUnique({ where: key }))?.weeklySeeded) return;
     const templates = await tx.task.findMany({ where: { userId, type: "WEEKLY" },
-      select: { tier: true, repeatDays: true, allocatedDuration: true } });
+      select: { id: true, tier: true, repeatDays: true, allocatedDuration: true } });
+    const skipped = await tx.task.findMany({ where: { userId, type: "DAILY", isSkipped: true,
+      scheduledDate: { gte: date, lt: new Date(date.getTime() + 86_400_000) } }, select: { templateId: true } });
+    const skippedTemplates = new Set(skipped.map(task => task.templateId));
     const possibleXP = templates.filter(t => t.repeatDays?.split(",").map(Number).includes(date.getDay()))
+      .filter(t => !skippedTemplates.has(t.id))
       .reduce((total, t) => total + possibleXPForTask(t.tier, !!t.allocatedDuration), 0);
     await tx.dayLog.upsert({ where: key,
       create: { userId, date, possibleXP, weeklySeeded: true },
@@ -428,6 +432,7 @@ export async function completeTaskForUser(
   return withTaskTransaction(userId, async (tx) => {
     const source = await tx.task.findFirst({ where: { id: taskId, userId } });
     if (!source) throw new TaskNotFoundError(taskId);
+    if (source.isSkipped) throw new TaskDomainError("This habit occurrence was skipped", 409, "OCCURRENCE_SKIPPED");
 
     const today = dayStart();
     const tomorrow = new Date(today.getTime() + 86_400_000);
@@ -444,6 +449,7 @@ export async function completeTaskForUser(
         },
       });
       spawnFromTemplate = !task;
+      if (task?.isSkipped) throw new TaskDomainError("This habit occurrence was skipped", 409, "OCCURRENCE_SKIPPED");
       if (opts.instanceId && task && task.id !== opts.instanceId) {
         throw new VersionConflictError(task);
       }
@@ -595,6 +601,58 @@ export async function completeTaskForUser(
       isFullyCompleted,
       newCompletedFrequency,
     };
+  }, transaction);
+}
+
+/** Skip or restore today's occurrence without completing it or changing its recurring template. */
+export async function setHabitOccurrenceSkippedForUser(
+  userId: string,
+  taskId: string,
+  skipped: boolean,
+  instanceId: string,
+  expectedVersion?: number,
+  scheduledDate?: Date,
+  transaction?: TaskTransaction,
+) {
+  return withTaskTransaction(userId, async tx => {
+    const template = await tx.task.findFirst({ where: { id: taskId, userId } });
+    if (!template) throw new TaskNotFoundError(taskId);
+    if (template.type !== "WEEKLY") throw new TaskDomainError("Only a recurring habit occurrence can be skipped.");
+    if (expectedVersion !== undefined && template.version !== expectedVersion) throw new VersionConflictError(template);
+    const today = dayStart();
+    const occurrenceDay = dayStart(scheduledDate ?? today);
+    const dayOffset = daysBetween(today, occurrenceDay);
+    if (dayOffset < 0 || dayOffset > 90) throw new TaskDomainError("Choose a scheduled occurrence within the next 90 days.");
+    if (!template.repeatDays?.split(",").map(Number).includes(occurrenceDay.getDay())) {
+      throw new TaskDomainError("This habit is not scheduled for that date.");
+    }
+    const endDay = new Date(occurrenceDay);
+    endDay.setDate(endDay.getDate() + 1);
+    const occurrence = await tx.task.findFirst({ where: { userId, templateId: taskId, scheduledDate: { gte: occurrenceDay, lt: endDay } } });
+    if (!skipped && !occurrence?.isSkipped) throw new TaskDomainError("There is no skipped occurrence to restore.");
+    if (skipped && occurrence?.isCompleted) throw new TaskDomainError("This occurrence is already completed.");
+    if (skipped && Number(occurrence?.completedFrequency ?? 0) > 0) throw new TaskDomainError("This occurrence already has progress and cannot be skipped.");
+    if (!skipped && occurrence?.isCompleted) throw new TaskDomainError("This occurrence is already completed.");
+    if (occurrence?.isSkipped === skipped) return { success: true, task: occurrence, alreadyApplied: true };
+    const isToday = occurrenceDay.getTime() === today.getTime();
+    const logKey = { userId_date: { userId, date: occurrenceDay } };
+    if (skipped && isToday) await seedTodayLog(userId, tx);
+    const dayLog = isToday ? null : await tx.dayLog.findUnique({ where: logKey, select: { weeklySeeded: true } });
+    const savedTask = occurrence
+      ? await tx.task.update({ where: { id: occurrence.id }, data: { isSkipped: skipped, version: { increment: 1 } } })
+      : await tx.task.create({ data: {
+          id: instanceId, userId, templateId: taskId, title: template.title, description: template.description,
+          venue: template.venue, type: "DAILY", tier: template.tier, category: template.category,
+          plannedDate: occurrenceDay, scheduledDate: occurrenceDay, plannedStartTime: template.plannedStartTime,
+          plannedEndTime: template.plannedEndTime, deadlineTime: template.deadlineTime,
+          allocatedDuration: template.allocatedDuration, frequency: template.frequency,
+          isSkipped: skipped, version: 1,
+        } });
+    if (isToday || dayLog?.weeklySeeded) {
+      await adjustPossibleXP(tx, userId, occurrenceDay,
+        (skipped ? -1 : 1) * possibleXPForTask(template.tier, !!template.allocatedDuration));
+    }
+    return { success: true, task: savedTask, alreadyApplied: false };
   }, transaction);
 }
 

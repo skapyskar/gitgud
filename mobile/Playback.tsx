@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { Headphones, Pause, Play } from "lucide-react";
 import library from "../src/lib/audio-library.json";
+import type { AudioCommandEventDetail } from "../src/lib/assistant/audioCommands";
 
-interface PlaybackState { playing: boolean; asset: string; ended: boolean; failed?: boolean }
+interface PlaybackState { playing: boolean; asset: string; ended: boolean; failed?: boolean; currentTime?: number; duration?: number; volume?: number; shuffle?: boolean; repeatMode?: "off" | "one" | "all" }
 const player = registerPlugin<{ control(options: {
-  action: "play" | "pause" | "state"; asset?: string; title?: string; playlist?: typeof library.tracks;
+  action: "play" | "pause" | "state" | "volume" | "seek" | "shuffle" | "repeat"; asset?: string; title?: string; playlist?: typeof library.tracks; value?: number; enabled?: boolean; mode?: "off" | "one" | "all";
 }): Promise<PlaybackState>;
   addListener(event: "playbackChanged", listener: (state: PlaybackState) => void): Promise<PluginListenerHandle>;
 }>("GitGudPlayback");
@@ -37,6 +38,81 @@ export function Playback({ expanded }: { expanded: boolean }) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
+
+  useEffect(() => {
+    const onAudioCommand = (event: Event) => {
+      const detail = (event as CustomEvent<AudioCommandEventDetail>).detail;
+      const command = detail.command;
+      if (command.kind !== "music") return;
+      detail.handled = true;
+      detail.execute = async () => {
+        if (command.action === "shuffle") {
+          const next = await player.control({ action: "shuffle", enabled: command.enabled });
+          setState(next);
+          return `Shuffle ${next.shuffle ? "on" : "off"}.`;
+        }
+        if (command.action === "repeat") {
+          const next = await player.control({ action: "repeat", mode: command.mode });
+          setState(next);
+          return command.mode === "off" ? "Track repeat is off." : command.mode === "one" ? "Repeating this track." : "Repeating the playlist.";
+        }
+        if (command.action === "pause") {
+          if (!playing) return "Music is already paused.";
+          const next = await player.control({ action: "pause" });
+          setState(next);
+          return next.playing ? "The music player did not pause." : "Paused the music.";
+        }
+        if (command.action === "status") {
+          const name = current?.name ?? source.name;
+          const position = typeof state.duration === "number" && state.duration > 0
+            ? ` ${Math.floor((state.currentTime ?? 0) / 60)}:${String(Math.floor((state.currentTime ?? 0) % 60)).padStart(2, "0")} of ${Math.floor(state.duration / 60)}:${String(Math.floor((state.duration % 60) / 1)).padStart(2, "0")}.` : "";
+          return `${name} is ${playing ? "playing" : "paused"}.${position}`;
+        }
+        if (command.action === "volume") {
+          if (typeof command.value !== "number") return "I couldn’t read that volume.";
+          const next = await player.control({ action: "volume", value: command.value });
+          setState(next);
+          return `Music volume set to ${command.value} percent.`;
+        }
+        if (command.action === "volumeAdjust") {
+          const volume = Math.max(0, Math.min(100, (state.volume ?? 65) + command.value));
+          const next = await player.control({ action: "volume", value: volume });
+          setState(next);
+          return `Music volume set to ${volume} percent.`;
+        }
+        if (command.action === "seek") {
+          if (typeof command.value !== "number" || !state.duration) return "Track position isn’t available yet.";
+          const seconds = Math.min(command.value, state.duration);
+          const next = await player.control({ action: "seek", value: seconds });
+          setState(next);
+          return `Moved to ${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}.`;
+        }
+        if (command.action === "seekAdjust") {
+          if (!state.duration) return "Track position isn’t available yet.";
+          const seconds = Math.max(0, Math.min((state.currentTime ?? 0) + command.value, state.duration));
+          const next = await player.control({ action: "seek", value: seconds });
+          setState(next);
+          return `Moved to ${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}.`;
+        }
+        const currentIndex = sources.findIndex(item => item.src === state.asset);
+        const index = command.action === "select" ? command.trackIndex : command.action === "next"
+          ? state.shuffle && sources.length > 1
+            ? (Math.max(0, currentIndex) + 1 + Math.floor(Math.random() * (sources.length - 1))) % sources.length
+            : ((currentIndex >= 0 ? currentIndex : sources.findIndex(item => item.src === selection)) + 1) % sources.length
+          : command.action === "previous"
+            ? ((currentIndex >= 0 ? currentIndex : sources.findIndex(item => item.src === selection)) + sources.length - 1) % sources.length
+            : currentIndex >= 0 ? currentIndex : sources.findIndex(item => item.src === selection);
+        if (typeof index !== "number" || index < 0 || !sources[index]) return "I couldn’t find that song.";
+        const track = sources[index];
+        setSelection(track.src);
+        const next = await player.control({ action: "play", asset: track.src, title: track.name, playlist: library.tracks });
+        setState(next);
+        return next.playing && !next.failed ? `Playing ${track.name}.` : `Couldn’t play ${track.name}.`;
+      };
+    };
+    window.addEventListener("gitgud:audio-command", onAudioCommand);
+    return () => window.removeEventListener("gitgud:audio-command", onAudioCommand);
+  }, [current?.name, playing, selection, source.name, state.asset, state.currentTime, state.duration, state.shuffle, state.volume]);
 
   async function control(action: "play" | "pause") {
     setBusy(true);

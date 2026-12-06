@@ -3,7 +3,7 @@ import { pasteScheduleConflict } from "../taskClipboard";
 import type { Prisma } from "../../../prisma/generated/client";
 import {
   completeTaskForUser, createTaskForUser, deleteTaskForUser, TaskDomainError,
-  TaskNotFoundError, uncompleteTaskForUser, updateTaskForUser, VersionConflictError,
+  TaskNotFoundError, setHabitOccurrenceSkippedForUser, uncompleteTaskForUser, updateTaskForUser, VersionConflictError,
   withTaskTransaction, type CreateTaskInput, type UpdateTaskInput,
 } from "./taskService";
 
@@ -27,6 +27,23 @@ function fingerprint({ operation, entityType, entityId, payload }: PushMutation)
     return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
   });
   return createHash("sha256").update(json).digest("hex");
+}
+
+function parseOccurrenceDate(value: unknown): Date | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw new TaskDomainError("Occurrence date is invalid");
+  const calendarDay = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (calendarDay) {
+    const [, year, month, day] = calendarDay;
+    const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+    if (parsed.getFullYear() !== Number(year) || parsed.getMonth() !== Number(month) - 1 || parsed.getDate() !== Number(day)) {
+      throw new TaskDomainError("Occurrence date is invalid");
+    }
+    return parsed;
+  }
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) throw new TaskDomainError("Occurrence date is invalid");
+  return parsed;
 }
 
 async function apply(tx: Prisma.TransactionClient, userId: string, m: PushMutation) {
@@ -73,6 +90,15 @@ async function apply(tx: Prisma.TransactionClient, userId: string, m: PushMutati
       instanceId: typeof p.instanceId === "string" && p.instanceId.startsWith("local_") ? p.instanceId : undefined,
     }, tx);
     case "UNCOMPLETE_TASK": return uncompleteTaskForUser(userId, id, p.count as number | undefined, tx);
+    case "SKIP_HABIT_OCCURRENCE":
+    case "RESTORE_HABIT_OCCURRENCE": {
+      if (typeof p.instanceId !== "string" || !p.instanceId.startsWith("local_")) throw new TaskDomainError("A stable occurrence ID is required");
+      const skip = m.operation === "SKIP_HABIT_OCCURRENCE";
+      if (p.skipped !== skip) throw new TaskDomainError("Occurrence action does not match its operation");
+      const scheduledDate = parseOccurrenceDate(p.scheduledDate);
+      return setHabitOccurrenceSkippedForUser(userId, id, skip, p.instanceId,
+        typeof p.expectedVersion === "number" ? p.expectedVersion : undefined, scheduledDate, tx);
+    }
     default: throw new TaskDomainError("Unknown operation");
   }
 }

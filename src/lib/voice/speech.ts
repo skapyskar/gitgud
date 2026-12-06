@@ -1,6 +1,8 @@
 "use client";
 
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { isFillerOnlyTranscript, speechEndpointDelay } from "./speechEndpoint";
+import { splitSpeechText } from "./speechText";
 
 const speech = registerPlugin<{
   addListener(event: "speechActivity", callback: () => void): Promise<PluginListenerHandle>;
@@ -11,7 +13,7 @@ const speech = registerPlugin<{
   startWake(): Promise<void>;
   stopWake(): Promise<void>;
   resumeWake(): Promise<void>;
-  wakeState(): Promise<{ status: string; enabled: boolean; openedFromWake: boolean }>;
+  wakeState(): Promise<{ status: string; enabled: boolean; openedFromWake: boolean; wakeCommand?: string }>;
 }>("GitGudSpeech");
 
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking" | "error";
@@ -115,15 +117,24 @@ function recognizeSegment(
 
 // Some recognizers close the microphone after a short pause. Keep collecting
 // segments until the app's own silence window expires.
-export function startListening(onResult: (text: string) => void, onError: (error: string) => void): () => void {
-  const silenceMs = 2000;
+export function startListening(onResult: (text: string) => void, onError: (error: string) => void, onActivity?: () => void): () => void {
   const segments: string[] = [];
-  const filler = /^(?:a+|u+h*|u+m+|e+r+|h+m+|m+|h+|ah+|eh+|oh+)$/i;
   let closed = false;
   let stopSegment: (() => void) | undefined;
   let silence: ReturnType<typeof setTimeout>;
   let restart: ReturnType<typeof setTimeout>;
   let lastActivity = Date.now();
+
+  function resetEndpoint() {
+    clearTimeout(silence);
+    onActivity?.();
+    const quietMs = speechEndpointDelay(segments.length > 0);
+    silence = setTimeout(function checkSilence() {
+      const remaining = quietMs - (Date.now() - lastActivity);
+      if (remaining > 0) silence = setTimeout(checkSilence, remaining);
+      else finish();
+    }, quietMs);
+  }
 
   function close() {
     closed = true;
@@ -142,11 +153,9 @@ export function startListening(onResult: (text: string) => void, onError: (error
     if (closed) return;
     stopSegment = recognizeSegment(text => {
       if (closed) return;
-      const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
-      if (words.some(word => !filler.test(word))) segments.push(text.trim());
+      if (!isFillerOnlyTranscript(text)) segments.push(text.trim());
       lastActivity = Date.now();
-      clearTimeout(silence);
-      silence = setTimeout(finish, silenceMs);
+      resetEndpoint();
       stopSegment?.();
       restart = setTimeout(listen, 150);
     }, error => {
@@ -161,35 +170,52 @@ export function startListening(onResult: (text: string) => void, onError: (error
     }, () => {
       if (closed) return;
       lastActivity = Date.now();
-      clearTimeout(silence);
-      silence = setTimeout(function checkSilence() {
-        const remaining = silenceMs - (Date.now() - lastActivity);
-        if (remaining > 0) silence = setTimeout(checkSilence, remaining);
-        else finish();
-      }, silenceMs);
+      resetEndpoint();
     });
   }
 
-  silence = setTimeout(finish, Capacitor.getPlatform() === "android" ? 20_000 : silenceMs);
+  silence = setTimeout(finish, Capacitor.getPlatform() === "android" ? 20_000 : speechEndpointDelay(false));
   listen();
   return close;
 }
 
 let finishBrowserSpeech: (() => void) | undefined;
+let browserSpeechRun = 0;
 
 export function speakText(text: string): Promise<void> {
+  const chunks = splitSpeechText(text);
+  if (!chunks.length) return Promise.resolve();
   if (Capacitor.getPlatform() === "android") {
-    return speech.speak({ text: text.slice(0, 4000) });
+    return chunks.reduce((queue, chunk) => queue.then(() => speech.speak({ text: chunk })), Promise.resolve());
   }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.reject(new Error("Speech output unavailable"));
   stopSpeaking();
+  const run = ++browserSpeechRun;
   return new Promise((resolve, reject) => {
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 1.05;
-    finishBrowserSpeech = () => { finishBrowserSpeech = undefined; reject(new Error("Speech stopped")); };
-    utter.onend = () => { finishBrowserSpeech = undefined; resolve(); };
-    utter.onerror = () => { finishBrowserSpeech = undefined; reject(new Error("Speech output unavailable")); };
-    window.speechSynthesis.speak(utter);
+    let index = 0;
+    let settled = false;
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      if (browserSpeechRun === run) finishBrowserSpeech = undefined;
+      reject(new Error(message));
+    };
+    finishBrowserSpeech = () => fail("Speech stopped");
+    const speakNext = () => {
+      if (settled || browserSpeechRun !== run) return;
+      if (index >= chunks.length) {
+        settled = true;
+        finishBrowserSpeech = undefined;
+        resolve();
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(chunks[index++]);
+      utter.rate = 1.05;
+      utter.onend = speakNext;
+      utter.onerror = () => fail("Speech output unavailable");
+      window.speechSynthesis.speak(utter);
+    };
+    speakNext();
   });
 }
 
@@ -199,6 +225,22 @@ export function stopSpeaking(): void {
     return;
   }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  browserSpeechRun++;
   finishBrowserSpeech?.();
+  finishBrowserSpeech = undefined;
   window.speechSynthesis.cancel();
+}
+
+export function pauseSpeaking(): boolean {
+  if (Capacitor.getPlatform() === "android") return false;
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || !window.speechSynthesis.speaking) return false;
+  window.speechSynthesis.pause();
+  return true;
+}
+
+export function resumeSpeaking(): boolean {
+  if (Capacitor.getPlatform() === "android") return false;
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || !window.speechSynthesis.paused) return false;
+  window.speechSynthesis.resume();
+  return true;
 }

@@ -1,34 +1,170 @@
 type Day = "today" | "tomorrow";
-type List = Day | "overdue" | "backlog" | "all";
+type List = Day | "overdue" | "backlog" | "habits" | "all";
+type SearchList = "all" | "backlog" | "habits";
 
 export type LocalCommand =
-  | { kind: "help" | "progress" | "next" | "greet" | "thanks" }
+  | { kind: "help" | "progress" | "next" | "greet" | "thanks" | "syncStatus" }
   | { kind: "list"; list: List }
-  | { kind: "create"; title: string; list: Day | "backlog" | "daily habit" }
+  | { kind: "list"; list: "weekday"; weekday: number; nextWeek: boolean }
+  | { kind: "search"; query: string; list: SearchList | "today" | "tomorrow" | "overdue";
+      status?: "open" | "completed" | "all"; tier?: "S" | "A" | "B" | "C";
+      category?: "DEV" | "ACADEMICS" | "HEALTH" | "LIFE"; sortBy?: "priority" | "deadline" | "schedule" | "title" | "newest" }
+  | { kind: "create"; title: string; list: Day | "backlog" | "daily habit" | "weekly habit"; repeatDays?: string }
   | { kind: "move"; target: string; day: Day }
+  | { kind: "repeat"; target: string; repeatDays: string }
+  | { kind: "skipOccurrence" | "restoreOccurrence"; target: string; occurrenceDate?: string }
+  | { kind: "details"; target: string }
   | { kind: "rename"; target: string; title: string }
   | { kind: "prioritize"; target: string; tier: "S" | "A" | "B" | "C" }
   | { kind: "complete" | "undo" | "delete"; target: string };
 
 export const COMMAND_HELP = [
   "Show today's tasks, show overdue tasks, or ask “What should I work on next?”",
-  "Add a task called Finish assignment for tomorrow, or create a daily habit called Read.",
+  "Ask “What classes do I have Monday?” to check a cached timetable day, or say “next Monday” for the following week.",
+  "Show my habits to list recurring habits.",
+  "Ask “show details for Software Engineering” to inspect a task, including its notes, venue, schedule and progress.",
+  "Find tasks about networks, or search the backlog for project notes (works offline on this device).",
+  "Filter or sort cached tasks: “show completed tasks,” “show S-tier tasks,” or “sort my tasks by deadline.”",
+  "Ask “what hasn't synced?” to review locally queued task changes.",
+  "Add a task called Finish assignment for tomorrow, create a daily habit called Read, or create a habit called Gym every Monday, Wednesday, Friday.",
+  "Change habit Gym to Mondays and Wednesdays, weekdays, or weekends to update its repeat days.",
   "Move Finish assignment to tomorrow, complete Finish assignment, or undo completion of Finish assignment.",
   "Set Finish assignment to high priority, rename it by its full title, or ask to delete it.",
-  "On mobile, try open Focus, start a 25-minute focus session, or use dark mode.",
+  "On mobile, open Focus, start or pause a focus timer, play or pause music, skip a track, or turn rain/fire/wind/ocean ambience on or off.",
+  "Use dark mode or a named theme to change the appearance.",
 ].join("\n");
 
 function unquote(value: string) {
   return value.trim().replace(/^["“](.+)["”]$/, "$1").trim();
 }
 
+function parseWeekdaySelection(input: string): string | null {
+  const days: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+  const tokens = input.toLowerCase().replace(/\bevery\b/g, " ").replace(/\ball days\b/g, "weekdays weekend")
+    .replace(/&/g, " and ").replace(/\band\b/g, ",").split(/[\s,]+/)
+    .map(token => token.replace(/[^a-z]/g, "")).filter(Boolean);
+  if (!tokens.length) return null;
+  const selected = new Set<number>();
+  for (const token of tokens) {
+    if (token === "weekday" || token === "weekdays") { [1, 2, 3, 4, 5].forEach(day => selected.add(day)); continue; }
+    if (token === "weekend" || token === "weekends") { [0, 6].forEach(day => selected.add(day)); continue; }
+    const short = token.replace(/s$/, "").slice(0, 3);
+    if (!(short in days)) return null;
+    selected.add(days[short]);
+  }
+  return [...selected].sort((a, b) => a - b).join(",");
+}
+
 export function normalizeUtterance(input: string) {
-  return input.trim().replace(/^(?:hey git\s*(?:gud|good)[,!]?\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?/i, "")
+  return input.trim().replace(/^(?:(?:hey git\s*(?:gud|good)|(?:hey\s+)?skar)[,!]?\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?/i, "")
     .replace(/[.!?]+$/, "").replace(/,?\s+please$/i, "").trim();
+}
+
+export function isRepeatResponseRequest(input: string) {
+  return /^(?:repeat(?: that| yourself| your last (?:answer|response)| the last (?:answer|response))?|say that again|one more time|what was that|what did you say)$/i
+    .test(normalizeUtterance(input));
+}
+
+/** Local speech-control phrases. Keep the matcher narrow so task commands are not swallowed. */
+export function isStopSpeakingRequest(input: string) {
+  return /^(?:stop (?:talking|speaking)|be quiet|quiet|that's enough|that is enough|pause (?:your )?(?:voice|speech|talking))$/i
+    .test(normalizeUtterance(input));
+}
+
+export function isWaitRequest(input: string) {
+  return /^(?:wait|hold on|one moment|give me a moment|pause there)$/i.test(normalizeUtterance(input));
+}
+
+export function isContinueSpeakingRequest(input: string) {
+  return /^(?:continue|go on|carry on|resume speaking|keep going)$/i.test(normalizeUtterance(input));
+}
+
+/** Resolve a weekday to its next occurrence, or the occurrence after that when explicitly asked for next week. */
+export function resolveWeekdayDate(now: Date, weekday: number, nextWeek = false) {
+  const date = new Date(now);
+  const delta = (weekday - date.getDay() + 7) % 7;
+  date.setDate(date.getDate() + delta + (nextWeek ? 7 : 0));
+  return date;
+}
+
+export type NavigationDestination = "today" | "tasks" | "habits" | "backlog" | "focus" | "analysis" | "fam" | "assistant" | "settings";
+
+export interface ThemeOption { id: string; name: string }
+export type AppearanceCommand = { kind: "wallpaper" | "characterAnimations"; enabled: boolean };
+
+/** Resolve only explicit theme-selection phrases whose full name is in the supplied catalog. */
+export function parseThemeCommand(input: string, themes: readonly ThemeOption[]) {
+  const command = normalizeUtterance(input).toLowerCase();
+  if (/\b(?:do not|don't|never|without)\b/i.test(command) ||
+    /\b(?:and then|then|but|except|unless)\s+(?:use|switch|change|set)\b/i.test(command)) return null;
+  const selection = command.match(/^(?:use|apply) (?:the )?(?:theme )?(.+)$/i) ??
+    command.match(/^(?:switch|change|set) (?:the )?(?:theme|appearance) to (.+)$/i) ??
+    command.match(/^(?:switch|change) to (?:the )?theme (.+)$/i) ??
+    command.match(/^(?:switch|change) to (.+?)(?: theme)?$/i) ??
+    command.match(/^set appearance to (.+)$/i);
+  if (!selection) return null;
+  const requested = unquote(selection[1].replace(/\s+theme$/i, "").trim()).toLocaleLowerCase();
+  const match = themes.find(theme => theme.id.toLocaleLowerCase() === requested) ??
+    themes.find(theme => theme.name.toLocaleLowerCase() === requested);
+  return match ? { id: match.id, name: match.name } : null;
+}
+
+/** Accept only explicit on/off requests for settings already exposed by the app. */
+export function parseAppearanceCommand(input: string): AppearanceCommand | null {
+  const command = normalizeUtterance(input).toLowerCase();
+  if (/\b(?:do not|don't|never|without)\b/i.test(command) ||
+    /\b(?:and then|then|but|except|unless)\s+(?:show|hide|enable|disable|turn|start|stop|reduce|lower)\b/i.test(command)) return null;
+  if (/^(?:show|enable|turn on) (?:the )?(?:theme )?wallpapers?$/i.test(command)) return { kind: "wallpaper", enabled: true };
+  if (/^(?:hide|disable|turn off) (?:the )?(?:theme )?wallpapers?$/i.test(command)) return { kind: "wallpaper", enabled: false };
+  if (/^(?:enable|turn on|start) (?:the )?(?:character )?animations?$/i.test(command) ||
+    /^animate (?:the )?characters$/i.test(command)) return { kind: "characterAnimations", enabled: true };
+  if (/^(?:disable|turn off|stop) (?:the )?(?:character )?animations?$/i.test(command) ||
+    /^(?:reduce|lower) (?:the )?(?:character )?animations?(?: for (?:a )?low[- ]end device)?$/i.test(command)) {
+    return { kind: "characterAnimations", enabled: false };
+  }
+  return null;
+}
+
+const navigationAliases: Record<NavigationDestination, string[]> = {
+  today: ["today", "home", "overview", "dashboard"],
+  tasks: ["tasks", "task", "quests", "quest"],
+  habits: ["habits", "habit"],
+  backlog: ["backlog", "dump", "brain dump"],
+  focus: ["focus", "focus timer", "timer", "music", "audio"],
+  analysis: ["analysis", "analytics", "stats", "statistics", "progress"],
+  fam: ["fam", "family", "group", "community"],
+  assistant: ["assistant", "skar", "chat"],
+  settings: ["settings", "preferences", "appearance", "theme", "themes"],
+};
+
+/** Match only clear navigation requests so ordinary task language stays on its existing path. */
+export function parseNavigationCommand(input: string): NavigationDestination | null {
+  const phrase = normalizeUtterance(input).toLowerCase().replace(/[.!?]+$/, "").trim();
+  const request = phrase.match(/^(?:open|show(?: me)?|go to|take me to|navigate to|switch to|bring up|let me see)\s+(.+)$/);
+  if (!request) return null;
+  const destination = request[1].replace(/\s+(?:tab|page|screen)$/, "").replace(/^(?:my|the)\s+/, "").trim();
+  const matches = (Object.entries(navigationAliases) as Array<[NavigationDestination, string[]]>)
+    .filter(([, aliases]) => aliases.includes(destination));
+  return matches.length === 1 ? matches[0][0] : null;
+}
+
+export function isReminderRequest(input: string) {
+  return /^(?:remind me\b|set (?:a )?reminder\b|i need to remember\b)/i.test(normalizeUtterance(input));
+}
+
+export function isReminderListRequest(input: string) {
+  return /^(?:(?:show|list|view|check|what are|what is|what's)\s+)?(?:my\s+)?(?:scheduled\s+)?reminders\s*\??$/i.test(normalizeUtterance(input));
 }
 
 export function parseLocalCommand(input: string): LocalCommand | null {
   const command = normalizeUtterance(input);
+  // Fast paths must understand the whole utterance. Leave negation, exceptions,
+  // and chained actions to clarification/online intent handling.
+  if (/\b(?:do not|don't|never|without)\b/i.test(command) ||
+    /\b(?:and then|then|but|except|unless)\s+(?:add|create|move|reschedule|push|shift|complete|finish|delete|remove|rename|set|make|start|pause|resume|stop)\b/i.test(command) ||
+    /\b(?:to|in|on) (?:my|the) (?:list|tasks|backlog)\b/i.test(command)) {
+    return null;
+  }
   if (/^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: git\s*gud)?$/i.test(command)) return { kind: "greet" };
   if (/^(?:thanks|thank you|cheers|great thanks|nice)$/i.test(command)) return { kind: "thanks" };
   if (/^(?:help|commands|what can you do)$/i.test(command)) return { kind: "help" };
@@ -38,34 +174,131 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   }
   const agenda = command.match(/^(?:what(?:['’]s| is) (?:on (?:my|the) (?:list|agenda)|due|coming up)|what (?:are my tasks|do i (?:need|have) to do)|do i have anything (?:due|planned)) (today|tomorrow)$/i);
   if (agenda) return { kind: "list", list: agenda[1].toLowerCase() as Day };
+  const weekdayNames: Record<string, number> = {
+    sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6,
+    sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6,
+  };
+  const weekdayToken = "(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)";
+  const weekdayAgenda = command.match(new RegExp(`^(?:what(?:['’]s| is) (?:on (?:my |the )?(?:schedule|timetable|agenda)|planned|scheduled)|what (?:(?:classes|tasks) )?do i have|what (?:classes|tasks)|show(?: me)?|list)(?: (?:my|the))?(?: (?:classes|tasks|schedule|timetable|agenda))?(?: for| on)? (next )?${weekdayToken}(?:['’]s)?(?: tasks| classes)?\\??$`, "i")) ??
+    command.match(new RegExp(`^(?:what|how) about (?:on )?(next )?${weekdayToken}\\??$`, "i")) ??
+    command.match(new RegExp(`^(?:and )?(?:for|on) (next )?${weekdayToken}\\??$`, "i"));
+  if (weekdayAgenda) {
+    const weekday = weekdayAgenda[weekdayAgenda.length - 1].replace(/[?]+$/, "").replace(/['’]s$/, "").toLowerCase();
+    const nextWeek = weekdayAgenda[weekdayAgenda.length - 2]?.toLowerCase() === "next ";
+    return { kind: "list", list: "weekday", weekday: weekdayNames[weekday], nextWeek };
+  }
+  if (/^(?:what(?:['’]s| is) on (?:my )?plate today|show (?:me )?everything i need to do today|what(?:['’]s| is) due today|list what i have to do today)$/i.test(command)) {
+    return { kind: "list", list: "today" };
+  }
   if (/^(?:what(?:['’]s| is) overdue|am i behind on anything|which tasks are late)$/i.test(command)) return { kind: "list", list: "overdue" };
   if (/^(?:(?:what(?:['’]s| is| do i have) (?:left )?(?:for )?today)|(?:show|list) (?:me )?(?:my )?(?:today['’]s tasks|tasks (?:for )?today))$/i.test(command)) {
     return { kind: "list", list: "today" };
+  }
+  if (/^(?:(?:show|list|view) (?:me )?(?:my )?habits|what habits do i have|show (?:me )?my recurring habits)$/i.test(command)) {
+    return { kind: "list", list: "habits" };
+  }
+  if (/^(?:(?:what|which)(?: tasks| changes)? (?:hasn't|has not|haven't|have not) synced|what(?:'s| is) waiting to sync|show (?:my )?(?:pending sync|unsynced changes|unsynced tasks)|is everything synced)$/i.test(command)) {
+    return { kind: "syncStatus" };
+  }
+  const sortList = command.match(/^sort(?: my| the)? (tasks|quests|habits|backlog) by (priority|deadline|schedule|title|newest)$/i);
+  if (sortList) {
+    const listText = sortList[1].toLowerCase();
+    return { kind: "search", query: "", list: listText === "habits" ? "habits" : listText === "backlog" ? "backlog" : "all",
+      sortBy: sortList[2].toLowerCase() as "priority" | "deadline" | "schedule" | "title" | "newest" };
+  }
+  const filteredList = command.match(/^(?:show|list)(?: me)?(?: my| the)? (?:(open|pending|completed|done|all) )?(?:(?:tier )?([sabc])(?:[- ]tier)? )?(?:(dev|development|academic|academics|health|life) )?(tasks|quests|habits|backlog)(?: sorted by (priority|deadline|schedule|title|newest))?$/i);
+  if (filteredList) {
+    const [, statusText, tierText, categoryText, listText, sortBy] = filteredList;
+    if (statusText || tierText || categoryText || sortBy) {
+      const list = listText.toLowerCase();
+      const category = categoryText?.toLowerCase();
+      return { kind: "search", query: "", list: list === "habits" ? "habits" : list === "backlog" ? "backlog" : "all",
+        ...(statusText && { status: statusText.toLowerCase() === "completed" || statusText.toLowerCase() === "done" ? "completed" as const : statusText.toLowerCase() === "all" ? "all" as const : "open" as const }),
+        ...(tierText && { tier: tierText.toUpperCase() as "S" | "A" | "B" | "C" }),
+        ...(categoryText && { category: category === "dev" || category === "development" ? "DEV" as const : category === "academic" || category === "academics" ? "ACADEMICS" as const : category.toUpperCase() as "HEALTH" | "LIFE" }),
+        ...(sortBy && { sortBy: sortBy.toLowerCase() as "priority" | "deadline" | "schedule" | "title" | "newest" }),
+      };
+    }
+  }
+  const searchIn = command.match(/^search (?:my |the )?(tasks|backlog|habits) (?:for|about|matching) (.+)$/i);
+  const find = command.match(/^find (?:me )?(?:my )?(?:tasks? )?(?:about|for|matching) (.+)$/i);
+  const look = command.match(/^look for (.+) in (?:my |the )?(tasks|backlog|habits)$/i);
+  if (searchIn || find || look) {
+    const listText = (searchIn?.[1] ?? look?.[2] ?? "tasks").toLowerCase();
+    const query = unquote(searchIn?.[2] ?? find?.[1] ?? look?.[1] ?? "");
+    if (!query || query.length > 100) return null;
+    return { kind: "search", query, list: listText === "backlog" ? "backlog" : listText === "habits" ? "habits" : "all" };
   }
   const list = command.match(/^(?:show|list) (?:me )?(?:my )?(tomorrow['’]s tasks|tasks (?:for )?tomorrow|overdue tasks|backlog|(?:all )?tasks)$/i);
   if (list) {
     const key = list[1].toLowerCase();
     return { kind: "list", list: key.includes("tomorrow") ? "tomorrow" : key.startsWith("overdue") ? "overdue" : key === "backlog" ? "backlog" : "all" };
   }
-  const habit = command.match(/^(?:add|create|new) (?:a )?daily habit (?:called |named )?(.+)$/i);
+  const habit = command.match(/^(?:add|create|new|make) (?:a )?(?:(daily|weekly) )?habit (?:called |named )?(.+?)(?: (every|on) (.+))?$/i);
   if (habit) {
-    const title = unquote(habit[1]);
-    return title && title.length <= 200 ? { kind: "create", title, list: "daily habit" } : null;
+    const cadence = habit[1]?.toLowerCase();
+    const title = unquote(habit[2]);
+    const repeatDays = habit[4] ? parseWeekdaySelection(habit[4]) : null;
+    if (!title || title.length > 200) return null;
+    if (habit[4]) return repeatDays && cadence !== "daily"
+      ? { kind: "create", title, list: "weekly habit", repeatDays } : null;
+    if (cadence === "daily") return { kind: "create", title, list: "daily habit" };
+    return null;
   }
-  if (/^(?:add|create|new) (?:a )?(?:weekly |daily )?habit\b/i.test(command)) return null;
+  if (/^(?:add|create|new|make) (?:a )?(?:weekly |daily )?habit\b/i.test(command)) return null;
+  const repeatHabit = command.match(/^(?:change|update|set|reschedule) (?:the )?(?:days )?(?:for )?(?:my )?habit (.+?) (?:to|for|on) (.+)$/i) ??
+    command.match(/^(?:change|update|set|reschedule) (?:my )?habit (.+?) (?:days )?(?:to|for|on) (.+)$/i);
+  if (repeatHabit) {
+    const target = unquote(repeatHabit[1]);
+    const repeatDays = parseWeekdaySelection(repeatHabit[2]);
+    if (target && target.length <= 200 && repeatDays) return { kind: "repeat", target, repeatDays };
+    return null;
+  }
+  if (/^skip\b/i.test(command)) {
+    const skipWeekday = command.match(/^skip (?:(?:my|the) )?(?:habit )?(?:(.+?) )?(?:on )?(?:(this|next) )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/i);
+    if (skipWeekday) {
+      const target = unquote(skipWeekday[1] ?? "it");
+      const weekday = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(skipWeekday[3].toLowerCase());
+      const occurrenceDate = resolveWeekdayDate(new Date(), weekday, skipWeekday[2]?.toLowerCase() === "next");
+      return target && target.length <= 200 ? { kind: "skipOccurrence", target, occurrenceDate: occurrenceDate.toISOString() } : null;
+    }
+    const skipOccurrence = command.match(/^skip today['’]s (?:(?:my|the) )?(?:habit )?(.+)$/i) ??
+      command.match(/^skip (?:(?:my|the) )?(?:habit )?(.+?)(?: for)? today$/i);
+    if (skipOccurrence) {
+      const target = unquote(skipOccurrence[1]);
+      return target && target.length <= 200 ? { kind: "skipOccurrence", target } : null;
+    }
+  }
+  if (/^(?:restore|undo skip)\b/i.test(command)) {
+    const restoreWeekday = command.match(/^(?:restore|undo skip(?: for)?) (?:(?:my|the) )?(?:habit )?(?:(.+?) )?(?:on )?(?:(this|next) )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/i);
+    if (restoreWeekday) {
+      const target = unquote(restoreWeekday[1] ?? "it");
+      const weekday = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(restoreWeekday[3].toLowerCase());
+      const occurrenceDate = resolveWeekdayDate(new Date(), weekday, restoreWeekday[2]?.toLowerCase() === "next");
+      return target && target.length <= 200 ? { kind: "restoreOccurrence", target, occurrenceDate: occurrenceDate.toISOString() } : null;
+    }
+    const restore = command.match(/^restore (?:(?:my|the) )?(?:habit )?(.+?)(?: for today| today)?$/i) ??
+      command.match(/^undo skip(?: for)? (?:(?:my|the) )?(?:habit )?(.+?)(?: for today| today)?$/i);
+    if (restore) {
+      const target = unquote(restore[1]);
+      return target && target.length <= 200 ? { kind: "restoreOccurrence", target } : null;
+    }
+    return null;
+  }
+  const backlog = command.match(/^(?:put|drop|save)\s+(.+?)\s+(?:in|into|on)\s+(?:my\s+)?backlog$/i);
+  if (backlog) {
+    const title = unquote(backlog[1]);
+    return title && title.length <= 200 ? { kind: "create", title, list: "backlog" } : null;
+  }
   const create = command.match(/^(?:add|create|new)\s+(?:(?:a\s+)?(?:task|quest)(?:\s+(?:called|named))?\s+)?(.+?)(?:\s+(?:for\s+(today|tomorrow)|to\s+(?:my\s+|the\s+)?(backlog)))?$/i);
   if (create) {
     const title = unquote(create[1]);
     if (/^(?:a )?(?:task|quest)$/i.test(title) || !title || title.length > 200) return null;
     return { kind: "create", title, list: create[3] ? "backlog" : create[2]?.toLowerCase() === "tomorrow" ? "tomorrow" : "today" };
   }
-  const reminder = command.match(/^(?:remind me to|i need to remember to) (.+?)(?: (today|tomorrow))?$/i);
-  if (reminder && !/\b(?:at \d|next (?:week|month)|on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i.test(reminder[1])) {
-    const title = unquote(reminder[1]);
-    return title && title.length <= 200 ? { kind: "create", title, list: reminder[2]?.toLowerCase() === "tomorrow" ? "tomorrow" : "today" } : null;
-  }
   const move = command.match(/^put (.+?) off(?: (?:to|until|for))? (today|tomorrow)$/i) ??
     command.match(/^push (.+?) back(?: (?:to|until|for))? (today|tomorrow)$/i) ??
+    command.match(/^(?:move|reschedule|push|shift)\s+(.+?)\s+(?:to|until|for)\s+(today|tomorrow)$/i) ??
     command.match(/^(?:move|reschedule|push|put off|bump|save) (.+?)(?: (?:to|until|for))? (today|tomorrow)$/i) ??
     command.match(/^let['’]s do (.+) (today|tomorrow) instead$/i);
   if (move) return { kind: "move", target: unquote(move[1]), day: move[2].toLowerCase() as Day };
@@ -79,8 +312,15 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   }
   const undo = command.match(/^undo completion (?:of|for) (.+)$/i);
   if (undo) return { kind: "undo", target: unquote(undo[1]) };
-  const complete = command.match(/^(?:complete (.+)|mark (.+) (?:as )?(?:done|complete)|(?:check|tick) (.+) off|(?:i finished|i['’]m done with) (.+))$/i);
-  if (complete) return { kind: "complete", target: unquote(complete[1] ?? complete[2] ?? complete[3] ?? complete[4]) };
+  const details = command.match(/^(?:show|view|open) details(?: for| of)? (.+)$/i) ??
+    command.match(/^tell me more about (.+)$/i) ?? command.match(/^what are the details (?:for|of) (.+)$/i) ??
+    command.match(/^describe (.+)$/i);
+  if (details) {
+    const target = unquote(details[1]);
+    return target && !/^(?:for|of)$/i.test(target) && target.length <= 200 ? { kind: "details", target } : null;
+  }
+  const complete = command.match(/^(?:complete (.+)|mark (.+) (?:as )?(?:done|complete)|(?:check|tick) (.+) off|(?:i finished|i wrapped up|i['’]m done with|i got) (.+?)(?: done)?|finish (.+))$/i);
+  if (complete) return { kind: "complete", target: unquote(complete[1] ?? complete[2] ?? complete[3] ?? complete[4] ?? complete[5]) };
   const deletion = command.match(/^(?:delete|remove) (.+)$/i);
   return deletion ? { kind: "delete", target: unquote(deletion[1]) } : null;
 }
@@ -93,5 +333,7 @@ export function taskReference(text: string) {
   if (/^(?:(?:the )?first(?: one)?|(?:option|number) (?:1|one))$/.test(value)) return 0;
   if (/^(?:(?:the )?second(?: one)?|(?:option|number) (?:2|two))$/.test(value)) return 1;
   if (/^(?:(?:the )?third(?: one)?|(?:option|number) (?:3|three))$/.test(value)) return 2;
+  if (/^(?:(?:the )?fourth(?: one)?|(?:option|number) (?:4|four))$/.test(value)) return 3;
+  if (/^(?:(?:the )?fifth(?: one)?|(?:option|number) (?:5|five))$/.test(value)) return 4;
   return null;
 }

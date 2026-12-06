@@ -1,5 +1,7 @@
 import { TaskDomainError, type CreateTaskInput } from "../services/taskService";
 
+export const MAX_TIMETABLE_PERIODS = 60;
+
 const timestamp = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::00)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function periodDate(value: unknown) {
@@ -16,8 +18,8 @@ function periodDate(value: unknown) {
 }
 
 export function timetableTasks(items: unknown): CreateTaskInput[] {
-  if (!Array.isArray(items) || items.length < 1 || items.length > 60) {
-    throw new TaskDomainError("Choose between 1 and 60 timetable periods.");
+  if (!Array.isArray(items) || items.length < 1 || items.length > MAX_TIMETABLE_PERIODS) {
+    throw new TaskDomainError(`Choose between 1 and ${MAX_TIMETABLE_PERIODS} timetable periods.`);
   }
   const periods = items.map((item: unknown) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) throw new TaskDomainError("Invalid timetable period.");

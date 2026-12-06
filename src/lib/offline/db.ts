@@ -2,7 +2,8 @@
 
 export interface OutboxMutation {
   clientMutationId: string;
-  operation: "CREATE_TASK" | "UPDATE_TASK" | "DELETE_TASK" | "COMPLETE_TASK" | "UNCOMPLETE_TASK";
+  operation: "CREATE_TASK" | "UPDATE_TASK" | "DELETE_TASK" | "COMPLETE_TASK" | "UNCOMPLETE_TASK" |
+    "SKIP_HABIT_OCCURRENCE" | "RESTORE_HABIT_OCCURRENCE";
   entityType: "TASK";
   entityId?: string;
   payload: Record<string, unknown>;

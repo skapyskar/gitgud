@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Timer, ChevronDown, ChevronRight, Repeat, Clock, AlarmClock, X, Plus, Check } from "lucide-react";
 import type { Task } from "../../../../prisma/generated/client";
@@ -8,7 +8,7 @@ import { Panel, HudButton, ConfirmModal, Modal, ModalTitle, TierBadge, TIER_STYL
 import { useRewards } from "../../components/RewardLayer";
 import ScheduleTaskModal, { ScheduleValues } from "./ScheduleTaskModal";
 import TaskTimer from "./TaskTimer";
-import { completeTask, createTask, deleteTask, uncompleteTask, updateTask } from "./taskApi";
+import { completeTask, createTask, deleteTask, setHabitOccurrenceSkipped, uncompleteTask, updateTask } from "./taskApi";
 import { tierBaseXP } from "@/lib/gamification";
 import { dayKey, dayStart, todayAt, todayDayIndex, taskPeriodLabel } from "@/lib/dates";
 import { CopyTaskButton, PasteTaskControl } from "./TaskClipboardControls";
@@ -46,7 +46,6 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
   const [deleting, setDeleting] = useState<BoardItem | null>(null);
   const [confirmDuration, setConfirmDuration] = useState<{ item: BoardItem; minutes: number } | null>(null);
   const [timerFor, setTimerFor] = useState<BoardItem | null>(null);
-  const [dismissed, setDismissed] = useState<string[]>([]);
   const [showCompleted, setShowCompleted] = useState(false);
   const [showOverdue, setShowOverdue] = useState(true);
   const tempIdRef = useRef(0);
@@ -57,25 +56,6 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
     setPrevDaily(dailyTasks);
     setTasks(dailyTasks);
   }
-
-  // Per-day "skip habit" list; old days' keys are cleaned up as we go.
-  const todayStorageKey = `gg-dismissed-${dayKey()}`;
-  useEffect(() => {
-    try {
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const key = localStorage.key(i);
-        if (key?.startsWith("gg-dismissed-") && key !== todayStorageKey) {
-          localStorage.removeItem(key);
-        }
-      }
-      // Loading persisted client state after hydration must happen in an
-      // effect — a lazy initializer would mismatch the server-rendered HTML.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDismissed(JSON.parse(localStorage.getItem(todayStorageKey) ?? "[]"));
-    } catch {
-      setDismissed([]);
-    }
-  }, [todayStorageKey]);
 
   const todayK = dayKey();
 
@@ -88,14 +68,13 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
         const days = t.repeatDays?.split(",").map(Number) ?? [];
         return (
           days.includes(todayDayIndex()) &&
-          !instancedTemplates.has(t.id) &&
-          !dismissed.includes(t.id)
+          !instancedTemplates.has(t.id)
         );
       })
       .map((task) => ({ task, isVirtualHabit: true }));
 
     const pendingItems: BoardItem[] = [
-      ...todays.filter((t) => !t.isCompleted).map((task) => ({ task, isVirtualHabit: false })),
+      ...todays.filter((t) => !t.isCompleted && !t.isSkipped).map((task) => ({ task, isVirtualHabit: false })),
       ...habitItems,
     ].sort((a, b) => {
       // Weekly timetable references and deadlines can be anchored to a different date.
@@ -118,7 +97,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
         (t) => t.scheduledDate && dayKey(new Date(t.scheduledDate)) < todayK && !t.isCompleted
       ),
     };
-  }, [tasks, weeklyTemplates, dismissed, todayK]);
+  }, [tasks, weeklyTemplates, todayK]);
 
   /* ── Actions ── */
 
@@ -143,6 +122,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
       repeatDays: null,
       templateId: null,
       isCompleted: false,
+      isSkipped: false,
       completedAt: null,
       version: 1,
       basePoints: 10,
@@ -253,9 +233,15 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
     setDeleting(null);
 
     if (isVirtualHabit) {
-      const next = [...dismissed, task.id];
-      setDismissed(next);
-      localStorage.setItem(todayStorageKey, JSON.stringify(next));
+      const instanceId = `local_${crypto.randomUUID()}`;
+      const skippedInstance = { ...task, id: instanceId, type: "DAILY", templateId: task.id,
+        plannedDate: dayStart(), scheduledDate: dayStart(), isSkipped: true,
+        isCompleted: false, completedFrequency: 0 } as Task;
+      const prev = tasks;
+      setTasks(current => [skippedInstance, ...current]);
+      const result = await setHabitOccurrenceSkipped({ taskId: task.id, instanceId, skipped: true });
+      if (result?.success) router.refresh();
+      else setTasks(prev);
       return;
     }
 
@@ -593,8 +579,8 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
           body={
             deleting.isVirtualHabit ? (
               <>
-                <span className="text-ink font-medium">{deleting.task.title}</span> will be hidden
-                from today&apos;s board. The weekly habit stays intact.
+                <span className="text-ink font-medium">{deleting.task.title}</span> will be skipped
+                for today. The weekly habit stays intact and can be restored from Habits.
               </>
             ) : (
               <>

@@ -14,6 +14,8 @@ import VoiceAssistantDock from "./VoiceAssistantDock";
 import StatsPanel from "./StatsPanel";
 import { Modal, ModalTitle } from "../../components/ui";
 import { getOfflineSnapshot, hydrateLocalSnapshot } from "@/lib/offline/syncEngine";
+import { dispatchAudioCommand, parseAudioCommand } from "@/lib/assistant/audioCommands";
+import { runAssistantRuleCommand } from "@/lib/assistant/ruleCommands";
 
 const phoneQuery = "(max-width: 767px)";
 function subscribeToWidth(listener: () => void) {
@@ -45,6 +47,7 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
   const searchParams = useSearchParams();
   const [activePage, setActivePage] = useState<0 | 1 | 2 | 3>(0);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [assistantOpenRequest, setAssistantOpenRequest] = useState(0);
   const [progress, setProgress] = useState<{ userId: string; xp: number; streakDays: number; dayLogs: DayLog[] } | null>(null);
   const [hydratedDaily, setHydratedDaily] = useState<Task[]>(dailyTasks);
   const [hydratedBacklog, setHydratedBacklog] = useState<Task[]>(backlogTasks);
@@ -149,7 +152,22 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
   return (
     <FlashToastProvider>
       <main className="desktop-workspace field-workspace">
-        <VoiceAssistantDock userId={user.id} activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : activePage === 2 ? "dump" : "fam"} />
+        <VoiceAssistantDock key={user.id} userId={user.id} activeScreen={activePage === 0 ? "overview" : activePage === 1 ? "habits" : activePage === 2 ? "dump" : "fam"}
+          runLocal={async phrase => {
+            const audioCommand = parseAudioCommand(phrase);
+            return audioCommand ? dispatchAudioCommand(audioCommand) : await runAssistantRuleCommand(user.id, phrase);
+          }}
+          openRequest={assistantOpenRequest} onNavigate={destination => {
+            if (destination === "today") { setShowAnalysis(false); scrollToRef(dashRef); return "Opened Today."; }
+            if (destination === "tasks" || destination === "habits") { setShowAnalysis(false); scrollToRef(grindRef); return `Opened ${destination === "tasks" ? "Tasks" : "Habits"}.`; }
+            if (destination === "backlog") { setShowAnalysis(false); scrollToRef(dumpRef); return "Opened Backlog."; }
+            if (destination === "fam") { setShowAnalysis(false); scrollToRef(famRef); return "Opened Fam."; }
+            if (destination === "analysis") { setShowAnalysis(true); return "Opened Analysis."; }
+            if (destination === "assistant") { setAssistantOpenRequest(value => value + 1); return "Opening the assistant chat."; }
+            return destination === "focus"
+              ? "The Focus page is available in the mobile app."
+              : "Settings are available from the account menu in the mobile app.";
+          }} />
         {showAnalysis && <Modal wide onClose={() => setShowAnalysis(false)}>
           <ModalTitle>Analysis</ModalTitle>
           <button className="chip r-md my-2 px-3 py-1" onClick={() => setShowAnalysis(false)}>Close analysis</button>

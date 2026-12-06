@@ -1,17 +1,21 @@
 "use client";
 
-import { COMMAND_HELP, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
-import { dayKey, dayStart } from "@/lib/dates";
+import { COMMAND_HELP, resolveWeekdayDate, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
+import { dayKey, dayStart, daysBetween } from "@/lib/dates";
 import { levelProgress } from "@/lib/gamification";
-import { getOfflineSnapshot } from "@/lib/offline/syncEngine";
-import { completeTask, createTask, deleteTask, getActiveOfflineUserId, uncompleteTask, updateTask } from "./taskApi";
+import { formatPendingSyncSummary } from "@/lib/assistant/syncStatus";
+import { formatOfflineTaskDetails, formatTaskScheduleDetails, searchOfflineTasks } from "@/lib/assistant/localTaskSearch";
+import { describeLocalMutation } from "@/lib/assistant/mutationOutcome";
+import { getOfflineSnapshot, getSyncStatus } from "@/lib/offline/syncEngine";
+import { getOutbox } from "@/lib/offline/db";
+import { completeTask, createTask, deleteTask, getActiveOfflineUserId, setHabitOccurrenceSkipped, uncompleteTask, updateTask } from "./taskApi";
 
 export type DeleteProposal = { taskId: string; title: string; version: number; expiresAt: number };
 export type TaskChoice = { taskId: string; title: string; label: string; version: number };
 export type FollowUpOffer = { label: string; command: LocalCommand };
 type Reply = { text: string; deleteProposal?: DeleteProposal; taskId?: string; choices?: TaskChoice[]; command?: TaskCommand;
   offer?: FollowUpOffer; reason?: string };
-type TaskRecord = Record<string, unknown> & { id: string; title: string; version: number };
+type TaskRecord = Record<string, unknown> & { id: string; title: string; version: number; venue?: unknown; plannedStartTime?: unknown; plannedEndTime?: unknown };
 
 function isTask(row: Record<string, unknown>): row is TaskRecord {
   return typeof row.id === "string" && typeof row.title === "string" && typeof row.version === "number";
@@ -49,6 +53,12 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
   const tasks = snapshot.tasks.filter(isTask);
   const templateInstances = new Set(tasks.filter(task => dateKey(task.scheduledDate) === today).map(task => task.templateId));
   const activeTasks = tasks.filter(task => task.type !== "WEEKLY" || !templateInstances.has(task.id));
+  if (command.kind === "syncStatus") {
+    const [status, outbox] = await Promise.all([getSyncStatus(userId), getOutbox(userId)]);
+    const text = formatPendingSyncSummary(outbox, tasks);
+    return { text: outbox.length === 0 && status.state !== "synced" ?
+      `There are no queued task changes. Sync status: ${status.state.replaceAll("_", " ")}.` : text };
+  }
   if (command.kind === "progress") {
     const xp = Number(snapshot.userProfile.xp ?? 0);
     const progress = levelProgress(xp);
@@ -70,11 +80,14 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
       reason: `I look at overdue work first, then priority and deadlines. “${next.title}” came out on top.` };
   }
   if (command.kind === "list") {
-    const date = command.list === "tomorrow" ? tomorrow : now;
+    const date = command.list === "tomorrow" ? tomorrow : new Date(now);
+    if (command.list === "weekday") {
+      date.setTime(resolveWeekdayDate(date, command.weekday, command.nextWeek).getTime());
+    }
     const listedDay = dayKey(date);
     const listedTemplates = new Set(tasks.filter(task => dateKey(task.scheduledDate) === listedDay).map(task => task.templateId));
     const pending = tasks.filter(task => task.isCompleted !== true && (task.type !== "WEEKLY" || !listedTemplates.has(task.id)));
-    const matches = pending.filter(task => {
+    const matches = command.list === "habits" ? tasks.filter(task => task.type === "WEEKLY" && task.isCompleted !== true) : pending.filter(task => {
       if (command.list === "all") return true;
       if (command.list === "backlog") return task.type === "BACKLOG";
       const scheduled = dateKey(task.scheduledDate);
@@ -85,23 +98,49 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
       return task.type === "WEEKLY" ? String(task.repeatDays ?? "").split(",").includes(String(date.getDay())) :
         scheduled === listedDay || dateKey(task.deadline) === listedDay || dateKey(task.deadlineTime) === listedDay;
     });
-    if (!matches.length) return { text: "You’re clear here. Want to check another day or your backlog?" };
+    const dayLabel = command.list === "weekday" ?
+      `${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][command.weekday]}${command.nextWeek ? " next week" : ""}` :
+      command.list === "tomorrow" ? "tomorrow" : command.list === "today" ? "today" : null;
+    if (!matches.length) return { text: dayLabel ? `You’re clear for ${dayLabel}. Want to check another day or your backlog?` : "You’re clear here. Want to check another day or your backlog?" };
     const names = matches.slice(0, 8).map(task => {
       const progress = Number(task.frequency ?? 1) > 1 ? ` (${Number(task.completedFrequency ?? 0)}/${task.frequency})` : "";
-      return `• ${task.title}${progress}`;
+      const details = formatTaskScheduleDetails(task);
+      return `• ${task.title}${progress}${details ? ` · ${details}` : ""}`;
     });
     if (matches.length > names.length) names.push(`Plus ${matches.length - names.length} more in Tasks.`);
-    const intro = matches.length === 1 ? "There’s one open task." : `You have ${matches.length} open tasks.`;
+    const intro = dayLabel ? `You have ${matches.length} open ${matches.length === 1 ? "task" : "tasks"} for ${dayLabel}.` :
+      matches.length === 1 ? "There’s one open task." : `You have ${matches.length} open tasks.`;
     return { text: [intro, ...names].join("\n"), ...(matches.length === 1 && { taskId: matches[0].id }) };
+  }
+  if (command.kind === "search") {
+    const result = searchOfflineTasks(tasks, command.query, command.list, {
+      status: command.status, tier: command.tier, category: command.category, sortBy: command.sortBy, referenceDate: now,
+    });
+    if (!result.total) return { text: command.query ?
+      `I couldn't find an open task matching “${command.query}” in ${command.list === "all" ? "your tasks" : `your ${command.list}`}.` :
+      `No tasks match those filters in ${command.list === "all" ? "your tasks" : `your ${command.list}`}.` };
+    const rows = result.matches.map(task => {
+      const details = [task.type === "BACKLOG" ? "Backlog" : task.type === "WEEKLY" ? "Habit" : null,
+        typeof task.tier === "string" ? `Tier ${task.tier}` : null,
+        typeof task.venue === "string" && task.venue.trim() ? task.venue.trim() : null].filter(Boolean);
+      return `• ${task.title}${details.length ? ` · ${details.join(" · ")}` : ""}`;
+    });
+    if (result.total > rows.length) rows.push(`Plus ${result.total - rows.length} more. Narrow your search to see fewer matches.`);
+    const statusLabel = command.status === "completed" ? "completed" : command.status === "all" ? "total" : "open";
+    return { text: [`Found ${result.total} ${statusLabel} ${result.total === 1 ? "task" : "tasks"}${command.sortBy ? `, sorted by ${command.sortBy}` : ""}.`, ...rows].join("\n") };
   }
   if (command.kind === "create") {
     const fields = command.list === "backlog" ? { type: "BACKLOG" } :
-      command.list === "daily habit" ? { type: "WEEKLY", repeatDays: "0,1,2,3,4,5,6" } :
+      command.list === "daily habit" || command.list === "weekly habit" ?
+        { type: "WEEKLY", repeatDays: command.repeatDays ?? "0,1,2,3,4,5,6" } :
       { type: "DAILY", scheduledDate: (command.list === "tomorrow" ? tomorrow : dayStart(now)).toISOString() };
+    const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const destination = command.list === "backlog" ? "to Backlog" :
-      command.list === "daily habit" ? "as a daily habit" : `for ${command.list}`;
+      command.list === "daily habit" ? "as a daily habit" : command.list === "weekly habit" ?
+        `as a habit on ${String(command.repeatDays ?? "").split(",").map(Number).map(day => weekdays[day]).filter(Boolean).join(", ")}` :
+        `for ${command.list}`;
     const result = await createTask({ title: command.title, ...fields });
-    return { text: result?.success ? `Saved “${command.title}” ${destination}.` : reviewSync, taskId: result?.task.id };
+    return { text: describeLocalMutation(result, `Saved “${command.title}” ${destination}.`, reviewSync), taskId: result?.task.id };
   }
   if (!("target" in command)) return { text: COMMAND_HELP };
   const target = normalized(command.target);
@@ -132,6 +171,7 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
   if (progressCommand && task.type === "WEEKLY") {
     task = tasks.find(row => row.templateId === task.id && dateKey(row.scheduledDate) === today) ?? task;
   }
+  if (command.kind === "details") return { text: formatOfflineTaskDetails(task), taskId: task.id };
   if (command.kind === "delete") {
     return { text: `Delete “${task.title}”? Completed progress and its rewards may be removed.`, deleteProposal: {
       taskId: task.id, title: task.title, version: task.version, expiresAt: Date.now() + 5 * 60_000,
@@ -143,7 +183,38 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
     if (task.plannedStartTime || task.plannedEndTime) return { text: "This task has a timed slot. Use the scheduler to move it." };
     const result = await updateTask({ taskId: task.id, expectedVersion: task.version, type: "DAILY",
       scheduledDate: (command.day === "tomorrow" ? tomorrow : dayStart(now)).toISOString() });
-    return { text: result?.success ? `Moved “${task.title}” to ${command.day}.` : reviewSync, taskId: task.id };
+    return { text: describeLocalMutation(result, `Moved “${task.title}” to ${command.day}.`, reviewSync), taskId: task.id };
+  }
+  if (command.kind === "repeat") {
+    if (task.type !== "WEEKLY") return { text: `“${task.title}” is not a recurring habit, so I left it unchanged.` };
+    const result = await updateTask({ taskId: task.id, expectedVersion: task.version, repeatDays: command.repeatDays });
+    const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const days = command.repeatDays.split(",").map(Number).map(day => names[day]).filter(Boolean).join(", ");
+    return { text: describeLocalMutation(result, `Updated “${task.title}” to repeat on ${days}.`, reviewSync), taskId: task.id };
+  }
+  if (command.kind === "skipOccurrence" || command.kind === "restoreOccurrence") {
+    if (task.type !== "WEEKLY") return { text: `“${task.title}” is not a recurring habit, so I left it unchanged.` };
+    const occurrenceDate = command.occurrenceDate ? new Date(command.occurrenceDate) : dayStart(now);
+    const occurrenceDay = dayStart(occurrenceDate);
+    const occurrenceOffset = daysBetween(dayStart(now), occurrenceDay);
+    if (!Number.isFinite(occurrenceDate.getTime()) || occurrenceOffset < 0 || occurrenceOffset > 90) {
+      return { text: `Choose a scheduled occurrence within the next 90 days.` };
+    }
+    if (!String(task.repeatDays ?? "").split(",").includes(String(occurrenceDay.getDay()))) {
+      return { text: `“${task.title}” is not scheduled for that date.` };
+    }
+    const occurrenceKey = dayKey(occurrenceDay);
+    const occurrence = tasks.find(row => row.templateId === task.id && dateKey(row.scheduledDate) === occurrenceKey);
+    const skipping = command.kind === "skipOccurrence";
+    const occurrenceLabel = occurrenceDay.toLocaleDateString();
+    if (skipping && occurrence?.isCompleted === true) return { text: `“${task.title}” is already completed on ${occurrenceLabel}.` };
+    if (skipping && Number(occurrence?.completedFrequency ?? 0) > 0) return { text: `“${task.title}” has progress on ${occurrenceLabel}, so I left it unchanged.` };
+    if (!skipping && occurrence?.isSkipped !== true) return { text: `“${task.title}” has no skipped occurrence to restore on ${occurrenceLabel}.` };
+    const instanceId = skipping ? `local_${crypto.randomUUID()}` : String(occurrence!.id);
+    const result = await setHabitOccurrenceSkipped({ taskId: task.id, instanceId, skipped: skipping, occurrenceDate: occurrenceDay });
+    return { text: describeLocalMutation(result, skipping ?
+      `Skipped “${task.title}” for ${occurrenceDay.toLocaleDateString()}. The weekly habit itself is unchanged.` :
+      `Restored “${task.title}” for ${occurrenceDay.toLocaleDateString()}.`, reviewSync), taskId: skipping ? instanceId : occurrence!.id };
   }
   if (command.kind === "rename" || command.kind === "prioritize") {
     if (command.kind === "rename" && (!command.title || command.title.length > 200)) {
@@ -153,12 +224,12 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
     const result = await updateTask({ taskId: task.id, expectedVersion: task.version, ...fields });
     const text = command.kind === "rename" ? `Renamed “${task.title}” to “${command.title}”.` :
       `Set “${task.title}” to tier ${command.tier}.`;
-    return { text: result?.success ? text : reviewSync, taskId: task.id };
+    return { text: describeLocalMutation(result, text, reviewSync), taskId: task.id };
   }
   if (command.kind === "undo") {
     if (Number(task.completedFrequency ?? 0) < 1) return { text: "This task has no logged progress to undo." };
     const result = await uncompleteTask(task.id, 1, task.version);
-    return { text: result?.success ? `Undid one completion for “${task.title}”.` : reviewSync, taskId: task.id };
+    return { text: describeLocalMutation(result, `Undid one completion for “${task.title}”.`, reviewSync), taskId: task.id };
   }
   if (task.isCompleted === true) return { text: "This task is already complete." };
   if (task.type === "WEEKLY" && !String(task.repeatDays ?? "").split(",").includes(String(now.getDay()))) {
@@ -167,7 +238,7 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
   const durationMet = Number(task.allocatedDuration ?? 0) > 0 &&
     window.confirm(`Did you spend at least ${task.allocatedDuration} minutes on “${task.title}”?`);
   const result = await completeTask({ taskId: task.id, durationMet, expectedVersion: task.version });
-  return { text: result?.success ? `Logged one completion for “${task.title}”.` : reviewSync, taskId: task.id };
+  return { text: describeLocalMutation(result, `Logged one completion for “${task.title}”.`, reviewSync), taskId: task.id };
 }
 
 export async function approveLocalDelete(userId: string, proposal: DeleteProposal): Promise<string> {
@@ -178,5 +249,5 @@ export async function approveLocalDelete(userId: string, proposal: DeleteProposa
   const task = snapshot.tasks.find(row => row.id === proposal.taskId);
   if (!task || task.version !== proposal.version || task.title !== proposal.title) return "That task changed. Ask again.";
   const result = await deleteTask(proposal.taskId, proposal.version);
-  return result?.success ? `Deleted “${proposal.title}”.` : reviewSync;
+  return describeLocalMutation(result, `Deleted “${proposal.title}”.`, reviewSync);
 }

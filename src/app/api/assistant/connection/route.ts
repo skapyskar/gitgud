@@ -22,8 +22,11 @@ export async function GET(req: Request) {
   const userId = await authorize(req);
   if (typeof userId !== "string") return userId;
   try {
-    const connection = await prisma.assistantConnection.findUnique({ where: { userId }, select: { model: true } });
-    return json({ connected: !!connection, model: connection?.model ?? null });
+    const [connection, settings] = await Promise.all([
+      prisma.assistantConnection.findUnique({ where: { userId }, select: { model: true } }),
+      prisma.assistantSettings.findUnique({ where: { userId }, select: { onlineEnabled: true } }),
+    ]);
+    return json({ connected: !!connection, model: connection?.model ?? null, enabled: settings?.onlineEnabled ?? false });
   } catch {
     return unavailable();
   }
@@ -61,7 +64,33 @@ export async function PUT(req: Request) {
         update: { encryptedKey, model },
       });
     }
-    return json({ connected: true, model });
+    const settings = await prisma.assistantSettings.findUnique({ where: { userId }, select: { onlineEnabled: true } });
+    return json({ connected: true, model, enabled: settings?.onlineEnabled ?? false });
+  } catch {
+    return unavailable();
+  }
+}
+
+export async function PATCH(req: Request) {
+  const userId = await authorize(req);
+  if (typeof userId !== "string") return userId;
+  if (!checkRateLimit(`assistant-settings:${userId}`, 20, 60_000).allowed) {
+    return json({ error: "Too many settings changes. Try again shortly." }, 429);
+  }
+  const body = await req.json().catch(() => null);
+  if (typeof body?.enabled !== "boolean") return json({ error: "Choose whether online AI is enabled." }, 400);
+  try {
+    if (body.enabled) {
+      const connection = await prisma.assistantConnection.findUnique({ where: { userId }, select: { userId: true } });
+      if (!connection) return json({ error: "Connect an OpenRouter API key before enabling online AI." }, 409);
+    }
+    const settings = await prisma.assistantSettings.upsert({
+      where: { userId },
+      create: { userId, onlineEnabled: body.enabled },
+      update: { onlineEnabled: body.enabled },
+      select: { onlineEnabled: true },
+    });
+    return json({ enabled: settings.onlineEnabled });
   } catch {
     return unavailable();
   }
@@ -71,8 +100,11 @@ export async function DELETE(req: Request) {
   const userId = await authorize(req);
   if (typeof userId !== "string") return userId;
   try {
-    await prisma.assistantConnection.deleteMany({ where: { userId } });
-    return json({ connected: false, model: null });
+    await prisma.$transaction([
+      prisma.assistantConnection.deleteMany({ where: { userId } }),
+      prisma.assistantSettings.updateMany({ where: { userId }, data: { onlineEnabled: false } }),
+    ]);
+    return json({ connected: false, model: null, enabled: false });
   } catch {
     return unavailable();
   }

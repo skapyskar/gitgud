@@ -1,6 +1,8 @@
 import { useEffect, useState, type ComponentProps, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
 import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { createRoot } from "react-dom/client";
 import MobileDashboard from "./Dashboard";
 import RewardProvider from "../src/app/components/RewardLayer";
@@ -8,6 +10,8 @@ import ThemeProvider from "../src/app/components/theme";
 import Mascot from "../src/app/components/Mascot";
 import { getOfflineSnapshot, synchronizeNow } from "../src/lib/offline/syncEngine";
 import { activeKey, cancelGoogleSignIn, checkMobileBackend, installMobileTransport, openGoogleSignIn, finishGoogleSignIn, signOut } from "./platform";
+import { reminderDeviceId, snoozeDeviceReminder } from "../src/lib/assistant/reminderDevice";
+import { cancelStaleRuleNotifications, deliverRuleNotices, supportsAssistantRuleNotifications, synchronizeScheduledRule } from "../src/lib/assistant/ruleDevice";
 
 installMobileTransport();
 type Dashboard = ComponentProps<typeof MobileDashboard>;
@@ -30,6 +34,64 @@ function MobileApp() {
   const [busy, setBusy] = useState<"password" | "google" | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    if (!account || !dashboard || !navigator.onLine) return;
+    let active = true;
+    let inFlight = false;
+    let rerun = false;
+    const runSync = async () => {
+      try {
+        const response = await fetch("/api/assistant/rules", { headers: { "X-GitGud-Account": account }, cache: "no-store" });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(data?.rules) || !active) return;
+        const scheduledTriggers = ["DAY_START", "DAY_END", "WEEK_REVIEW"];
+        const activeIds = new Set<string>(data.rules.filter((rule: { id: string; triggerType: string; enabled: boolean; expiresAt: string | null }) =>
+          rule.enabled && (!rule.expiresAt || new Date(rule.expiresAt).getTime() > Date.now())).map((rule: { id: string }) => rule.id));
+        await cancelStaleRuleNotifications(account, activeIds);
+        for (const rule of data.rules) {
+          if (!scheduledTriggers.includes(rule.triggerType)) continue;
+          const result = await synchronizeScheduledRule({ id: rule.id, accountId: account, triggerType: rule.triggerType as "DAY_START" | "DAY_END" | "WEEK_REVIEW", title: rule.notificationTitle,
+            body: rule.notificationBody, triggerTime: rule.triggerTime, weekdays: rule.weekdays,
+            timeZone: rule.timeZone, quietHoursStart: rule.quietHoursStart, quietHoursEnd: rule.quietHoursEnd,
+            enabled: rule.enabled, expiresAt: rule.expiresAt });
+          window.dispatchEvent(new CustomEvent("gitgud:assistant-rule-schedule-status", { detail: {
+            ruleId: rule.id, ok: result.ok, message: result.error ?? "Device schedule reconciled.",
+          } }));
+        }
+      } catch { /* Rules are refreshed when the app resumes or becomes online. */ }
+    };
+    const syncRules = async () => {
+      if (inFlight) { rerun = true; return; }
+      inFlight = true;
+      try { do { rerun = false; await runSync(); } while (active && rerun); }
+      finally { inFlight = false; }
+    };
+    const resume = App.addListener("appStateChange", state => { if (state.isActive) void syncRules(); });
+    const online = () => { void syncRules(); };
+    const updated = () => { void syncRules(); };
+    window.addEventListener("online", online);
+    window.addEventListener("gitgud:assistant-rules-updated", updated);
+    void syncRules();
+    return () => { active = false; window.removeEventListener("online", online); window.removeEventListener("gitgud:assistant-rules-updated", updated); void resume.then(handle => handle.remove()); };
+  }, [account, dashboard]);
+
+  useEffect(() => {
+    if (!account || !dashboard || !supportsAssistantRuleNotifications()) return;
+    const listener = LocalNotifications.addListener("localNotificationReceived", notification => {
+      const extra = notification.extra && typeof notification.extra === "object" ? notification.extra as Record<string, unknown> : {};
+      if (typeof extra.skarRuleId !== "string" || typeof extra.day !== "number" || typeof extra.skarTriggerType !== "string") return;
+      const date = new Date();
+      const eventKey = typeof extra.skarEventKey === "string" ? extra.skarEventKey : "";
+      if (!eventKey || !["DAY_START", "DAY_END", "WEEK_REVIEW"].includes(extra.skarTriggerType)) return;
+      void fetch("/api/assistant/rules/events", { method: "POST", headers: {
+        "Content-Type": "application/json", "X-GitGud-Account": account,
+      }, body: JSON.stringify({ triggerType: extra.skarTriggerType, eventKey, occurredAt: date.toISOString(), source: "local_delivery" }) })
+        .then(response => response.json()).then(data => { if (Array.isArray(data?.notifications)) return deliverRuleNotices(data.notifications, account); })
+        .catch(() => {});
+    });
+    return () => { void listener.then(handle => handle.remove()); };
+  }, [account, dashboard]);
 
   useEffect(() => {
     if (!account || reauth) return;
@@ -96,6 +158,68 @@ function MobileApp() {
     void App.getLaunchUrl().then(launch => { if (active && launch?.url) void receive(launch.url); });
     return () => { active = false; void listener.then(handle => handle.remove()); };
   }, []);
+
+  useEffect(() => {
+    if (!account || !Capacitor.isNativePlatform()) return;
+    let active = true;
+    const queueKey = `gitgud:reminder-actions:${account}`;
+    const readQueue = (): Array<{ key: string; payload: Record<string, unknown> }> => {
+      try {
+        const value: unknown = JSON.parse(localStorage.getItem(queueKey) ?? "[]");
+        return Array.isArray(value) ? value.flatMap(item => {
+          if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+          const row = item as Record<string, unknown>;
+          return typeof row.key === "string" && row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+            ? [{ key: row.key, payload: row.payload as Record<string, unknown> }] : [];
+        }).slice(-50) : [];
+      } catch { return []; }
+    };
+    let flushing = false;
+    const flushQueue = async () => {
+      if (flushing) return;
+      flushing = true;
+      try {
+        const queue = readQueue();
+        const completed = new Set<string>();
+        for (const { key, payload } of queue) {
+          try {
+            const response = await fetch(`/api/assistant/reminders/${encodeURIComponent(String(payload.reminderId ?? ""))}/delivery`, {
+              method: "POST", headers: { "Content-Type": "application/json", "X-GitGud-Account": account }, body: JSON.stringify(payload),
+            });
+            if (response.ok || response.status === 404) completed.add(key);
+          } catch { /* retained for the next online/resume attempt */ }
+        }
+        if (active) localStorage.setItem(queueKey, JSON.stringify(readQueue().filter(item => !completed.has(item.key)).slice(-50)));
+      } finally {
+        flushing = false;
+      }
+    };
+    const listener = LocalNotifications.addListener("localNotificationActionPerformed", event => {
+      void (async () => {
+        const extra = event.notification.extra && typeof event.notification.extra === "object" ? event.notification.extra as Record<string, unknown> : {};
+        if (typeof extra.reminderId !== "string" || !Number.isSafeInteger(event.notification.id)) return;
+        const action = event.actionId === "snooze-10m" ? "snoozed" : event.actionId === "dismiss" ? "dismissed" : "opened";
+        const snoozedUntil = action === "snoozed" ? new Date(Date.now() + 10 * 60_000).toISOString() : undefined;
+        if (snoozedUntil) {
+          const snoozeId = Number(extra.snoozeNotificationId);
+          const scheduled = await snoozeDeviceReminder({ reminderId: extra.reminderId, title: event.notification.body,
+            notificationId: snoozeId, snoozedUntil });
+          if (!scheduled) return;
+        }
+        const receipt = { deviceId: reminderDeviceId(), notificationId: event.notification.id, action,
+          actionAt: new Date().toISOString(), ...(snoozedUntil && { snoozedUntil }) };
+        const queued = readQueue();
+        localStorage.setItem(queueKey, JSON.stringify([...queued, { key: crypto.randomUUID(), payload: { reminderId: extra.reminderId, ...receipt } }].slice(-50)));
+        await flushQueue();
+      })().catch(() => {});
+    });
+    const online = () => { void flushQueue(); };
+    const resumeListener = App.addListener("appStateChange", state => { if (state.isActive) void flushQueue(); });
+    window.addEventListener("online", online);
+    void flushQueue();
+    return () => { active = false; window.removeEventListener("online", online);
+      void listener.then(handle => handle.remove()); void resumeListener.then(handle => handle.remove()); };
+  }, [account]);
 
   async function googleLogin() {
     setError("");

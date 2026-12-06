@@ -3,12 +3,12 @@
 import React, { useMemo, useRef, useState } from "react";
 import DailyBoard from "./DailyBoard";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Lightbulb, X } from "lucide-react";
+import { CheckCircle2, Lightbulb, SkipForward, X } from "lucide-react";
 import type { Task } from "../../../../prisma/generated/client";
 import type { TaskTier } from "../../../../prisma/generated/enums";
 import { ConfirmModal, HudButton, inputCls } from "../../components/ui";
 import { useRewards } from "../../components/RewardLayer";
-import { completeTask, createTask, deleteTask, uncompleteTask, updateTask } from "./taskApi";
+import { completeTask, createTask, deleteTask, setHabitOccurrenceSkipped, uncompleteTask, updateTask } from "./taskApi";
 import { tierBaseXP } from "@/lib/gamification";
 import { compareHabitSchedule, dayKey, dayStart, habitWeekdayLabel, taskPeriodLabel } from "@/lib/dates";
 import { CopyTaskButton, PasteTaskControl } from "./TaskClipboardControls";
@@ -114,9 +114,10 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
         else break;
       }
 
-      return { habit, dots, doneToday, streak };
+      const occurrence = instances.find((task) => task.templateId === habit.id && task.scheduledDate && dayKey(new Date(task.scheduledDate)) === todayK);
+      return { habit, dots, doneToday, skippedToday: occurrence?.isSkipped === true, streak };
     });
-  }, [templates, completedDays, week, todayK]);
+  }, [templates, instances, completedDays, week, todayK]);
 
   const habitsDoneToday = habitRows.filter((h) => h.doneToday).length;
 
@@ -155,6 +156,29 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
       }
     }
     setBusyIds((cur) => cur.filter((id) => id !== habit.id));
+  };
+
+  const toggleHabitSkip = async (habit: Task, skipped: boolean) => {
+    if (busyIds.includes(habit.id)) return;
+    const occurrence = todayInstanceOf(habit.id);
+    if (skipped && occurrence?.isCompleted) return;
+    if (!skipped && occurrence?.isSkipped !== true) return;
+    const instanceId = skipped ? `local_${crypto.randomUUID()}` : occurrence!.id;
+    const previous = instances;
+    setBusyIds(current => [...current, habit.id]);
+    setInstances(current => skipped
+      ? [...current, { ...habit, id: instanceId, type: "DAILY", templateId: habit.id, scheduledDate: dayStart(),
+          plannedDate: dayStart(), isSkipped: true, isCompleted: false, completedFrequency: 0 } as Task]
+      : current.map(task => task.id === occurrence!.id ? { ...task, isSkipped: false } : task));
+    try {
+      const result = await setHabitOccurrenceSkipped({ taskId: habit.id, instanceId, skipped });
+      if (!result?.success) setInstances(previous);
+      else router.refresh();
+    } catch {
+      setInstances(previous);
+    } finally {
+      setBusyIds(current => current.filter(id => id !== habit.id));
+    }
   };
 
   const addHabit = async () => {
@@ -315,11 +339,11 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
             {habitRows.length === 0 ? (
               <p className="text-sm text-ink3 py-4">No habits yet — forge one below.</p>
             ) : (
-              habitRows.map(({ habit, dots, doneToday, streak }) => (
+              habitRows.map(({ habit, dots, doneToday, skippedToday, streak }) => (
                 <div key={habit.id} className="chip chip-hover r-lg flex items-center gap-3.5 px-3.5 py-3">
                   <button
                     onClick={() => toggleHabit(habit, doneToday)}
-                    disabled={busyIds.includes(habit.id) || isTemp(habit.id)}
+                    disabled={busyIds.includes(habit.id) || isTemp(habit.id) || skippedToday}
                     title="Mark today"
                     className="w-[26px] h-[26px] rounded-lg grid place-items-center shrink-0 transition-all disabled:opacity-40"
                     style={{
@@ -336,13 +360,20 @@ export default function TheGrind({ weeklyTemplates, backlogTasks, dailyTasks, gr
                   <div className="flex-1 min-w-0">
                     <div className={`text-sm font-semibold truncate ${doneToday ? "text-ink3 line-through" : "text-ink"}`}>{habit.title}</div>
                     {habit.venue && <div className="text-xs text-ink2 truncate">{habit.venue}</div>}
-                    {habit.repeatDays && <div className="text-xs text-ink2">{habitWeekdayLabel(habit.repeatDays)}</div>}
+                    {habit.repeatDays && <div className="text-xs text-ink2">{skippedToday ? "Skipped today · " : ""}{habitWeekdayLabel(habit.repeatDays)}</div>}
                     {habit.plannedStartTime && habit.plannedEndTime && <div className="text-xs text-ink2">{taskPeriodLabel(habit.plannedStartTime, habit.plannedEndTime)}</div>}
                     <div className="text-[11px] font-semibold mt-0.5">
                       <span className="text-acc">+{tierBaseXP(habit.tier)} XP</span>
                       <span className="text-ink3"> · {streak > 0 ? `${streak} day streak` : "streak broken — restart today"}</span>
                     </div>
                   </div>
+                  <button type="button" onClick={() => void toggleHabitSkip(habit, !skippedToday)}
+                    disabled={busyIds.includes(habit.id) || isTemp(habit.id) || (doneToday && !skippedToday)}
+                    aria-label={skippedToday ? `Restore ${habit.title} today` : `Skip ${habit.title} today`}
+                    title={skippedToday ? "Restore today" : "Skip today"}
+                    className="chip r-md grid size-8 shrink-0 place-items-center text-ink2 disabled:opacity-40">
+                    <SkipForward className="size-4" aria-hidden="true" />
+                  </button>
                   <CopyTaskButton task={habit} />
                   <div className="flex gap-[5px] shrink-0">
                     {dots.map((d) => (

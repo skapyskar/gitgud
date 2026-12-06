@@ -1,0 +1,102 @@
+import library from "../audio-library.json" with { type: "json" };
+import { normalizeUtterance } from "./localCommands";
+
+export type AmbienceKey = keyof typeof library.ambience;
+export type AudioCommand =
+  | { kind: "music"; action: "play" | "pause" | "next" | "previous" | "select" | "status" | "volume" | "seek"; trackIndex?: number; value?: number }
+  | { kind: "music"; action: "shuffle"; enabled: boolean }
+  | { kind: "music"; action: "repeat"; mode: "off" | "one" | "all" }
+  | { kind: "music"; action: "volumeAdjust" | "seekAdjust"; value: number }
+  | { kind: "ambience"; key: AmbienceKey; enabled: boolean };
+
+const ambienceAliases: Record<AmbienceKey, string[]> = {
+  rain: ["rain", "rain sounds", "rain ambience"],
+  fire: ["fire", "fireplace", "fire sounds", "fireplace sounds"],
+  wind: ["wind", "snow wind", "wind sounds", "snow wind sounds"],
+  ocean: ["ocean", "ocean sounds", "ocean ambience", "waves", "wave sounds", "sea"],
+};
+
+function keyForAmbience(value: string): AmbienceKey | null {
+  const normalized = value.replace(/^(?:the|some)\s+/, "").replace(/\s+(?:sounds?|ambience|audio)$/, "").trim();
+  const matches = (Object.entries(ambienceAliases) as Array<[AmbienceKey, string[]]>)
+    .filter(([, aliases]) => aliases.some(alias => alias === value || alias.replace(/\s+(?:sounds?|ambience)$/, "") === normalized));
+  return matches.length === 1 ? matches[0][0] : null;
+}
+
+function trackIndexFor(value: string): number | null {
+  const normalized = value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const matches = library.tracks.flatMap((track, index) => {
+    const name = track.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return name === normalized ? [index] : [];
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/** Parse only complete, unambiguous single-channel audio controls. */
+export function parseAudioCommand(input: string): AudioCommand | null {
+  const phrase = normalizeUtterance(input).toLowerCase();
+  if (!phrase || /\b(?:don't|do not|never|without|except|unless)\b/.test(phrase) ||
+    /\b(?:and then|then|and also|but)\b/.test(phrase)) return null;
+
+  if (/^(?:play|start|resume)(?: the)? music$/.test(phrase)) return { kind: "music", action: "play" };
+  if (/^(?:pause|stop)(?: the)? music$/.test(phrase)) return { kind: "music", action: "pause" };
+  if (/^(?:what(?:'s| is) (?:the )?)?(?:music )?(?:playback )?status$/.test(phrase) || /^(?:is|what is) (?:the )?music playing\??$/.test(phrase)) return { kind: "music", action: "status" };
+  const volume = phrase.match(/^(?:set )?(?:the )?(?:music )?volume (?:to )?(\d{1,3})(?: percent)?$/);
+  if (volume) {
+    const value = Number(volume[1]);
+    if (value <= 100) return { kind: "music", action: "volume", value };
+  }
+  const relativeVolume = phrase.match(/^(?:(?:turn|make) (?:the )?(?:music )?volume|volume) (up|down)(?: by (\d{1,2})(?: percent)?)?$/) ??
+    phrase.match(/^(increase|decrease) (?:the )?(?:music )?volume(?: by (\d{1,2})(?: percent)?)?$/);
+  if (relativeVolume) {
+    const direction = relativeVolume[1] === "up" || relativeVolume[1] === "increase" ? 1 : -1;
+    return { kind: "music", action: "volumeAdjust", value: direction * Number(relativeVolume[2] ?? 10) };
+  }
+  const seek = phrase.match(/^(?:seek|go) (?:to )?(\d{1,3})(?: seconds?)?$/);
+  if (seek) return { kind: "music", action: "seek", value: Number(seek[1]) };
+  const relativeSeek = phrase.match(/^(?:skip )?(forward|ahead|rewind|back) (\d{1,3}) seconds?$/);
+  if (relativeSeek) return { kind: "music", action: "seekAdjust", value: (relativeSeek[1] === "forward" || relativeSeek[1] === "ahead" ? 1 : -1) * Number(relativeSeek[2]) };
+  if (/^(?:next|skip)(?: (?:the )?(?:track|song))?$/.test(phrase)) return { kind: "music", action: "next" };
+  if (/^(?:previous|prev|go back)(?: (?:the )?(?:track|song))?$/.test(phrase)) return { kind: "music", action: "previous" };
+  const shuffle = phrase.match(/^(?:turn )?shuffle(?: music)?(?: (on|off))?$/);
+  if (shuffle) return { kind: "music", action: "shuffle", enabled: shuffle[1] !== "off" };
+  const repeat = phrase.match(/^(?:repeat|loop)(?: (?:the )?(?:music|track|song))?(?: (off|one|all))?$/);
+  if (repeat) {
+    const explicitMode = repeat[1];
+    const mode: "off" | "one" | "all" = explicitMode === "off" || explicitMode === "one" || explicitMode === "all"
+      ? explicitMode
+      : /\b(?:track|song)\b/.test(phrase) ? "one" : "all";
+    return { kind: "music", action: "repeat", mode };
+  }
+
+  const namedTrack = phrase.match(/^play (?:the )?(?:track|song )?(.+)$/);
+  if (namedTrack && !/^(?:music|ambience|audio|sounds?)$/.test(namedTrack[1])) {
+    const trackIndex = trackIndexFor(namedTrack[1]);
+    if (trackIndex !== null) return { kind: "music", action: "select", trackIndex };
+  }
+
+  const ambience = phrase.match(/^(?:turn|switch) (on|off) (?:the )?(.+)$/) ??
+    phrase.match(/^(play|start|stop|pause) (?:the )?(.+)$/);
+  if (ambience) {
+    const enabled = ambience[1] === "on" || ambience[1] === "play" || ambience[1] === "start";
+    const key = keyForAmbience(ambience[2]);
+    if (key) return { kind: "ambience", key, enabled };
+  }
+  return null;
+}
+
+export interface AudioCommandEventDetail {
+  command: AudioCommand;
+  handled: boolean;
+  execute?: () => Promise<string>;
+}
+
+/** Sends a typed command to the active platform audio adapter and awaits its result. */
+export async function dispatchAudioCommand(command: AudioCommand): Promise<string> {
+  if (typeof window === "undefined") return "Audio controls are unavailable here.";
+  const detail: AudioCommandEventDetail = { command, handled: false };
+  window.dispatchEvent(new CustomEvent<AudioCommandEventDetail>("gitgud:audio-command", { detail }));
+  if (!detail.handled || !detail.execute) return "I couldn’t reach the audio controls. Open Focus → Audio and try again.";
+  try { return await detail.execute(); }
+  catch { return "The audio player couldn’t complete that command. Check the Focus audio controls and try again."; }
+}

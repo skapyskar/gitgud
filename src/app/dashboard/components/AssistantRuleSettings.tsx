@@ -1,0 +1,127 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+type RuleEvent = { id: string; state: string; outcome: string | null; occurredAt: string; completedAt: string | null };
+type Rule = { id: string; name: string; triggerType: "DAY_START" | "DAY_END" | "WEEK_REVIEW" | "FOCUS_STARTED" | "FOCUS_ENDED"; notificationTitle: string; notificationBody: string;
+  timeZone: string; triggerTime: string | null; weekdays: number[]; quietHoursStart: string | null; quietHoursEnd: string | null;
+  maxPerDay: number; enabled: boolean; expiresAt: string | null; version: number; events: RuleEvent[] };
+type Draft = { name: string; triggerType: Rule["triggerType"]; notificationTitle: string; notificationBody: string;
+  timeZone: string; triggerTime: string; weekdays: number[]; quietHoursStart: string; quietHoursEnd: string; maxPerDay: number; expiresAt: string };
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const scheduled = (trigger: Rule["triggerType"]) => trigger === "DAY_START" || trigger === "DAY_END" || trigger === "WEEK_REVIEW";
+const triggerName = (trigger: Rule["triggerType"]) => ({ DAY_START: "Morning briefing", DAY_END: "Evening review", WEEK_REVIEW: "Weekly review", FOCUS_STARTED: "Focus start", FOCUS_ENDED: "Focus end" })[trigger];
+const initialDraft = (): Draft => ({ name: "", triggerType: "DAY_START", notificationTitle: "Good morning", notificationBody: "Your day is ready. Check today's tasks when you have a moment.",
+  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", triggerTime: "08:00", weekdays: [1, 2, 3, 4, 5], quietHoursStart: "22:00", quietHoursEnd: "07:00", maxPerDay: 1, expiresAt: "" });
+
+export default function AssistantRuleSettings({ userId }: { userId: string }) {
+  const [rules, setRules] = useState<Rule[]>([]);
+  const [draft, setDraft] = useState<Draft>(initialDraft);
+  const [editing, setEditing] = useState<{ id: string; version: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [deviceFeedback, setDeviceFeedback] = useState("");
+
+  const request = useCallback(async (method = "GET", body?: Record<string, unknown>) => {
+    const response = await fetch("/api/assistant/rules", { method, cache: "no-store", headers: {
+      "Content-Type": "application/json", "X-GitGud-Account": userId,
+    }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(data?.error ?? "Could not complete this rule action.");
+    return data;
+  }, [userId]);
+
+  const reload = useCallback(async () => {
+    const data = await request();
+    setRules(Array.isArray(data.rules) ? data.rules : []);
+  }, [request]);
+
+  useEffect(() => { void reload().catch(error => setFeedback(error instanceof Error ? error.message : "Could not load rules.")); }, [reload]);
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const detail = (event as CustomEvent<{ ok: boolean; message: string }>).detail;
+      if (!detail || typeof detail.message !== "string") return;
+      setDeviceFeedback(detail.ok ? "Android schedules are refreshed on this device." : detail.message);
+    };
+    window.addEventListener("gitgud:assistant-rule-schedule-status", receive);
+    return () => window.removeEventListener("gitgud:assistant-rule-schedule-status", receive);
+  }, []);
+
+  function beginEdit(rule: Rule) {
+    setEditing({ id: rule.id, version: rule.version });
+    setDraft({ name: rule.name, triggerType: rule.triggerType, notificationTitle: rule.notificationTitle, notificationBody: rule.notificationBody,
+      timeZone: scheduled(rule.triggerType) ? (Intl.DateTimeFormat().resolvedOptions().timeZone || rule.timeZone) : rule.timeZone, triggerTime: rule.triggerTime ?? "08:00", weekdays: rule.weekdays, quietHoursStart: rule.quietHoursStart ?? "",
+      quietHoursEnd: rule.quietHoursEnd ?? "", maxPerDay: rule.maxPerDay, expiresAt: rule.expiresAt ? rule.expiresAt.slice(0, 10) : "" });
+    setFeedback("");
+  }
+
+  function definition() {
+    return { ...draft, triggerTime: scheduled(draft.triggerType) ? draft.triggerTime : null,
+      weekdays: scheduled(draft.triggerType) ? draft.weekdays : [],
+      quietHoursStart: draft.quietHoursStart || null, quietHoursEnd: draft.quietHoursEnd || null,
+      expiresAt: draft.expiresAt ? new Date(`${draft.expiresAt}T23:59:59`).toISOString() : null };
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setFeedback("");
+    try {
+      const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      if (scheduled(draft.triggerType) && draft.timeZone !== deviceTimeZone) {
+        throw new Error(`Scheduled notifications currently use this device's time zone (${deviceTimeZone}). Update the time zone to match before saving.`);
+      }
+      if (editing) await request("PUT", { ...editing, definition: definition(), confirmed: true });
+      else await request("POST", { definition: definition(), confirmed: true });
+      setEditing(null); setDraft(initialDraft()); await reload(); window.dispatchEvent(new Event("gitgud:assistant-rules-updated")); setFeedback("Rule saved. It only sends the notification text you set here.");
+    } catch (error) { setFeedback(error instanceof Error ? error.message : "Could not save this rule."); }
+    finally { setBusy(false); }
+  }
+
+  async function toggle(rule: Rule) {
+    setBusy(true); setFeedback("");
+    try { await request("PATCH", { id: rule.id, expectedVersion: rule.version, enabled: !rule.enabled }); await reload(); window.dispatchEvent(new Event("gitgud:assistant-rules-updated")); }
+    catch (error) { setFeedback(error instanceof Error ? error.message : "Could not change this rule."); }
+    finally { setBusy(false); }
+  }
+
+  async function remove(rule: Rule) {
+    if (!window.confirm(`Remove “${rule.name}”? Existing audit history will be retained.`)) return;
+    setBusy(true); setFeedback("");
+    try { await request("DELETE", { id: rule.id, expectedVersion: rule.version, confirmed: true }); await reload(); window.dispatchEvent(new Event("gitgud:assistant-rules-updated")); setFeedback("Rule removed and disabled. Its audit history is retained."); }
+    catch (error) { setFeedback(error instanceof Error ? error.message : "Could not remove this rule."); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="mt-4 border-t border-line pt-4 text-sm">
+    <h3 className="font-semibold">Proactive rules</h3>
+    <p className="my-2 text-xs text-ink2">Rules are opt-in, account-scoped notifications. Android schedules the next four occurrences per selected weekday when the app opens or reconnects, then refreshes on the next sync. Focus rules are checked when the app observes a timer starting or completing. Quiet hours, frequency caps, expiry, and disable controls apply. Web can only evaluate events while open; this is not an always-on AI loop or cross-device push service.</p>
+    {deviceFeedback && <p role="status" className="mb-2 text-xs text-ink2">Device schedule: {deviceFeedback}</p>}
+    {rules.length > 0 && <ul className="grid max-h-56 gap-2 overflow-y-auto">{rules.map(rule => <li key={rule.id} className="chip r-md grid gap-2 p-2 text-xs">
+      <div className="flex items-start justify-between gap-2"><div><strong>{rule.name}</strong><span className="ml-2 text-ink2">{rule.enabled ? "enabled" : "disabled"} · {scheduled(rule.triggerType) ? `${triggerName(rule.triggerType)} · ${rule.triggerTime} ${rule.timeZone}` : rule.triggerType === "FOCUS_STARTED" ? "when focus starts" : "when focus ends"}</span>
+        <p className="mt-1 text-ink2">{rule.notificationBody} · cap {rule.maxPerDay}/day{rule.expiresAt ? ` · until ${new Date(rule.expiresAt).toLocaleDateString()}` : ""}</p></div>
+        <button type="button" className="underline" disabled={busy} onClick={() => void toggle(rule)}>{rule.enabled ? "Disable" : "Enable"}</button></div>
+      <div className="flex flex-wrap gap-3"><button type="button" className="underline" disabled={busy} onClick={() => beginEdit(rule)}>Edit</button>
+        <button type="button" className="text-rosy underline" disabled={busy} onClick={() => void remove(rule)}>Remove</button></div>
+      {rule.events.length > 0 && <details><summary className="cursor-pointer text-ink2">Recent rule history</summary><ul className="mt-1 grid gap-1">{rule.events.map(item => <li key={item.id}>{new Date(item.occurredAt).toLocaleString()} · {item.state.toLowerCase()} · {item.outcome ?? "No detail"}</li>)}</ul></details>}
+    </li>)}</ul>}
+    <form onSubmit={event => void save(event)} className="mt-3 grid gap-2 rounded-xl border border-line p-3">
+      <h4 className="font-medium">{editing ? `Edit ${draft.name}` : "Create a notification rule"}</h4>
+      <label className="grid gap-1 text-xs">Rule name<input className="chip r-md min-h-10 px-2 text-base" maxLength={80} required value={draft.name} onChange={event => setDraft(value => ({ ...value, name: event.target.value }))} placeholder="Weekday morning briefing" /></label>
+      <label className="grid gap-1 text-xs">Trigger<select className="chip r-md min-h-10 px-2" value={draft.triggerType} onChange={event => setDraft(value => ({ ...value, triggerType: event.target.value as Draft["triggerType"] }))}>
+        <option value="DAY_START">Morning briefing</option><option value="DAY_END">Evening review</option><option value="WEEK_REVIEW">Weekly review</option><option value="FOCUS_STARTED">Focus session started</option><option value="FOCUS_ENDED">Focus session finished</option></select></label>
+      {scheduled(draft.triggerType) && <>
+        <label className="grid gap-1 text-xs">Local time<input className="chip r-md min-h-10 px-2" type="time" required value={draft.triggerTime} onChange={event => setDraft(value => ({ ...value, triggerTime: event.target.value }))} /></label>
+        <fieldset className="grid gap-2"><legend className="text-xs">Days</legend><div className="flex flex-wrap gap-2">{DAYS.map((day, index) => <label key={day} className="chip r-md flex min-h-9 items-center gap-1 px-2 text-xs"><input type="checkbox" checked={draft.weekdays.includes(index)} onChange={event => setDraft(value => ({ ...value, weekdays: event.target.checked ? [...value.weekdays, index].sort() : value.weekdays.filter(item => item !== index) }))} />{day}</label>)}</div></fieldset>
+      </>}
+      <label className="grid gap-1 text-xs">Time zone<input className="chip r-md min-h-10 px-2" maxLength={80} required value={draft.timeZone} onChange={event => setDraft(value => ({ ...value, timeZone: event.target.value }))} /></label>
+      <div className="grid grid-cols-2 gap-2"><label className="grid gap-1 text-xs">Quiet from<input className="chip r-md min-h-10 px-2" type="time" value={draft.quietHoursStart} onChange={event => setDraft(value => ({ ...value, quietHoursStart: event.target.value }))} /></label>
+        <label className="grid gap-1 text-xs">Quiet until<input className="chip r-md min-h-10 px-2" type="time" value={draft.quietHoursEnd} onChange={event => setDraft(value => ({ ...value, quietHoursEnd: event.target.value }))} /></label></div>
+      <label className="grid gap-1 text-xs">Maximum notifications per day<input className="chip r-md min-h-10 px-2" type="number" min={1} max={5} value={draft.maxPerDay} onChange={event => setDraft(value => ({ ...value, maxPerDay: Number(event.target.value) }))} /></label>
+      <label className="grid gap-1 text-xs">Notification title<input className="chip r-md min-h-10 px-2" maxLength={80} required value={draft.notificationTitle} onChange={event => setDraft(value => ({ ...value, notificationTitle: event.target.value }))} /></label>
+      <label className="grid gap-1 text-xs">Notification message<textarea className="chip r-md min-h-16 p-2" maxLength={240} required value={draft.notificationBody} onChange={event => setDraft(value => ({ ...value, notificationBody: event.target.value }))} /></label>
+      <label className="grid gap-1 text-xs">Expiry (optional)<input className="chip r-md min-h-10 px-2" type="date" value={draft.expiresAt} onChange={event => setDraft(value => ({ ...value, expiresAt: event.target.value }))} /></label>
+      <div className="flex flex-wrap gap-2"><button className="chip r-md min-h-10 px-3 text-xs font-semibold" disabled={busy} type="submit">{editing ? "Save rule" : "Confirm and save"}</button>
+        {editing && <button type="button" className="chip r-md min-h-10 px-3 text-xs" onClick={() => { setEditing(null); setDraft(initialDraft()); }}>Cancel</button>}</div>
+    </form>
+    {feedback && <p role="status" className="mt-2 text-xs text-ink2">{feedback}</p>}
+  </section>;
+}
