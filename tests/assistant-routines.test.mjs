@@ -1,0 +1,188 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith(".") && !specifier.endsWith(".ts") && context.parentURL) {
+      const candidate = fileURLToPath(new URL(`${specifier}.ts`, context.parentURL));
+      if (existsSync(candidate)) return nextResolve(`${specifier}.ts`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { registerAssistantCapabilities } = await import("../src/lib/assistant/capabilityRegistry.ts");
+const { draftAssistantRoutine, isRoutineCommandCollision, normalizeRoutineName, routineCapabilities, routinePreview, selectHighestPriorityTask, validateAssistantRoutine } =
+  await import("../src/lib/assistant/routinePolicy.ts");
+const { canResumeRoutineRun, canRetryRoutineStep, reconcileInterruptedRoutineStep, routineHasCommittedMutation, routineResumeBlocker } =
+  await import("../src/lib/assistant/routineRecovery.ts");
+const { parseRoutineDeviceAction, validRoutineDeviceReceipt } = await import("../src/lib/assistant/routineDeviceAction.ts");
+
+test("device handoff rejects incomplete actions and malformed receipts", () => {
+  const action = { actionId: "a7acb00d-babd-4f14-b529-4eed4f750601", operationId: "routine_abcdefghi_1", ordinal: 1,
+    capabilityId: "focus.start", input: { minutes: 25, taskSelection: "highest_priority", taskId: "task-1", taskTitle: "Study" } };
+  assert.ok(parseRoutineDeviceAction(action));
+  assert.equal(parseRoutineDeviceAction({ ...action, input: { minutes: 25, taskSelection: "highest_priority" } }), null);
+  assert.equal(parseRoutineDeviceAction({ ...action, capabilityId: "device.execute" }), null);
+  assert.equal(validRoutineDeviceReceipt({ actionId: action.actionId, ordinal: 1, success: true, message: "Started." }), true);
+  assert.equal(validRoutineDeviceReceipt({ actionId: action.actionId, ordinal: 1, success: true, message: "" }), false);
+  assert.equal(validRoutineDeviceReceipt({ actionId: "-".repeat(36), ordinal: 1, success: true, message: "Started." }), false);
+});
+
+const capabilities = routineCapabilities(registerAssistantCapabilities([
+  { name: "create_task", description: "Create a task", parameters: { type: "object", required: ["title"], properties: {
+    title: { type: "string", maxLength: 120 }, type: { type: "string", enum: ["DAILY", "WEEKLY", "BACKLOG"] },
+    repeatDays: { type: "string", maxLength: 13 }, allocatedDuration: { type: "integer", minimum: 1, maximum: 1440 },
+    tier: { type: "string", enum: ["S", "A", "B", "C"] },
+  } } },
+  { name: "delete_task", description: "Delete a task", parameters: { type: "object", required: ["taskId"], properties: { taskId: { type: "string" } } } },
+]));
+
+test("routine names normalize whitespace and reject built-in command collisions", () => {
+  assert.equal(normalizeRoutineName("  Study   Mode "), "study mode");
+  assert.equal(normalizeRoutineName(""), null);
+  assert.equal(normalizeRoutineName("x"), null);
+  assert.equal(normalizeRoutineName("a\nb"), null);
+  assert.equal(isRoutineCommandCollision("Today"), true);
+  assert.equal(isRoutineCommandCollision("Study Mode"), false);
+});
+
+test("routine drafts can propose the focus-end reminder supported by the runtime", () => {
+  const draft = draftAssistantRoutine({ name: "Study session", steps: [
+    { capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" } },
+    { capabilityId: "focus.break-reminder", input: {} },
+  ] }, capabilities);
+  assert.equal(draft.valid, true);
+  const toolSource = readFileSync(new URL("../src/lib/assistant/tools.ts", import.meta.url), "utf8");
+  assert.match(toolSource, /capabilityId:\s*\{ type: "string", enum: \[[^\]]*"focus\.break-reminder"/);
+});
+
+test("routine draft normalizes model weekday names before validation and persistence", () => {
+  const draft = draftAssistantRoutine({ name: "Weekday reading", steps: [
+    { capabilityId: "tasks.create", input: { title: "Read", type: "WEEKLY", repeatDays: "Mon,Tue,Wed,Thu,Fri", allocatedDuration: 20 } },
+  ] }, capabilities);
+  assert.equal(draft.valid, true);
+  assert.equal(draft.draft.steps[0].input.repeatDays, "1,2,3,4,5");
+});
+
+test("routine validation only accepts registered, allowlisted, schema-valid typed steps", () => {
+  const valid = validateAssistantRoutine({ name: "Study Mode", steps: [
+    { capabilityId: "tasks.create", input: { title: "Review notes", type: "DAILY", tier: "A" } },
+  ] }, capabilities);
+  assert.equal(valid.valid, true);
+  assert.equal(valid.definition.steps[0].capabilityId, "tasks.create");
+  assert.deepEqual(routinePreview(valid.definition.steps, capabilities).map(step => [step.order, step.policy, step.risk]), [[1, "direct", "low"]]);
+
+  assert.match(validateAssistantRoutine({ name: "Delete work", steps: [
+    { capabilityId: "tasks.delete", input: { taskId: "task-1" } },
+  ] }, capabilities).error, /cannot run/);
+  assert.match(validateAssistantRoutine({ name: "Study Mode", steps: [
+    { capabilityId: "tasks.create", input: { title: "Read", extra: true } },
+  ] }, capabilities).error, /not allowed/);
+  assert.match(validateAssistantRoutine({ name: "Study Mode", steps: [
+    { capabilityId: "unknown.action", input: {} },
+  ] }, capabilities).error, /cannot run/);
+});
+
+test("routine shape and execution budgets are bounded", () => {
+  assert.match(validateAssistantRoutine({ name: "Study", steps: [] }, capabilities).error, /1–8/);
+  assert.match(validateAssistantRoutine({ name: "Study", steps: Array.from({ length: 9 }, () => ({
+    capabilityId: "tasks.create", input: { title: "Read" },
+  })) }, capabilities).error, /1–8/);
+  assert.match(validateAssistantRoutine({ name: "Study", steps: [{ capabilityId: "tasks.create", input: { title: "x".repeat(5000) } }] }, capabilities).error,
+    /too long|too large/);
+  assert.match(validateAssistantRoutine({ name: "Study", steps: [{ capabilityId: "tasks.create", input: {} , arbitraryCode: "alert(1)" }] }, capabilities).error,
+    /invalid shape/);
+});
+
+test("routine capability catalog excludes destructive operations and includes confirmed native break cues", () => {
+  assert.deepEqual(routineCapabilities(capabilities).map(capability => capability.id), ["tasks.create", "tasks.priority.resolve", "focus.start", "audio.music.control", "focus.break-reminder"]);
+});
+
+test("device routine actions are typed, bounded, and Focus can only bind a prior resolved task", () => {
+  assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
+    { capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" } },
+    { capabilityId: "audio.music.control", input: { action: "play" } },
+  ] }, capabilities).valid, true);
+  assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
+    { capabilityId: "focus.start", input: { minutes: 25, taskSelection: "highest_priority" } },
+  ] }, capabilities).valid, false);
+  assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
+    { capabilityId: "tasks.priority.resolve", input: {} },
+    { capabilityId: "focus.start", input: { minutes: 30, taskSelection: "highest_priority" } },
+  ] }, capabilities).valid, false);
+  assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
+    { capabilityId: "audio.music.control", input: { action: "next" } },
+  ] }, capabilities).valid, false);
+  assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
+    { capabilityId: "focus.break-reminder", input: {} },
+  ] }, capabilities).valid, false);
+  assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
+    { capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" } },
+    { capabilityId: "focus.break-reminder", input: {} },
+  ] }, capabilities).valid, true);
+  assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
+    { capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" } },
+    { capabilityId: "focus.break-reminder", input: { time: "later" } },
+  ] }, capabilities).valid, false);
+});
+
+test("runtime priority resolver chooses the highest tier, then earliest due work, and ignores finished occurrences", () => {
+  const selected = selectHighestPriorityTask([
+    { id: "finished", title: "Done", tier: "S", isCompleted: true },
+    { id: "partial", title: "Partial repetition", tier: "S", frequency: 3, completedFrequency: 3 },
+    { id: "a-late", title: "Important later", tier: "A", deadline: "2026-12-07T12:00:00Z" },
+    { id: "s-late", title: "Critical later", tier: "S", deadline: "2026-12-08T12:00:00Z" },
+    { id: "s-early", title: "Critical soon", tier: "S", deadline: "2026-12-07T12:00:00Z" },
+  ]);
+  assert.equal(selected?.id, "s-early");
+  assert.equal(selectHighestPriorityTask([]), null);
+});
+
+test("routine preview includes a typed run-time priority resolver without exposing arbitrary inputs", () => {
+  const definition = { name: "Study Mode", steps: [{ capabilityId: "tasks.priority.resolve", input: {} }] };
+  const validated = validateAssistantRoutine(definition, capabilities);
+  assert.equal(validated.valid, true);
+  assert.equal(routinePreview(validated.definition.steps, capabilities)[0].description.includes("run time"), true);
+  assert.match(validateAssistantRoutine({ ...definition, steps: [{ capabilityId: "tasks.priority.resolve", input: { userId: "other" } }] }, capabilities).error, /not allowed/);
+});
+
+test("conversational routine drafts are validated previews and reject collisions or unsafe actions", () => {
+  const draft = draftAssistantRoutine({ name: "Morning reset", steps: [
+    { capabilityId: "tasks.create", input: { title: "Plan the day", type: "DAILY", tier: "B" } },
+  ] }, capabilities);
+  assert.equal(draft.valid, true);
+  assert.equal(draft.draft.name, "Morning reset");
+  assert.match(draft.draft.preview[0].description, /Create a task/);
+  assert.equal(draft.draft.preview[0].policy, "direct");
+  assert.equal(draftAssistantRoutine({ name: "Today", steps: draft.draft.steps }, capabilities).valid, false);
+  assert.match(draftAssistantRoutine({ name: "Morning reset", steps: [
+    { capabilityId: "tasks.delete", input: { taskId: "task-1" } },
+  ] }, capabilities).error, /cannot run/);
+});
+
+test("routine recovery resumes only the same failed version and blocks uncertain or approved work", () => {
+  assert.equal(canResumeRoutineRun("FAILED", 2, 2), true);
+  assert.equal(canResumeRoutineRun("PARTIALLY_COMMITTED", 2, 2), true);
+  assert.equal(canResumeRoutineRun("RUNNING", 2, 2), false);
+  assert.equal(canResumeRoutineRun("FAILED", 1, 2), false);
+  assert.equal(canRetryRoutineStep("FAILED", false), true);
+  assert.equal(canRetryRoutineStep("FAILED", true), false);
+  assert.equal(canRetryRoutineStep("COMPLETED", false), false);
+  assert.equal(reconcileInterruptedRoutineStep(true), "COMPLETED");
+  assert.equal(reconcileInterruptedRoutineStep(false), "FAILED");
+  assert.equal(routineResumeBlocker([{ state: "COMPLETED", hasReceipt: true }, { state: "FAILED", hasReceipt: false }]), null);
+  assert.match(routineResumeBlocker([{ state: "OUTCOME_UNKNOWN", hasReceipt: false }]) ?? "", /unknown outcome/);
+  assert.match(routineResumeBlocker([{ state: "WAITING_APPROVAL", hasReceipt: true }]) ?? "", /Approve or reject/);
+  assert.match(routineResumeBlocker([{ state: "FAILED", hasReceipt: true }]) ?? "", /saved action receipt/);
+});
+
+test("read-only routine receipts do not count as committed user-data mutations", () => {
+  assert.equal(routineHasCommittedMutation(["routine_resolve_priority_task"]), false);
+  assert.equal(routineHasCommittedMutation(["routine_device_focus.start"]), true);
+  assert.equal(routineHasCommittedMutation(["routine_resolve_priority_task", "create_task"]), true);
+  assert.equal(routineHasCommittedMutation([]), false);
+});

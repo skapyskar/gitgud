@@ -103,6 +103,16 @@ installMockIndexedDB();
 const dbMod = await import("../src/lib/offline/db.ts");
 const syncMod = await import("../src/lib/offline/syncEngine.ts");
 const gamMod = await import("../src/lib/gamification.ts");
+const mutationOutcome = await import("../src/lib/assistant/mutationOutcome.ts");
+
+test("local assistant distinguishes queued task changes from failed or unsynced outcomes", () => {
+  assert.equal(mutationOutcome.describeLocalMutation({ success: true, syncState: "queued" }, "Task completed.", "Sync needs attention."),
+    "Task completed. It’s saved on this device and queued to sync.");
+  assert.equal(mutationOutcome.describeLocalMutation({ success: true }, "Task completed.", "Sync needs attention."), "Task completed.");
+  assert.equal(mutationOutcome.describeLocalMutation({ success: true, syncState: "conflict" }, "Task completed.", "Sync needs attention."),
+    "Sync needs attention.");
+  assert.equal(mutationOutcome.describeLocalMutation(null, "Task completed.", "Sync needs attention."), "Sync needs attention.");
+});
 
 test("offline enqueue persists task locally, survives simulated restart, and clears on account logout", async () => {
   const userA = "user_a";
@@ -137,6 +147,40 @@ test("offline enqueue persists task locally, survives simulated restart, and cle
   assert.equal(snapAAfter.tasks.length, 0);
   assert.equal(snapBAfter.tasks.length, 1);
   assert.equal(snapBAfter.tasks[0].title, "User B private task");
+});
+
+test("offline task projection keeps a skipped habit occurrence incomplete and can restore it", () => {
+  const template = { id: "habit-1", title: "Gym", type: "WEEKLY", repeatDays: "1,3,5", tier: "A",
+    isCompleted: false, completedFrequency: 0, version: 4 };
+  const skipped = syncMod.projectTasks([template], [{ operation: "SKIP_HABIT_OCCURRENCE", entityId: "habit-1",
+    payload: { instanceId: "local_occurrence", scheduledDate: "2026-12-06T00:00:00.000Z" }, createdAt: Date.now() }], "user-1");
+  const occurrence = skipped.find(task => task.id === "local_occurrence");
+  assert.equal(occurrence.templateId, template.id);
+  assert.equal(occurrence.isSkipped, true);
+  assert.equal(occurrence.isCompleted, false);
+  assert.equal(occurrence.completedFrequency, 0);
+  const restored = syncMod.projectTasks(skipped, [{ operation: "RESTORE_HABIT_OCCURRENCE", entityId: "habit-1",
+    payload: { instanceId: "local_occurrence", scheduledDate: "2026-12-06T00:00:00.000Z" }, createdAt: Date.now() }], "user-1");
+  assert.equal(restored.find(task => task.id === "local_occurrence").isSkipped, false);
+  assert.equal(restored.find(task => task.id === template.id).repeatDays, "1,3,5");
+});
+
+test("offline habit exceptions keep the selected future day and preserve occurrence state", () => {
+  const template = { id: "habit-2", title: "Read", type: "WEEKLY", repeatDays: "0,6", tier: "B", version: 1 };
+  const scheduledDate = "2026-12-13";
+  const skipped = syncMod.projectTasks([template], [{ operation: "SKIP_HABIT_OCCURRENCE", entityId: template.id,
+    payload: { instanceId: "local_sunday", scheduledDate }, createdAt: Date.now() }], "user-1");
+  const occurrence = skipped.find(task => task.id === "local_sunday");
+  assert.equal(occurrence.scheduledDate.slice(0, 10), scheduledDate);
+  assert.equal(occurrence.isSkipped, true);
+  const existingCompleted = { ...occurrence, isSkipped: true, isCompleted: true, completedFrequency: 1 };
+  const restored = syncMod.projectTasks([template, existingCompleted], [{ operation: "RESTORE_HABIT_OCCURRENCE", entityId: template.id,
+    payload: { instanceId: "local_sunday", scheduledDate }, createdAt: Date.now() }], "user-1");
+  const restoredOccurrence = restored.find(task => task.id === "local_sunday");
+  assert.equal(restoredOccurrence.scheduledDate.slice(0, 10), scheduledDate);
+  assert.equal(restoredOccurrence.isSkipped, false);
+  assert.equal(restoredOccurrence.isCompleted, true);
+  assert.equal(restoredOccurrence.completedFrequency, 1);
 });
 
 test("synchronizeNow coalesces concurrent calls, handles conflicts, and applies tombstones", async () => {

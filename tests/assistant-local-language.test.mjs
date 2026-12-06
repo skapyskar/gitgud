@@ -1,0 +1,295 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith(".") && !specifier.endsWith(".ts") && context.parentURL) {
+      const candidate = fileURLToPath(new URL(`${specifier}.ts`, context.parentURL));
+      if (existsSync(candidate)) return nextResolve(`${specifier}.ts`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { isContinueSpeakingRequest, isReminderListRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, resolveWeekdayDate, taskReference } = await import("../src/lib/assistant/localCommands.ts");
+const { formatPendingSyncSummary } = await import("../src/lib/assistant/syncStatus.ts");
+const { formatOfflineTaskDetails, formatTaskScheduleDetails, searchOfflineTasks } = await import("../src/lib/assistant/localTaskSearch.ts");
+const themes = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../src/app/components/themes.json", import.meta.url), "utf8"));
+
+test("offline commands recognize common natural variants without changing their intent", () => {
+  assert.deepEqual(parseLocalCommand("Skar, what's on my plate today?"), { kind: "list", list: "today" });
+  assert.deepEqual(parseLocalCommand("put Finish the lab report into my backlog"),
+    { kind: "create", title: "Finish the lab report", list: "backlog" });
+  assert.deepEqual(parseLocalCommand("shift submit the form to tomorrow"),
+    { kind: "move", target: "submit the form", day: "tomorrow" });
+  assert.deepEqual(parseLocalCommand("I wrapped up revise operating systems"),
+    { kind: "complete", target: "revise operating systems" });
+  assert.deepEqual(parseLocalCommand("finish read chapter 4"),
+    { kind: "complete", target: "read chapter 4" });
+});
+
+test("repeat-answer control recognizes natural variants without catching task repeats", () => {
+  for (const phrase of ["repeat", "repeat that", "Skar repeat your last answer", "repeat the last response",
+    "could you say that again?", "one more time", "what was that?", "what did you say?"]) {
+    assert.equal(isRepeatResponseRequest(phrase), true, phrase);
+  }
+  for (const phrase of ["repeat the task", "repeat DBMS every Monday", "what did you say about DBMS?"]) {
+    assert.equal(isRepeatResponseRequest(phrase), false, phrase);
+  }
+});
+
+test("stop-speaking control recognizes direct phrases without swallowing task commands", () => {
+  for (const phrase of ["stop talking", "Skar, stop speaking", "be quiet", "that's enough", "pause your voice"]) {
+    assert.equal(isStopSpeakingRequest(phrase), true, phrase);
+  }
+  for (const phrase of ["stop my timer", "pause music", "quiet the room", "stop talking about DBMS"]) {
+    assert.equal(isStopSpeakingRequest(phrase), false, phrase);
+  }
+});
+
+test("wait and continue are narrow dialogue controls", () => {
+  for (const phrase of ["wait", "Skar, hold on", "one moment", "pause there"]) {
+    assert.equal(isWaitRequest(phrase), true, phrase);
+  }
+  for (const phrase of ["continue", "go on", "resume speaking", "keep going"]) {
+    assert.equal(isContinueSpeakingRequest(phrase), true, phrase);
+  }
+  for (const phrase of ["wait for my class", "continue my task", "continue playing music"]) {
+    assert.equal(isWaitRequest(phrase) || isContinueSpeakingRequest(phrase), false, phrase);
+  }
+});
+
+test("offline timetable queries recognize weekdays and resolve to the intended occurrence", () => {
+  for (const [phrase, weekday, nextWeek] of [
+    ["what classes do I have Monday?", 1, false],
+    ["what's on my timetable Friday", 5, false],
+    ["show me Tuesday's tasks", 2, false],
+    ["list tasks for next Wednesday", 3, true],
+    ["what do I have on Thurs?", 4, false],
+    ["What about Friday?", 5, false],
+    ["How about next Sunday?", 0, true],
+    ["show my Monday classes", 1, false],
+  ]) {
+    assert.deepEqual(parseLocalCommand(phrase), { kind: "list", list: "weekday", weekday, nextWeek }, phrase);
+  }
+  const thursday = new Date("2026-12-03T09:00:00");
+  assert.equal(resolveWeekdayDate(thursday, 4).toDateString(), thursday.toDateString());
+  assert.equal(resolveWeekdayDate(thursday, 1).toDateString(), new Date("2026-12-07T09:00:00").toDateString());
+  assert.equal(resolveWeekdayDate(thursday, 4, true).toDateString(), new Date("2026-12-10T09:00:00").toDateString());
+});
+
+test("offline habit listing recognizes explicit recurring-habit requests", () => {
+  for (const phrase of ["show my habits", "list habits", "what habits do I have?", "Skar, show me my recurring habits"]) {
+    assert.deepEqual(parseLocalCommand(phrase), { kind: "list", list: "habits" }, phrase);
+  }
+  assert.deepEqual(parseLocalCommand("show my habits and then delete reading"), null);
+});
+
+test("offline habit creation supports daily and selected-weekday recurrence", () => {
+  assert.deepEqual(parseLocalCommand("create a daily habit called Read"),
+    { kind: "create", title: "Read", list: "daily habit" });
+  assert.deepEqual(parseLocalCommand("make a habit called Gym every Monday, Wednesday and Friday"),
+    { kind: "create", title: "Gym", list: "weekly habit", repeatDays: "1,3,5" });
+  assert.deepEqual(parseLocalCommand("new weekly habit named Walk on weekends"),
+    { kind: "create", title: "Walk", list: "weekly habit", repeatDays: "0,6" });
+  assert.equal(parseLocalCommand("create a weekly habit called Gym every Monday and never skip"), null);
+  assert.equal(parseLocalCommand("create a weekly habit called Gym every occasionally"), null);
+});
+
+test("offline assistant can change only an explicitly named habit's repeat days", () => {
+  assert.deepEqual(parseLocalCommand("change habit Gym to Mondays, Wednesdays and Fridays"),
+    { kind: "repeat", target: "Gym", repeatDays: "1,3,5" });
+  assert.deepEqual(parseLocalCommand("set my habit Reading for weekdays"),
+    { kind: "repeat", target: "Reading", repeatDays: "1,2,3,4,5" });
+  assert.deepEqual(parseLocalCommand("reschedule habit Yoga on weekends"),
+    { kind: "repeat", target: "Yoga", repeatDays: "0,6" });
+  assert.equal(parseLocalCommand("change habit Gym to occasionally"), null);
+  assert.equal(parseLocalCommand("change habit Gym to Mondays and then delete Reading"), null);
+  assert.equal(parseLocalCommand("don't change habit Gym to weekdays"), null);
+});
+
+test("offline assistant can skip or restore one explicitly named habit occurrence", () => {
+  assert.deepEqual(parseLocalCommand("skip today's habit Gym"), { kind: "skipOccurrence", target: "Gym" });
+  assert.deepEqual(parseLocalCommand("skip Gym today"), { kind: "skipOccurrence", target: "Gym" });
+  assert.deepEqual(parseLocalCommand("restore habit Gym"), { kind: "restoreOccurrence", target: "Gym" });
+  assert.deepEqual(parseLocalCommand("undo skip for habit Gym today"), { kind: "restoreOccurrence", target: "Gym" });
+  assert.equal(parseLocalCommand("skip Gym tomorrow"), null);
+  assert.equal(parseLocalCommand("skip habit Gym and then delete Reading"), null);
+  assert.equal(parseLocalCommand("don't skip Gym today"), null);
+});
+
+test("offline assistant resolves a single future weekday occurrence without changing recurrence", () => {
+  for (const command of [parseLocalCommand("skip Gym this Sunday"), parseLocalCommand("skip it this Sunday")]) {
+    assert.equal(command.kind, "skipOccurrence");
+    assert.equal(command.occurrenceDate !== undefined, true);
+    assert.equal(new Date(command.occurrenceDate).getDay(), 0);
+    assert.ok(new Date(command.occurrenceDate).getTime() >= Date.now() - 60_000);
+  }
+  const restored = parseLocalCommand("restore habit Reading next Monday");
+  assert.equal(restored.kind, "restoreOccurrence");
+  assert.equal(new Date(restored.occurrenceDate).getDay(), 1);
+  assert.ok(new Date(restored.occurrenceDate).getTime() > Date.now());
+  assert.equal(parseLocalCommand("skip Gym next month"), null);
+  assert.equal(parseLocalCommand("skip Gym this Sunday and delete Reading"), null);
+});
+
+test("offline sync status recognizes queue and conflict questions", () => {
+  for (const phrase of ["what hasn't synced?", "which tasks have not synced", "what is waiting to sync", "show unsynced changes", "is everything synced?"]) {
+    assert.deepEqual(parseLocalCommand(phrase), { kind: "syncStatus" }, phrase);
+  }
+  assert.deepEqual(parseLocalCommand("show my tasks"), { kind: "list", list: "all" });
+});
+
+test("offline task search recognizes clear requests and filters the local task projection", () => {
+  assert.deepEqual(parseLocalCommand("find tasks about networks"), { kind: "search", query: "networks", list: "all" });
+  assert.deepEqual(parseLocalCommand("search the backlog for project notes"), { kind: "search", query: "project notes", list: "backlog" });
+  assert.deepEqual(parseLocalCommand("look for lab in my habits"), { kind: "search", query: "lab", list: "habits" });
+  assert.equal(parseLocalCommand("find tasks about networks and then delete one"), null);
+  const tasks = [
+    { id: "1", title: "Networks exam", type: "DAILY", description: "review notes", isCompleted: false },
+    { id: "2", title: "Networks project", type: "BACKLOG", venue: "SJT423", isCompleted: false },
+    { id: "3", title: "Networks habit", type: "WEEKLY", isCompleted: false },
+    { id: "4", title: "Done networks", type: "DAILY", isCompleted: true },
+  ];
+  assert.deepEqual(searchOfflineTasks(tasks, "networks", "all").matches.map(task => task.id), ["1", "3", "2"]);
+  assert.deepEqual(searchOfflineTasks(tasks, "networks", "backlog").matches.map(task => task.id), ["2"]);
+  assert.deepEqual(searchOfflineTasks(tasks, "networks", "habits").matches.map(task => task.id), ["3"]);
+  assert.deepEqual(searchOfflineTasks(tasks, "networks sjt423", "all").matches.map(task => task.id), ["2"]);
+  assert.equal(searchOfflineTasks(tasks, "missing", "all").total, 0);
+});
+
+test("offline task detail requests resolve to a read-only task inspection intent", () => {
+  for (const phrase of ["show details for Software Engineering", "view details of Software Engineering", "tell me more about Software Engineering", "what are the details for Software Engineering", "describe Software Engineering"]) {
+    assert.deepEqual(parseLocalCommand(phrase), { kind: "details", target: "Software Engineering" }, phrase);
+  }
+  assert.equal(parseLocalCommand("show details for Software Engineering and then delete it"), null);
+  assert.equal(parseLocalCommand("show details for"), null);
+});
+
+test("offline task detail formatting includes relevant habit and schedule fields", () => {
+  const details = formatOfflineTaskDetails({ title: "Software Engineering", type: "WEEKLY", tier: "S", category: "ACADEMICS",
+    repeatDays: "1,3,5", plannedStartTime: "2026-12-07T09:00:00+05:30", plannedEndTime: "2026-12-07T09:50:00+05:30",
+    venue: "SJT423", frequency: 2, completedFrequency: 1, isCompleted: false, description: "Review lecture notes" });
+  assert.match(details, /Habit · Tier S · Academics/);
+  assert.match(details, /Repeats: Monday, Wednesday, Friday/);
+  assert.match(details, /Time \/ venue: .*SJT423/);
+  assert.match(details, /Progress: 1 of 2 repetitions/);
+  assert.match(details, /Notes: Review lecture notes/);
+  assert.match(details, /Status: Open/);
+});
+
+test("offline task filters and sorting match explicit status, tier, category, date, and sort requests", () => {
+  assert.deepEqual(parseLocalCommand("show completed tasks"), { kind: "search", query: "", list: "all", status: "completed" });
+  assert.deepEqual(parseLocalCommand("show S-tier tasks"), { kind: "search", query: "", list: "all", tier: "S" });
+  assert.deepEqual(parseLocalCommand("list academic tasks sorted by deadline"),
+    { kind: "search", query: "", list: "all", category: "ACADEMICS", sortBy: "deadline" });
+  assert.deepEqual(parseLocalCommand("sort my tasks by newest"), { kind: "search", query: "", list: "all", sortBy: "newest" });
+  const now = new Date("2026-12-03T12:00:00");
+  const tasks = [
+    { id: "low", title: "Zulu review", type: "DAILY", tier: "C", category: "ACADEMICS", isCompleted: false, deadline: "2026-12-04T00:00:00", scheduledDate: "2026-12-03T00:00:00", createdAt: "2026-12-01T00:00:00" },
+    { id: "high", title: "Alpha exam", type: "DAILY", tier: "S", category: "ACADEMICS", isCompleted: false, deadline: "2026-12-03T10:00:00", scheduledDate: "2026-12-03T00:00:00", createdAt: "2026-12-02T00:00:00" },
+    { id: "done", title: "Finished notes", type: "DAILY", tier: "S", category: "ACADEMICS", isCompleted: true, deadline: "2026-12-02T00:00:00" },
+    { id: "other", title: "Workout", type: "DAILY", tier: "A", category: "HEALTH", isCompleted: false, scheduledDate: "2026-12-04T00:00:00" },
+    { id: "class-template", title: "Software Engineering", type: "WEEKLY", tier: "S", isCompleted: false, repeatDays: "4" },
+    { id: "class-instance", templateId: "class-template", title: "Software Engineering", type: "DAILY", tier: "S", isCompleted: false, scheduledDate: "2026-12-03T00:00:00" },
+  ];
+  assert.deepEqual(searchOfflineTasks(tasks, "", "all", { status: "completed", referenceDate: now }).matches.map(task => task.id), ["done"]);
+  assert.deepEqual(searchOfflineTasks(tasks, "", "all", { tier: "S", category: "ACADEMICS", sortBy: "deadline", referenceDate: now }).matches.map(task => task.id), ["high"]);
+  assert.deepEqual(searchOfflineTasks(tasks, "", "today", { status: "open", sortBy: "priority", referenceDate: now }).matches.map(task => task.id), ["high", "class-instance", "low"]);
+});
+
+test("offline timetable details show valid times and only a nonblank venue", () => {
+  const details = formatTaskScheduleDetails({ plannedStartTime: "2026-12-03T08:00:00", plannedEndTime: "2026-12-03T08:50:00", venue: "  SJT423  " });
+  assert.match(details, /\d{1,2}:\d{2}/);
+  assert.match(details, /–/);
+  assert.match(details, /SJT423/);
+  assert.equal(formatTaskScheduleDetails({ plannedStartTime: null, plannedEndTime: null, venue: "  " }), "");
+});
+
+test("sync summary names local changes but never returns raw mutation errors or payloads", () => {
+  const summary = formatPendingSyncSummary([
+    { operation: "CREATE_TASK", entityId: "local-a", payload: { title: "Read notes", secret: "hidden" }, lastError: "raw server detail" },
+    { operation: "UPDATE_TASK", entityId: "task-b", payload: {}, rejected: true, lastError: "private server response" },
+  ], [{ id: "task-b", title: "Review lab" }]);
+  assert.match(summary, /2 task changes not yet synced; 1 need attention/);
+  assert.match(summary, /Added “Read notes” — waiting to sync/);
+  assert.match(summary, /Updated “Review lab” — needs attention/);
+  assert.doesNotMatch(summary, /hidden|server detail|private/);
+});
+
+test("wake-name normalization remains a prefix-only operation", () => {
+  assert.equal(normalizeUtterance("Skar, move the lab to tomorrow"), "move the lab to tomorrow");
+  assert.deepEqual(parseLocalCommand("schedule the class tomorrow"), null);
+});
+
+test("navigation intent recognizes explicit natural phrases and their aliases", () => {
+  const examples = [
+    ["Skar, take me to my quests", "tasks"],
+    ["please open the analysis tab", "analysis"],
+    ["switch to the brain dump page", "backlog"],
+    ["go to family", "fam"],
+    ["bring up my focus timer", "focus"],
+    ["show me settings", "settings"],
+    ["let me see the assistant", "assistant"],
+  ];
+  for (const [phrase, expected] of examples) {
+    assert.equal(parseNavigationCommand(phrase), expected, phrase);
+  }
+});
+
+test("navigation intent does not absorb ordinary task and agenda requests", () => {
+  for (const phrase of ["show my tasks today", "what should I work on next?", "add a task called study", "tasks are hard"]) {
+    assert.equal(parseNavigationCommand(phrase), null, phrase);
+  }
+  assert.deepEqual(parseLocalCommand("show my tasks today"), { kind: "list", list: "today" });
+});
+
+test("offline theme commands resolve every shipped theme by full name or ID", () => {
+  for (const theme of themes) {
+    const byName = themes.find(item => item.name === theme.name);
+    assert.deepEqual(parseThemeCommand(`use ${theme.name}`, themes), { id: byName.id, name: byName.name }, theme.name);
+    assert.deepEqual(parseThemeCommand(`Skar, switch theme to ${theme.id}`, themes), { id: theme.id, name: theme.name }, theme.id);
+  }
+  assert.deepEqual(parseThemeCommand("change the appearance to Orchid", themes),
+    { id: "orchid-01", name: "Orchid" });
+  assert.deepEqual(parseThemeCommand("switch to theme Pastel Aurora", themes),
+    { id: themes.find(theme => theme.name === "Pastel Aurora").id, name: "Pastel Aurora" });
+  assert.equal(parseThemeCommand("use an imaginary theme", themes), null);
+  assert.equal(parseThemeCommand("don't use Orchid", themes), null);
+  assert.equal(parseThemeCommand("tell me about the Orchid theme", themes), null);
+});
+
+test("offline appearance commands change only explicit wallpaper and mascot animation settings", () => {
+  assert.deepEqual(parseAppearanceCommand("show the wallpaper"), { kind: "wallpaper", enabled: true });
+  assert.deepEqual(parseAppearanceCommand("turn off theme wallpapers"), { kind: "wallpaper", enabled: false });
+  assert.deepEqual(parseAppearanceCommand("animate the characters"), { kind: "characterAnimations", enabled: true });
+  assert.deepEqual(parseAppearanceCommand("reduce animations for a low-end device"), { kind: "characterAnimations", enabled: false });
+  assert.deepEqual(parseAppearanceCommand("turn off character animations"), { kind: "characterAnimations", enabled: false });
+  assert.equal(parseAppearanceCommand("don't hide the wallpaper"), null);
+  assert.equal(parseAppearanceCommand("hide wallpaper and then turn on animations"), null);
+  assert.equal(parseAppearanceCommand("change my notification settings"), null);
+});
+
+test("reminder listing has a narrow offline intent matcher", () => {
+  for (const phrase of ["show my reminders", "list reminders", "what are my scheduled reminders?", "check reminders"]) {
+    assert.equal(isReminderListRequest(phrase), true, phrase);
+  }
+  assert.equal(isReminderListRequest("remind me to call home tomorrow at 8 PM"), false);
+  assert.equal(isReminderListRequest("what should I remember?"), false);
+});
+
+test("spoken ordinal references resolve all five displayed task choices", () => {
+  for (const [phrase, index] of [["first", 0], ["second one", 1], ["number 3", 2], ["option four", 3], ["the fifth", 4]]) {
+    assert.equal(taskReference(phrase), index, phrase);
+  }
+  assert.equal(taskReference("sixth"), null);
+});
+
+test("offline fast path refuses to partially execute chained or negated requests", () => {
+  assert.equal(parseLocalCommand("add reading and then move DBMS to tomorrow"), null);
+  assert.equal(parseLocalCommand("don't complete the assignment"), null);
+  assert.equal(parseLocalCommand("add bread and milk to my list"), null);
+});

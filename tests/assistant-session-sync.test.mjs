@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith(".") && !specifier.endsWith(".ts") && context.parentURL) {
+      const candidate = fileURLToPath(new URL(`${specifier}.ts`, context.parentURL));
+      if (existsSync(candidate)) return nextResolve(`${specifier}.ts`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { normalizeAssistantSessions, mergeAssistantSessions } = await import("../src/lib/assistant/sessionSync.ts");
+
+const at = minute => new Date(Date.UTC(2026, 11, 5, 12, minute)).toISOString();
+const session = (id, minute, starred = false, text = id) => ({
+  id, starred, updatedAt: at(minute), messages: [{ role: "user", text }],
+});
+
+test("assistant session sync validates and minimizes the stored transcript shape", () => {
+  const result = normalizeAssistantSessions([{
+    ...session("session-0001", 1),
+    messages: [{ role: "user", text: "hello", secret: "discarded", requestId: "request-1" }],
+  }]);
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.sessions[0].messages[0], { role: "user", text: "hello", requestId: "request-1" });
+  assert.equal(normalizeAssistantSessions([{ ...session("session-0001", 1), messages: [{ role: "tool", text: "bad" }] }]).error,
+    "A chat message exceeds its limits.");
+});
+
+test("assistant session sync rejects duplicate IDs, oversized turns and oversized payloads", () => {
+  assert.match(normalizeAssistantSessions([session("session-0001", 1), session("session-0001", 2)]).error, /malformed/);
+  assert.match(normalizeAssistantSessions([{ ...session("session-0001", 1), messages: Array(201).fill({ role: "user", text: "x" }) }]).error, /limits/);
+  assert.match(normalizeAssistantSessions([{ ...session("session-0001", 1), messages: [{ role: "user", text: "x".repeat(5001) }] }]).error, /limits/);
+  assert.match(normalizeAssistantSessions([{ ...session("session-0001", 1), messages: [{ role: "user", text: "My API key: sk-or-v1-abcdefghijklmnop" }] }]).error, /credential/);
+});
+
+test("session merge keeps newest edits, all starred sessions and only two recent working sessions", () => {
+  const result = mergeAssistantSessions(
+    [session("starred-01", 1, true), session("work-00001", 3), session("work-00002", 5)],
+    [session("starred-02", 2, true), session("work-00001", 7, false, "newer"), session("work-00003", 6), session("work-00004", 4)],
+  );
+  assert.deepEqual(result.map(item => item.id), ["work-00001", "work-00003", "starred-02", "starred-01"]);
+  assert.equal(result[0].messages[0].text, "newer");
+});
