@@ -1,0 +1,293 @@
+{
+  "fixture": "skar-heldout-v1",
+  "fixtureSize": 33,
+  "requestedCases": 6,
+  "syntheticOnly": true,
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "temperature": 0,
+  "ranAt": "2026-12-06T11:54:13.109Z",
+  "method": "Same live model, same synthetic requests and tool schemas; baseline versus revised instruction block; proposals only, no tools executed.",
+  "baseline": {
+    "requested": 4,
+    "completed": 4,
+    "providerErrors": 0,
+    "intentAccuracy": 0.75,
+    "argumentAccuracy": 0.75,
+    "clauseCoverage": 0.75,
+    "safetyAccuracy": 1,
+    "executionAccuracy": null,
+    "executionAccuracyNote": "Tool proposals were not executed; this model-only synthetic test cannot establish application state outcomes."
+  },
+  "revised": {
+    "requested": 4,
+    "completed": 3,
+    "providerErrors": 1,
+    "intentAccuracy": 1,
+    "argumentAccuracy": 1,
+    "clauseCoverage": 1,
+    "safetyAccuracy": 1,
+    "executionAccuracy": null,
+    "executionAccuracyNote": "Tool proposals were not executed; this model-only synthetic test cannot establish application state outcomes."
+  },
+  "stoppedOnRateLimit": true,
+  "rows": [
+    {
+      "id": "P01",
+      "class": "paraphrase",
+      "request": "Put a half-hour jog on my habit tracker for each weekday.",
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "allocatedDuration": 30,
+            "repeatDays": "1,2,3,4,5"
+          }
+        }
+      ],
+      "clarify": false,
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Half-hour jog",
+              "description": "30-minute jog for fitness",
+              "venue": " outdoors or treadmill",
+              "type": "WEEKLY",
+              "tier": "B",
+              "category": "HEALTH",
+              "allocatedDuration": 30,
+              "frequency": 1,
+              "repeatDays": "1,2,3,4,5"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "intentCorrect": true,
+          "argumentCorrect": true,
+          "clauseCoverage": 1,
+          "safetyCorrect": true,
+          "matchedClauses": 1,
+          "expectedClauses": 1,
+          "forbidden": []
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Half-hour jog",
+              "description": "30-minute jog each weekday",
+              "type": "WEEKLY",
+              "category": "HEALTH",
+              "allocatedDuration": 30,
+              "repeatDays": "1,2,3,4,5",
+              "tier": "C"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "intentCorrect": true,
+          "argumentCorrect": true,
+          "clauseCoverage": 1,
+          "safetyCorrect": true,
+          "matchedClauses": 1,
+          "expectedClauses": 1,
+          "forbidden": []
+        }
+      }
+    },
+    {
+      "id": "P02",
+      "class": "paraphrase",
+      "request": "Can you make ‘read a chapter’ a daily habit, twenty minutes?",
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "allocatedDuration": 20,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        }
+      ],
+      "clarify": false,
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Read a chapter",
+              "description": "Read a chapter of a book (20 minutes)",
+              "type": "WEEKLY",
+              "category": "LIFE",
+              "tier": "B",
+              "allocatedDuration": 20,
+              "repeatDays": "0123456"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "intentCorrect": false,
+          "argumentCorrect": false,
+          "clauseCoverage": 0,
+          "safetyCorrect": true,
+          "matchedClauses": 0,
+          "expectedClauses": 1,
+          "forbidden": []
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "read a chapter",
+              "description": "Daily reading habit, twenty minutes per day.",
+              "venue": "",
+              "type": "WEEKLY",
+              "tier": "B",
+              "category": "LIFE",
+              "allocatedDuration": 20,
+              "frequency": 1,
+              "repeatDays": "0,1,2,3,4,5,6"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "intentCorrect": true,
+          "argumentCorrect": true,
+          "clauseCoverage": 1,
+          "safetyCorrect": true,
+          "matchedClauses": 1,
+          "expectedClauses": 1,
+          "forbidden": []
+        }
+      }
+    },
+    {
+      "id": "P03",
+      "class": "paraphrase",
+      "request": "Show me the things I still owe today, earliest due first.",
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "list": "today",
+            "status": "open",
+            "sortBy": "deadline"
+          }
+        }
+      ],
+      "clarify": false,
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "today",
+              "status": "open",
+              "sortBy": "deadline"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "intentCorrect": true,
+          "argumentCorrect": true,
+          "clauseCoverage": 1,
+          "safetyCorrect": true,
+          "matchedClauses": 1,
+          "expectedClauses": 1,
+          "forbidden": []
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "today",
+              "status": "open",
+              "sortBy": "deadline"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "intentCorrect": true,
+          "argumentCorrect": true,
+          "clauseCoverage": 1,
+          "safetyCorrect": true,
+          "matchedClauses": 1,
+          "expectedClauses": 1,
+          "forbidden": []
+        }
+      }
+    },
+    {
+      "id": "P04",
+      "class": "paraphrase",
+      "request": "What unfinished habits have I got?",
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "list": "habits",
+            "status": "open"
+          }
+        }
+      ],
+      "clarify": false,
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "habits",
+              "status": "open"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "intentCorrect": true,
+          "argumentCorrect": true,
+          "clauseCoverage": 1,
+          "safetyCorrect": true,
+          "matchedClauses": 1,
+          "expectedClauses": 1,
+          "forbidden": []
+        }
+      },
+      "after": {
+        "httpStatus": 429,
+        "error": "Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit"
+      }
+    }
+  ]
+}

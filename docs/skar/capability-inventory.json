@@ -1,0 +1,630 @@
+{
+  "schemaVersion": 1,
+  "generatedFrom": "src/lib/assistant/capabilityRegistry.ts",
+  "status": "partial-inventory",
+  "workflowRuntime": {
+    "status": "partial",
+    "records": "Account-scoped online turn plus ordered model tool-call steps with state, fingerprint, and action/approval receipt reference.",
+    "recovery": "Authenticated status lookup; stale executing/unknown turns reconcile from saved action logs after 90 seconds.",
+    "notImplemented": [
+      "dependency graph",
+      "automatic provider resume",
+      "compensation plan",
+      "local/offline step ledger"
+    ]
+  },
+  "routineRuntime": {
+    "status": "partial",
+    "records": "Account-scoped definitions, immutable versions, run records, explicit previews/confirmations, and workflow-linked execution receipts.",
+    "allowedSteps": [
+      "context.application.read",
+      "productivity.history.read",
+      "tasks.create",
+      "tasks.priority.resolve",
+      "focus.start",
+      "audio.music.control",
+      "focus.break-reminder"
+    ],
+    "notImplemented": [
+      "reliable multi-turn refinement is provider-dependent and has no dedicated held-out regression set",
+      "focus, music and focus-end cue are supported only through a fixed typed routine allowlist, not arbitrary capabilities",
+      "selective undo",
+      "audio/schedule/settings actions",
+      "proactive rule event triggers"
+    ]
+  },
+  "proactiveRuleRuntime": {
+    "status": "partial",
+    "implemented": [
+      "account-scoped rule CRUD with optimistic version checks",
+      "day-start, day-end and weekly-review schedules",
+      "focus-start and focus-end events",
+      "timezone-aware quiet hours, expiry and per-day frequency caps",
+      "event deduplication and serialized frequency-cap evaluation",
+      "Android device schedule reconciliation and local notification receipt states",
+      "exact-name spoken/chat list and disable commands plus bounded creation phrases"
+    ],
+    "notImplemented": [
+      "task due/overdue, class ending, free interval, missed habit, exam, overload and sync-conflict triggers",
+      "server-side or web push delivery",
+      "delivery confirmation independent of Android OS visibility",
+      "reboot/timezone/permission-change recovery proven on physical devices",
+      "general conversational rule editing and condition builder"
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "assistant.routines.draft",
+      "tool": "draft_routine",
+      "domain": "routines",
+      "mode": "online",
+      "risk": "read",
+      "policy": "preview",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "routines"
+      ]
+    },
+    {
+      "id": "assistant.routines.run.preview",
+      "tool": "preview_routine_run",
+      "domain": "routines",
+      "mode": "online",
+      "risk": "read",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "exact saved routine name required",
+        "execution requires a separate explicit Run routine confirmation in chat",
+        "routine scope must be selected by the request"
+      ],
+      "requiredContextDomains": [
+        "routines"
+      ]
+    },
+    {
+      "id": "schedule.vellore_timetable.preview",
+      "tool": "preview_vellore_timetable",
+      "domain": "schedule",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "schedule"
+      ]
+    },
+    {
+      "id": "context.application.read",
+      "tool": "get_scene",
+      "domain": "context",
+      "mode": "online",
+      "risk": "read",
+      "policy": "read",
+      "status": "implemented",
+      "requiredContextDomains": []
+    },
+    {
+      "id": "tasks.search",
+      "tool": "search_tasks",
+      "domain": "tasks",
+      "mode": "online",
+      "risk": "read",
+      "policy": "read",
+      "status": "implemented",
+      "limitations": [
+        "returns at most 20 rows per page",
+        "offset is bounded to 1000",
+        "query accuracy depends on database text matching"
+      ],
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "productivity.history.read",
+      "tool": "get_productivity",
+      "domain": "analysis",
+      "mode": "online",
+      "risk": "read",
+      "policy": "read",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "productivity"
+      ]
+    },
+    {
+      "id": "tasks.create",
+      "tool": "create_task",
+      "domain": "tasks",
+      "mode": "online",
+      "risk": "low",
+      "policy": "direct",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "tasks.update",
+      "tool": "update_task",
+      "domain": "tasks",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "approval",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "tasks.bulk_move.preview",
+      "tool": "preview_bulk_move",
+      "domain": "tasks",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "approval",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "tasks.delete",
+      "tool": "delete_task",
+      "domain": "tasks",
+      "mode": "online",
+      "risk": "destructive",
+      "policy": "approval",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "tasks.complete",
+      "tool": "complete_task",
+      "domain": "tasks",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "direct",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "tasks.progress.undo",
+      "tool": "uncomplete_task",
+      "domain": "tasks",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "approval",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "schedule.timetable.preview",
+      "tool": "preview_timetable",
+      "domain": "schedule",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "text, local PDF text extraction, Android-only on-device OCR for images/scanned PDFs, and bounded locally parsed ICS",
+        "ICS timed one-off and simple weekly TZID recurrence only; 50 KB and 60 resulting periods",
+        "all-day/complex/bounded/exception recurrence rules and DST gaps/folds rejected",
+        "files capped at 15 MB, PDFs at 8 pages, and extracted text at 40,000 characters",
+        "web image/scanned-PDF OCR is unsupported; no real-device OCR accuracy or full import/approval/undo journey verified"
+      ],
+      "requiredContextDomains": [
+        "schedule"
+      ]
+    },
+    {
+      "id": "schedule.plan.preview",
+      "tool": "plan_schedule",
+      "domain": "schedule",
+      "mode": "online",
+      "risk": "read",
+      "policy": "preview",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "schedule"
+      ]
+    },
+    {
+      "id": "schedule.plan.apply",
+      "tool": "apply_schedule_plan",
+      "domain": "schedule",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "approval",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "schedule"
+      ]
+    },
+    {
+      "id": "fam.memberships.read",
+      "tool": "get_fam_info",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "read",
+      "policy": "read",
+      "status": "implemented",
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
+      "id": "fam.invites.propose",
+      "tool": "propose_fam_invite",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "prepares a username-specific invitation proposal only",
+        "sending requires a separate explicit user action",
+        "the authenticated invite endpoint rechecks Fam role and membership",
+        "an uncertain network outcome must be checked in Fam invitations before retrying"
+      ],
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
+      "id": "fam.goals.propose",
+      "tool": "propose_fam_goal",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "prepares a goal proposal only for an existing Fam membership",
+        "submission requires a separate explicit user action",
+        "Fam members must vote; submission does not activate the goal",
+        "an uncertain network outcome must be checked in Fam goals before retrying"
+      ],
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
+      "id": "fam.goals.vote.propose",
+      "tool": "propose_fam_goal_vote",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "can vote only on a proposed goal in a Fam the user belongs to",
+        "requires a separate explicit confirmation in chat",
+        "approval votes may activate a goal according to the existing Fam voting threshold",
+        "an uncertain network outcome must be checked in Fam goals before retrying"
+      ],
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
+      "id": "fam.goals.contribute.propose",
+      "tool": "propose_fam_goal_contribution",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "prepares a positive contribution to an exact active goal in a Fam the signed-in user belongs to",
+        "the amount is capped to the goal's remaining target and shown with current/projected progress",
+        "the existing authenticated endpoint rechecks membership and active status; contribution requires a separate confirmation",
+        "the confirmation uses a durable account-scoped operation receipt; retry the same saved confirmation after an uncertain outcome",
+        "contributions cannot be undone"
+      ],
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
+      "id": "fam.challenges.propose",
+      "tool": "propose_fam_challenge",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "opponent must be selected by exact ID from a Fam membership list",
+        "metric is limited to 60 characters and target is a bounded positive integer",
+        "challenge is sent only after explicit user confirmation",
+        "an uncertain network outcome must be checked in Fam challenges before retrying"
+      ],
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
+      "id": "fam.challenges.respond.propose",
+      "tool": "propose_fam_challenge_response",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "uses only an exact pending challenge addressed to the signed-in user",
+        "accept or decline is submitted only after explicit confirmation",
+        "an uncertain response must be checked in Fam before retrying"
+      ],
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
+      "id": "fam.challenges.contribute.propose",
+      "tool": "propose_fam_challenge_contribution",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "preview",
+      "status": "implemented",
+      "limitations": [
+        "prepares a positive contribution to an exact active challenge in which the signed-in user participates",
+        "the amount is capped to the current user's remaining target and shown alongside the other participant's progress",
+        "the existing authenticated endpoint rechecks participant and active status; contribution requires a separate confirmation",
+        "reaching the target can resolve the challenge and award its configured reward",
+        "the confirmation uses a durable account-scoped operation receipt; retry the same saved confirmation after an uncertain outcome",
+        "contributions cannot be undone"
+      ],
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
+      "id": "actions.undo.last",
+      "tool": "undo_last_action",
+      "domain": "actions",
+      "mode": "online",
+      "risk": "significant",
+      "policy": "approval",
+      "status": "partial",
+      "examples": [
+        "Undo my latest timetable import"
+      ],
+      "limitations": [
+        "timetable rollback requires an import with recorded task IDs and versions",
+        "the entire batch is blocked if an imported task changed, disappeared, or has a logged recurrence",
+        "selective batch rollback is unsupported"
+      ],
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    }
+  ],
+  "localCapabilities": [
+    {
+      "id": "assistant.sensitive-actions.refuse",
+      "mode": "client-and-server-guard",
+      "risk": "sensitive",
+      "policy": "deny-before-provider",
+      "status": "partial",
+      "limitations": [
+        "blocks supported account deletion, credential, authentication-setting and payment action requests before model submission",
+        "blocks recognizable credential assignments and common API-key/token formats in the current message, history, and extracted attachment text",
+        "informational questions are allowed unless recognizable secret material is present",
+        "no secure re-authenticated execution exists for these account/payment actions"
+      ]
+    },
+    {
+      "id": "assistant.navigation.open",
+      "mode": "local-ui",
+      "risk": "read",
+      "policy": "explicit-intent",
+      "status": "implemented",
+      "limitations": [
+        "accepts explicit destination requests only",
+        "destination availability depends on mobile or desktop layout",
+        "does not perform task or setting mutations"
+      ]
+    },
+    {
+      "id": "tasks.search.offline",
+      "mode": "local-device",
+      "risk": "read",
+      "policy": "explicit-intent",
+      "status": "implemented",
+      "limitations": [
+        "searches only the currently cached local projection",
+        "matches all query terms in title, description, venue, or category",
+        "filters all, today, tomorrow, overdue, backlog, and habits by completion state, tier, and category",
+        "supports priority, deadline, schedule, title, or newest ordering",
+        "returns up to eight matches; no cursor pagination"
+      ]
+    },
+    {
+      "id": "schedule.list.weekday.offline",
+      "mode": "local-device",
+      "risk": "read",
+      "policy": "explicit-intent",
+      "status": "implemented",
+      "limitations": [
+        "reads only the currently cached local projection",
+        "supports named weekdays and next-week phrasing in English",
+        "returns up to eight open entries",
+        "time and venue appear only when present on stored tasks"
+      ]
+    },
+    {
+      "id": "habits.create.offline",
+      "mode": "local-device",
+      "risk": "low",
+      "policy": "explicit-intent",
+      "status": "implemented",
+      "limitations": [
+        "creates a recurrence template for all days or explicitly named weekdays/weekends",
+        "cached local state can be stale until sync",
+        "does not support recurrence exceptions or multiple time windows"
+      ]
+    },
+    {
+      "id": "habits.repeat-days.update.offline",
+      "mode": "local-device",
+      "risk": "low",
+      "policy": "exact-task-match-and-explicit-days",
+      "status": "implemented",
+      "limitations": [
+        "updates repeat days only for an explicitly named existing WEEKLY habit",
+        "supports English weekday lists, weekdays, and weekends",
+        "does not set timed slots or resolve ambiguous task titles",
+        "cached local state can be stale until sync"
+      ]
+    },
+    {
+      "id": "habits.occurrence.skip.restore.offline",
+      "mode": "local-device",
+      "risk": "low",
+      "policy": "exact-task-match-and-scheduled-date-within-90-days",
+      "status": "implemented",
+      "limitations": [
+        "skips or restores one explicitly named WEEKLY habit occurrence on a matching date from today through 90 days ahead",
+        "does not complete the habit or award XP; weekly template recurrence remains unchanged",
+        "uses the offline mutation queue and requires sync for account-wide persistence",
+        "does not support skipping or pausing the entire habit series"
+      ]
+    },
+    {
+      "id": "appearance.theme.select",
+      "mode": "local-ui",
+      "risk": "low",
+      "policy": "explicit-catalog-match",
+      "status": "implemented",
+      "limitations": [
+        "requires an exact catalog theme name or ID",
+        "changes the current device appearance only",
+        "wallpaper and other appearance settings remain manual"
+      ]
+    },
+    {
+      "id": "appearance.local-toggles",
+      "mode": "local-ui",
+      "risk": "low",
+      "policy": "explicit-single-action",
+      "status": "implemented",
+      "limitations": [
+        "controls only wallpaper visibility and character animation",
+        "changes apply to this device through its local theme preferences",
+        "wallpaper upload, theme mode, and other settings remain manual"
+      ]
+    },
+    {
+      "id": "sync.outbox.inspect",
+      "mode": "local-device",
+      "risk": "read",
+      "policy": "explicit-intent",
+      "status": "implemented",
+      "limitations": [
+        "reports queued task changes from this device only",
+        "does not retry or resolve conflicts",
+        "titles can be unavailable for deleted tasks"
+      ]
+    },
+    {
+      "id": "assistant.sessions.sync",
+      "mode": "account-server-sync",
+      "risk": "sensitive",
+      "policy": "explicit-opt-in",
+      "status": "partial",
+      "limitations": [
+        "chat text and limited recovery metadata only",
+        "pending approval controls and task-choice buttons are not synchronized",
+        "no client-side encryption",
+        "sync can be disabled to delete server copies"
+      ]
+    },
+    {
+      "id": "schedule.timetable.document.extract",
+      "mode": "local-client",
+      "risk": "read",
+      "policy": "local-extraction",
+      "status": "implemented",
+      "modalities": ["JPEG", "PNG", "WebP", "PDF"],
+      "limits": { "fileBytes": 15728640, "pdfPages": 8, "extractedCharacters": 40000 },
+      "privacy": "Raw document bytes remain on-device. PDF text extraction is local on web and Android; image/scanned-PDF OCR is bundled English ML Kit on Android. Only extracted text is sent to the selected provider when online AI is enabled and the user sends the request.",
+      "verification": "Signature and request-bound tests, web build, mobile bundle, and Android debug assembly pass; no connected-device OCR or real-file approval/undo journey was verified."
+    },
+    {
+      "id": "assistant.audio.control",
+      "mode": "local-device",
+      "risk": "low",
+      "policy": "explicit-single-action",
+      "status": "partial",
+      "limitations": [
+        "music play/pause, exact track selection, next/previous, absolute volume/seek, status, shuffle and repeat off/one/all; named ambience on/off",
+        "shuffle selects random next tracks without a persisted shuffled queue/history"
+      ]
+    },
+    {
+      "id": "assistant.focus.endCue",
+      "mode": "local-android",
+      "risk": "low",
+      "policy": "explicit-opt-in",
+      "status": "partial",
+      "privacy": "A fixed completion notification is scheduled by the Android app from the on-device focus timer; no transcript or task data is sent.",
+      "limitations": [
+        "one fixed focus-end break cue only",
+        "notification permission is requested only when enabled",
+        "pause, reset, completion and timer changes synchronize cancellation/rescheduling",
+        "OS alarm timing, reboot recovery and physical-device behavior remain unverified",
+        "no general event rules, quiet hours, frequency caps, history or conversational management"
+      ]
+    },
+    {
+      "id": "assistant.reminders.create",
+      "mode": "local-android",
+      "risk": "low",
+      "policy": "explicit",
+      "status": "partial",
+      "limitations": [
+        "one-time or selected weekday recurrence",
+        "Android native app only",
+        "tap/dismiss/10-minute-snooze action receipts retry per account",
+        "OS delivery is not proven by an action receipt",
+        "reboot/timezone/permission changes are unverified",
+        "cancellation is device-local"
+      ]
+    },
+    {
+      "id": "assistant.routines.manage",
+      "mode": "server",
+      "risk": "low",
+      "policy": "explicit-confirmation",
+      "status": "partial",
+      "limitations": [
+        "chat can draft/save and provide a bounded structured prior draft for conversational refinement; provider follow-up quality is not yet independently measured",
+        "scoped reads, task creation, and runtime resolution of the highest-priority unfinished daily/backlog task",
+        "focus start, music play/pause and a one-session focus-end cue use the claimed device-action flow; all other device actions remain outside routine steps",
+        "selective undo and proactive triggers absent"
+      ]
+    }
+  ],
+  "knownUncoveredDomains": [
+    "notification delivery confirmation, reboot/timezone reconciliation and robust cross-device cancellation",
+    "Fam membership and role management",
+    "desktop voice control and complete cross-platform playback parity",
+    "wallpaper upload and non-theme application settings control",
+    "event-driven triggers for task due/overdue, class ending, free intervals, missed habits, exams, overload and sync conflicts",
+    "server/web push for proactive rules and device-delivery confirmation",
+    "episodic/procedural memory and cross-device action-state recovery",
+    "local/native workflow receipts, universal retry handling, and workflow cancellation",
+    "unified local, online, and device capability execution",
+    "physical-device OCR accuracy and full document import/approval/undo end-to-end verification"
+  ]
+}
