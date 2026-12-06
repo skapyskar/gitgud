@@ -113,7 +113,9 @@ public class GitGudSpeech extends Plugin {
             var result = new JSObject();
             result.put("status", GitGudWakeService.status);
             result.put("enabled", GitGudWakeService.isEnabled(getContext()) && GitGudWakeService.isSelected(getContext()));
-            result.put("openedFromWake", GitGudWakeService.consumeWake(getActivity().getIntent()));
+            String wakeCommand = GitGudWakeService.consumeWakeCommand(getActivity().getIntent());
+            result.put("openedFromWake", wakeCommand != null);
+            if (wakeCommand != null && !wakeCommand.isEmpty()) result.put("wakeCommand", wakeCommand);
             call.resolve(result);
         });
     }

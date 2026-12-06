@@ -41,6 +41,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GitGudApi.class);
         registerPlugin(GitGudTheme.class);
         registerPlugin(GitGudSpeech.class);
+        registerPlugin(GitGudOcr.class);
         registerPlugin(GitGudPlayback.class);
         registerPlugin(GitGudShare.class);
         super.onCreate(savedInstanceState);

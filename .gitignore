@@ -16,6 +16,7 @@
 # next.js
 /.next/
 /out/
+/public/skar-ocr/
 
 # production
 /build
@@ -52,3 +53,4 @@ ds-bundle/
 .design-sync/node_modules
 
 /mobile-dist/
+/public/skar-ocr/

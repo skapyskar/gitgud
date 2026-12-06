@@ -36,13 +36,13 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     static final String WAKE_TOKEN = "gitgud.wakeToken";
     private static final String LISTEN_CHANNEL = "gitgud-wake-listening";
     private static final int LISTEN_NOTICE = 5101;
-    private static final String PHRASE = "scar";
     private static final String MODEL_NAME = "vosk-model-small-en-us-0.15";
     private static final int MODEL_BYTES = 41205931;
     private static final String MODEL_SHA256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498";
     private static final Object MODEL_LOCK = new Object();
     static volatile String status = "off";
     private static String wakeToken;
+    private static String wakeCommand;
     private static long wakeExpires;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -50,12 +50,17 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     private Recognizer recognizer;
     private SpeechService listener;
     private boolean destroyed;
+    private int recoveryAttempts;
+    private Runnable recoveryRunnable;
+    private Runnable stableListeningRunnable;
 
-    static boolean consumeWake(Intent intent) {
+    static String consumeWakeCommand(Intent intent) {
         if (intent == null || wakeToken == null || System.currentTimeMillis() >= wakeExpires ||
-            !wakeToken.equals(intent.getStringExtra(WAKE_TOKEN))) return false;
+            !wakeToken.equals(intent.getStringExtra(WAKE_TOKEN))) return null;
+        String command = wakeCommand == null ? "" : wakeCommand;
         wakeToken = null;
-        return true;
+        wakeCommand = null;
+        return command;
     }
 
     static boolean isSelected(Context context) {
@@ -72,7 +77,8 @@ public final class GitGudWakeService extends Service implements RecognitionListe
 
     static void resumeIfEnabled(Context context) {
         if (!isEnabled(context) || !isSelected(context) || "preparing".equals(status) ||
-            "listening".equals(status) || (wakeToken != null && System.currentTimeMillis() < wakeExpires)) return;
+            "listening".equals(status) || "reconnecting".equals(status) ||
+            (wakeToken != null && System.currentTimeMillis() < wakeExpires)) return;
         try {
             ContextCompat.startForegroundService(context, new Intent(context, GitGudWakeService.class));
         } catch (RuntimeException error) {
@@ -96,6 +102,7 @@ public final class GitGudWakeService extends Service implements RecognitionListe
 
     static void clearWake() {
         wakeToken = null;
+        wakeCommand = null;
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -108,7 +115,7 @@ public final class GitGudWakeService extends Service implements RecognitionListe
             stopSelf();
             return START_NOT_STICKY;
         }
-        if ("preparing".equals(status) || "listening".equals(status)) return START_STICKY;
+        if ("preparing".equals(status) || "listening".equals(status) || "reconnecting".equals(status)) return START_STICKY;
         NotificationManager notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(LISTEN_CHANNEL, "Background listening", NotificationManager.IMPORTANCE_LOW));
         clearWake();
@@ -160,14 +167,45 @@ public final class GitGudWakeService extends Service implements RecognitionListe
         if (destroyed) { loaded.close(); return; }
         model = loaded;
         try {
-            recognizer = new Recognizer(model, 16000f, "[\"scar\", \"[unk]\"]");
+            // Use the model's normal vocabulary so a command spoken immediately after
+            // the wake word is retained. The result is still accepted only when it
+            // starts with the wake phrase.
+            recognizer = new Recognizer(model, 16000f);
             listener = new SpeechService(recognizer, 16000f);
-            if (!listener.startListening(this)) { fail("unavailable"); return; }
+            if (!listener.startListening(this)) { scheduleRecovery(); return; }
             status = "listening";
             getSystemService(NotificationManager.class).notify(LISTEN_NOTICE, ongoing("Say “Skar” to call the assistant."));
+            if (stableListeningRunnable != null) main.removeCallbacks(stableListeningRunnable);
+            stableListeningRunnable = () -> {
+                stableListeningRunnable = null;
+                if (!destroyed && "listening".equals(status)) recoveryAttempts = 0;
+            };
+            main.postDelayed(stableListeningRunnable, 60_000L);
         } catch (Exception error) {
-            fail("unavailable");
+            scheduleRecovery();
         }
+    }
+
+    private void scheduleRecovery() {
+        if (destroyed || !("listening".equals(status) || "preparing".equals(status) || "reconnecting".equals(status))) return;
+        if (recoveryRunnable != null) return;
+        if (stableListeningRunnable != null) { main.removeCallbacks(stableListeningRunnable); stableListeningRunnable = null; }
+        if (!isEnabled(this) || !isSelected(this)) { fail("off"); return; }
+        releaseDetector();
+        if (!WakeRecoveryPolicy.shouldRetry(recoveryAttempts)) { fail("unavailable"); return; }
+        long delay = WakeRecoveryPolicy.delayMillis(++recoveryAttempts);
+        status = "reconnecting";
+        getSystemService(NotificationManager.class).notify(LISTEN_NOTICE, ongoing("Reconnecting offline wake listening…"));
+        recoveryRunnable = () -> {
+            recoveryRunnable = null;
+            if (!destroyed && "reconnecting".equals(status) && model != null) startDetector(model);
+        };
+        main.postDelayed(recoveryRunnable, delay);
+    }
+
+    private void releaseDetector() {
+        if (listener != null) { listener.stop(); listener.shutdown(); listener = null; }
+        if (recognizer != null) { recognizer.close(); recognizer = null; }
     }
 
     private File prepareModel() throws Exception {
@@ -220,14 +258,18 @@ public final class GitGudWakeService extends Service implements RecognitionListe
 
     @Override public void onResult(String result) {
         if (destroyed || !"listening".equals(status)) return;
+        String command;
         try {
             String text = new JSONObject(result).optString("text");
-            if (!PHRASE.equals(text)) return;
+            command = WakeCommand.afterWakePhrase(text);
+            if (command == null) return;
         } catch (org.json.JSONException error) { return; }
         if (getSystemService(KeyguardManager.class).isDeviceLocked()) return;
         wakeToken = UUID.randomUUID().toString();
+        wakeCommand = command;
         wakeExpires = System.currentTimeMillis() + 120_000L;
         status = "handoff";
+        if (stableListeningRunnable != null) { main.removeCallbacks(stableListeningRunnable); stableListeningRunnable = null; }
         if (!SkarInteractionService.openSession(wakeToken)) {
             clearWake();
             status = "listening";
@@ -239,16 +281,22 @@ public final class GitGudWakeService extends Service implements RecognitionListe
 
     @Override public void onPartialResult(String result) {}
     @Override public void onFinalResult(String result) {}
-    @Override public void onError(Exception error) { if (!destroyed) fail("unavailable"); }
-    @Override public void onTimeout() { stopSelf(); }
-    private void fail(String reason) { status = reason; stopSelf(); }
+    @Override public void onError(Exception error) { main.post(this::scheduleRecovery); }
+    @Override public void onTimeout() { main.post(this::scheduleRecovery); }
+    private void fail(String reason) {
+        status = reason;
+        if (recoveryRunnable != null) { main.removeCallbacks(recoveryRunnable); recoveryRunnable = null; }
+        if (stableListeningRunnable != null) { main.removeCallbacks(stableListeningRunnable); stableListeningRunnable = null; }
+        stopSelf();
+    }
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public void onDestroy() {
         destroyed = true;
+        if (recoveryRunnable != null) { main.removeCallbacks(recoveryRunnable); recoveryRunnable = null; }
+        if (stableListeningRunnable != null) { main.removeCallbacks(stableListeningRunnable); stableListeningRunnable = null; }
         worker.shutdownNow();
-        if (listener != null) { listener.stop(); listener.shutdown(); }
-        if (recognizer != null) recognizer.close();
+        releaseDetector();
         if (model != null) model.close();
         if ("listening".equals(status) || "preparing".equals(status)) status = "off";
         super.onDestroy();

@@ -7,6 +7,7 @@ const origin = new URL(process.env.GITGUD_API_ORIGIN ?? "");
 if (origin.protocol !== "https:" || origin.href !== origin.origin + "/") {
   throw new Error("Set GITGUD_API_ORIGIN to the HTTPS origin of your GitGud deployment");
 }
+execFileSync("node", ["scripts/prepare-ocr-assets.mjs"], { stdio: "inherit" });
 await mkdir("mobile-dist", { recursive: true });
 await build({ entryPoints: ["mobile/main.tsx"], outfile: "mobile-dist/app.js", bundle: true, minify: true,
   format: "esm", target: "chrome100", alias: { "next/navigation": resolve("mobile/platform.ts"),

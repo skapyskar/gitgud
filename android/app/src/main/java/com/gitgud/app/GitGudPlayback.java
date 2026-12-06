@@ -22,7 +22,8 @@ public final class GitGudPlayback extends Plugin {
     private final Player.Listener playbackListener = new Player.Listener() {
         @Override public void onEvents(Player player, Player.Events events) {
             if (events.containsAny(Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
-                                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYER_ERROR)) {
+                                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYER_ERROR,
+                                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
                 notifyListeners("playbackChanged", playbackState(player));
             }
         }
@@ -54,7 +55,8 @@ public final class GitGudPlayback extends Plugin {
                             return;
                         }
                         var current = player.getCurrentMediaItem();
-                        if (current == null || !asset.equals(current.mediaId)) {
+                        boolean newSelection = current == null || !asset.equals(current.mediaId);
+                        if (newSelection) {
                             var playlist = call.getArray("playlist");
                             var items = new ArrayList<MediaItem>();
                             int selected = -1;
@@ -74,13 +76,40 @@ public final class GitGudPlayback extends Plugin {
                                 player.setMediaItems(items, selected, 0);
                             }
                             player.prepare();
+                            player.setRepeatMode(asset.startsWith("/audio/ambience/") ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_ALL);
                         } else if (player.getPlaybackState() == Player.STATE_ENDED) {
                             player.seekToDefaultPosition();
                         }
-                        player.setRepeatMode(asset.startsWith("/audio/ambience/") ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_ALL);
                         player.play();
                     } else if ("pause".equals(action)) {
                         player.pause();
+                    } else if ("volume".equals(action)) {
+                        double value = call.getDouble("value", -1.0);
+                        if (!Double.isFinite(value) || value < 0 || value > 100) {
+                            call.reject("Invalid music volume");
+                            return;
+                        }
+                        player.setVolume((float) (value / 100.0));
+                    } else if ("seek".equals(action)) {
+                        double seconds = call.getDouble("value", -1.0);
+                        if (!Double.isFinite(seconds) || seconds < 0) {
+                            call.reject("Invalid playback position");
+                            return;
+                        }
+                        long duration = player.getDuration();
+                        long position = (long) (seconds * 1000.0);
+                        player.seekTo(duration < 0 ? position : Math.min(position, duration));
+                    } else if ("shuffle".equals(action)) {
+                        player.setShuffleModeEnabled(call.getBoolean("enabled", false));
+                    } else if ("repeat".equals(action)) {
+                        String mode = call.getString("mode", "all");
+                        if ("off".equals(mode)) player.setRepeatMode(Player.REPEAT_MODE_OFF);
+                        else if ("one".equals(mode)) player.setRepeatMode(Player.REPEAT_MODE_ONE);
+                        else if ("all".equals(mode)) player.setRepeatMode(Player.REPEAT_MODE_ALL);
+                        else {
+                            call.reject("Invalid repeat mode");
+                            return;
+                        }
                     }
                     call.resolve(playbackState(player));
                 } catch (Exception error) {
@@ -97,6 +126,12 @@ public final class GitGudPlayback extends Plugin {
         result.put("asset", media == null ? "" : media.mediaId);
         result.put("ended", player.getPlaybackState() == Player.STATE_ENDED);
         result.put("failed", player.getPlayerError() != null);
+        result.put("currentTime", Math.max(0, player.getCurrentPosition()) / 1000.0);
+        result.put("duration", player.getDuration() < 0 ? 0 : player.getDuration() / 1000.0);
+        result.put("volume", Math.round(player.getVolume() * 100));
+        result.put("shuffle", player.getShuffleModeEnabled());
+        result.put("repeatMode", player.getRepeatMode() == Player.REPEAT_MODE_ONE ? "one" :
+            player.getRepeatMode() == Player.REPEAT_MODE_OFF ? "off" : "all");
         return result;
     }
 
