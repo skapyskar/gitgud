@@ -1,10 +1,15 @@
 {
-  "runDate": "2026-12-07T21:24:12.968Z",
+  "runDate": "2026-12-07T22:00:02.993Z",
   "environment": {
     "app": "temporary local Next.js worktree",
     "database": "gitgud_manual",
     "provider": "request-specific synthetic fixture",
     "browser": "headless Chromium"
+  },
+  "voiceEntry": {
+    "mode": "synthetic browser SpeechRecognition transcript",
+    "transcriptReachedChatRoute": true,
+    "confidence": 0.98
   },
   "request": "Find my highest-priority task, start a 25-minute Focus session linked to it, then pause music.",
   "proposedPlan": {
@@ -108,7 +113,7 @@
         "shuffle": false,
         "duration": 182.021224,
         "repeatMode": "all",
-        "currentTime": 1.322745
+        "currentTime": 3.639728
       }
     }
   ],

@@ -14,7 +14,8 @@ registerHooks({
   },
 });
 
-const { FILLER_RECOVERY_QUIET_MS, MEANINGFUL_SPEECH_QUIET_MS, isFillerOnlyTranscript, speechEndpointDelay } =
+const { FILLER_RECOVERY_QUIET_MS, MEANINGFUL_SPEECH_QUIET_MS, isFillerOnlyTranscript, speechEndpointDelay,
+  RECOGNITION_TIMEOUTS_MS, SILENCE_TIMEOUTS_MS, normalizeRecognitionTimeout, normalizeSilenceTimeout } =
   await import("../src/lib/voice/speechEndpoint.ts");
 
 test("filler and repeated-noise transcripts extend listening and are not commands", () => {
@@ -30,4 +31,12 @@ test("normal speech keeps a 2 second endpoint; hesitation gets a 5 second recove
   assert.equal(speechEndpointDelay(false), 5_000);
   assert.equal(MEANINGFUL_SPEECH_QUIET_MS, 2_000);
   assert.equal(FILLER_RECOVERY_QUIET_MS, 5_000);
+  assert.equal(speechEndpointDelay(true, 1_000), 1_000);
+  assert.equal(speechEndpointDelay(false, 1_000), 5_000);
+  assert.equal(normalizeRecognitionTimeout(45_000), 45_000);
+  assert.equal(normalizeRecognitionTimeout(99_000), 30_000);
+  assert.equal(normalizeSilenceTimeout(1_500), 1_500);
+  assert.equal(normalizeSilenceTimeout(99_000), 2_000);
+  assert.deepEqual(RECOGNITION_TIMEOUTS_MS, [15_000, 30_000, 45_000]);
+  assert.deepEqual(SILENCE_TIMEOUTS_MS, [1_000, 1_500, 2_000, 3_000]);
 });

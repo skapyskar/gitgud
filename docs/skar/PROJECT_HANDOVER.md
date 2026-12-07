@@ -1,5 +1,19 @@
 # Skar 2.0 project handover
 
+## Android-first hands-free voice lifecycle — 2026-12-08
+
+This addendum continues from checkpoint `6cf1e81` on `dev/skar-2.0-checkpoints`; earlier checkpoints and acceptance artifacts are preserved.
+
+- Added `VoiceSessionController` for a single turn identity and explicit idle/listening/processing/speaking/follow-up/cancelled/error lifecycle. Voice continues through the existing assistant chat and workflow path. Duplicate and stale recognizer callbacks are rejected before submission.
+- Browser speech now provides interim transcript feedback and final confidence. Android publishes partial on-device transcript text and optional final confidence from the existing `SpeechRecognizer`; Android uses one bounded recognition operation per turn instead of the prior repeated recognizer restarts. Vosk wake keeps wake word plus adjacent command in one recognition result and hands off its confidence with the short-lived command.
+- Recognition timeout (15/30/45 seconds) and silence endpoint (1/1.5/2/3 seconds) are user-selectable; filler-only recovery remains at least five seconds. Follow-up inactivity remains a separate bounded setting.
+- Spoken approval requires confidence >= 0.75 and only invokes the existing scoped approval/cancel path when exactly one current preview is pending. Missing confidence fails closed. Corrections continue through the existing stale-preview invalidation and server authorization.
+- Android TTS requests transient audio focus and stops on focus loss. The mic control now supports touch-to-interrupt, stopping TTS before recognition begins. This prevents self-recognition but does not implement acoustic barge-in or AEC. Spoken action summaries prioritize verified receipts and workflow status, and strip common internal identifiers, JSON fragments, URLs and code blocks.
+- Browser acceptance was rerun with a synthetic Web Speech transcript and request-specific synthetic provider fixture. The transcript arrived unchanged at the authenticated chat route; the plan was inspected before dispatch; actual browser Focus/music state and two durable device receipts were asserted in disposable PostgreSQL. Full sanitized trace: `docs/skar/DEVICE_BROWSER_ACCEPTANCE_TRACE.json`. This is simulated speech/provider, real browser/application/database effects, not Android or live model evidence.
+- Focused voice tests passed. Typecheck and focused ESLint passed before the last settings controls were added and will be rerun at closure. No Android device is attached; `java`/`JAVA_HOME` is absent, so native unit tests and debug APK build are blocked on this host. No install, push, deployment or production access occurred.
+
+The physical-device checklist and current platform limits are in `docs/skar/VOICE_ACCEPTANCE.md` and `docs/skar/VOICE_READINESS.md`. In particular, wake listening remains opt-in, visible and OS-restricted; wake handoff requires an unlocked device. Tapping the mic interrupts speech, but acoustic hands-free interruption is not claimed.
+
 Last updated: 2026-12-07
 
 ## Current state
@@ -142,3 +156,9 @@ A request-specific deterministic provider fixture now emits only the typed depen
 The same authenticated UI run verifies Focus status/pause/resume/duration adjustment/stop and music status/volume/play/next/previous/pause. Missing-handler outcomes are simulated and correctly report unavailable. Sanitized trace: [DEVICE_BROWSER_ACCEPTANCE_TRACE.json](DEVICE_BROWSER_ACCEPTANCE_TRACE.json). Detailed reproduction and evidence boundary: [BROWSER_CAPABILITY_ACCEPTANCE.md](BROWSER_CAPABILITY_ACCEPTANCE.md).
 
 This is a passing **synthetic-provider browser** acceptance with observed browser effects and database receipts. It is not live-model acceptance. Android hardware, MediaSession state, always-on wake, physical audio focus and TTS interruption remain untested. No APK was built or installed. The stale matrix/inventory statements that called the browser journey unavailable have been reconciled; provider track selection/seek/shuffle/repeat and Android ambience remain gaps.
+
+## Native hands-free voice closure — 2026-12-08
+
+Unified voice lifecycle and speech changes are recorded in [VOICE_READINESS.md](VOICE_READINESS.md), with exact evidence and physical retest steps in [VOICE_ACCEPTANCE.md](VOICE_ACCEPTANCE.md). At closure, `npm test` passed (253/253), `npx tsc --noEmit` passed, and `npm run lint` passed with zero errors and one existing warning at `tests/workflow-plan.integration.mjs:211`. The request-specific browser acceptance passed through synthetic speech/provider output, authenticated chat, the real browser Focus/music handlers and disposable PostgreSQL receipts. This verifies browser effects, not live-model intelligence or Android speech/device behavior.
+
+Android build and hardware verification are blocked: `adb devices -l` listed no devices, and Java/JDK is absent (`JAVA_HOME` unset, `java` unavailable), so Gradle tests and APK build could not run. No install or app-data replacement occurred. Older handover paragraphs above describe earlier acceptance state; this dated entry and `VOICE_ACCEPTANCE.md` are the current closure record.

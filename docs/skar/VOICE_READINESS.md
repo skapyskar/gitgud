@@ -2,31 +2,41 @@
 
 Updated: 2026-12-08
 
-This documents the existing voice integration points for a later hands-free overhaul. It does not claim always-on wake-word, interruption, or physical-device acceptance.
+This records the Android-first voice lifecycle work and its acceptance boundary. It does not claim cross-app always-on recording, acoustic barge-in, or physical-device acceptance.
 
-## Existing path
+## Existing path and changes
 
-- `src/lib/voice/speech.ts` is the shared browser/Capacitor facade. On web it uses the browser Web Speech API when available. On Android it calls the `GitGudSpeech` Capacitor plugin for on-device recognition and TTS. It segments recognition, filters filler-only transcripts, and exposes wake start/stop/state/resume.
-- `src/lib/voice/speechEndpoint.ts` owns endpoint timing: meaningful speech has a 2-second quiet window; filler-only recovery has a 5-second window. Android dictation has a longer hard ceiling while it waits for recognition segments.
-- `android/app/src/main/java/com/gitgud/app/GitGudSpeech.java` requests microphone and notification permission for wake listening, can request the Android default-assistant role, manages speech recognition and offline TTS, and stops/resumes the wake service around dictation and speech output.
-- `GitGudWakeService.java` is the opt-in foreground wake listener. It uses a bundled/downloaded Vosk model, a visible ongoing notification and a foreground microphone service. It requires Android 12+ and the app selected as the system assistant. It is not an unconditional background listener.
+- `src/lib/voice/speech.ts` remains the shared browser/Capacitor facade. Browser recognition receives interim and final transcripts; Android uses one on-device `SpeechRecognizer` session per turn rather than restarting it after each result. Both paths carry optional confidence and partial transcript callbacks.
+- `src/lib/voice/voiceSession.ts` owns a single turn ID and lifecycle (`idle`, `listening`, `processing`, `speaking`, `follow-up`, `cancelled`, `error`). It rejects stale/duplicate results and prevents a new microphone claim while output is active. `VoiceAssistantDock.tsx` uses this controller and continues to send voice and text through the same chat, authorization, workflow and device paths.
+- `src/lib/voice/speechEndpoint.ts` owns bounded endpoint choices. The user can choose 1/1.5/2/3 seconds of silence before sending and a 15/30/45 second maximum recognition session. Filler-only recovery remains at least five seconds. Follow-up inactivity remains configurable separately at 30/60/120/300 seconds.
+- Spoken approval requires recognizer confidence of at least 0.75 and is sent to the same account-scoped approval endpoint as the UI. Low-confidence or absent-confidence speech leaves the preview pending. General speech with a reported score below 0.45 is rejected; providers that omit confidence can still submit ordinary commands, but cannot approve by voice.
+- `src/lib/voice/spokenSummary.ts` uses verified receipts and workflow status ahead of provider prose for action summaries. It strips URLs, common operation IDs, JSON fragments and code blocks from spoken text.
+- `android/app/src/main/java/com/gitgud/app/GitGudSpeech.java` requests microphone and notification permission for wake listening, can request the Android default-assistant role, manages on-device recognition and offline TTS, and stops/resumes the wake service around dictation. TTS requests transient audio focus and stops if focus is lost.
+- `GitGudWakeService.java` is the opt-in foreground wake listener. Vosk recognizes the wake phrase and adjacent command from one result, retains only a bounded in-memory command/confidence until handoff, then releases its microphone before `GitGudSpeech` starts dictation. It uses a visible notification and foreground microphone service. It requires Android 12+ and the app selected as the system assistant.
 - `SkarInteractionService.java` and `SkarSessionService.java` are the Android voice-interaction entry points. The selected assistant role can launch the app from wake; user choice and OS policy remain required.
-- `src/app/dashboard/components/VoiceAssistantDock.tsx` owns chat submission, speech UI state, spoken response, cancellation and the app-side device workflow handoff. Online requests route through `/api/assistant/chat`; recognized text still uses the normal chat router.
-- `src/lib/assistant/focusCommands.ts` and `audioCommands.ts` dispatch typed browser events to the mounted Focus timer and audio player. The same functions are called by `routineDeviceClient.ts` after server claim. A device action is acknowledged only after its adapter returns a state snapshot accepted by `routineDeviceAction.ts` and the authenticated route persists the receipt.
-- Android playback is hosted by `GitGudPlayback` and `GitGudPlaybackService` using Media3 `ExoPlayer`/`MediaSession`; audio focus and noisy-route handling are enabled. Browser playback and ambience use the existing `useAudioDock` WebAudio engine.
+- `src/app/dashboard/components/VoiceAssistantDock.tsx` owns chat submission, speech UI state, spoken response, cancellation and app-side device handoff. Online requests route through `/api/assistant/chat`; recognized text uses the normal chat router.
+- `focusCommands.ts` and `audioCommands.ts` dispatch typed browser events to the mounted Focus timer and audio player. `routineDeviceClient.ts` uses the same adapter after server claim. An action is acknowledged only after its adapter returns an observed state accepted by `routineDeviceAction.ts` and the authenticated route persists the receipt.
+- Android playback uses Media3 `ExoPlayer`/`MediaSession` with audio focus and noisy-route handling; browser music and ambience use the existing `useAudioDock` WebAudio engine.
 
-## Readiness limits
+## Behavior and platform boundaries
 
-- Browser wake support depends on Web Speech availability and the page being available; it does not provide a cross-app Android wake word.
-- Background wake is an explicit Android opt-in that requires assistant-role selection, microphone permission, notification permission and an eligible OS version. OEM battery policy and OS foreground-service rules can still stop or limit it.
-- This milestone did not physically exercise a phone, wake recognition, audio focus, Bluetooth/headset interruption, TTS barge-in, screen-off behavior, reboot recovery or concurrent audio. Automated receipts for device adapters are simulated unless a browser event handler was actually observed.
-- Native speech has explicit stop/speak and wake handoff hooks, but the end-to-end interaction does not yet establish robust barge-in during TTS or guaranteed interruption of every audio route. These require device tests and a subsequent voice-focused design.
-- Browser and Android capability must be checked at runtime. Unsupported operations should return unavailable/unknown, not an inferred success.
+- Tapping the mic while TTS speaks stops output before opening recognition. This is explicit touch-to-interrupt, not acoustic hands-free barge-in. Recognition is not opened during TTS, which avoids recognizing the assistant's own voice. Android acoustic echo cancellation and simultaneous wake listening are not implemented.
+- Android confidence is optional because `SpeechRecognizer` may omit `CONFIDENCE_SCORES`; spoken approval then fails closed and the user can use the visible approval button. Existing server authorization, approval expiry, account scope and reauthentication remain authoritative.
+- Browser wake depends on Web Speech availability and the page being available; it does not provide cross-app Android wake.
+- Background wake is an Android opt-in requiring assistant-role selection, microphone permission, notification permission and an eligible OS version. OEM battery policy and foreground-service restrictions can still stop or limit it. The service is visible and not guaranteed after background restriction, interruption or reboot.
+- This implementation rejects wake handoff while the device is locked. It does not claim stealth recording or permission bypass.
+- No Android device was attached during final acceptance and this host has no Java runtime/JDK. Android unit tests, APK build, native speech, audio focus, Bluetooth/headset interruption, screen-off and locked-device behavior remain unverified.
 
-## Next voice-overhaul integration points
+## Acceptance evidence and physical retest
 
-1. Keep `speech.ts` as the facade and extend its typed capability report for recognition, TTS, wake, interruption and audio focus by platform.
-2. Route recognized text through the existing assistant chat/workflow path; do not create a voice-only executor.
-3. Use the existing `GitGudSpeech`/`GitGudWakeService` bridge for Android wake lifecycle and add explicit barge-in/audio-focus behavior there, protected by native tests and device acceptance.
-4. Keep the existing `routineDeviceClient` claim/receipt flow as the only handoff for remote plans. Include observed timer/player state in receipts and retain uncertain-outcome no-replay behavior.
-5. Verify Android foreground notification, permission denial/recovery, wake-to-command, spoken confirmation, user interruption, app backgrounding and playback focus on physical supported devices before claiming hands-free readiness.
+The browser acceptance trace at `docs/skar/DEVICE_BROWSER_ACCEPTANCE_TRACE.json` enters through a synthetic Web Speech transcript, reaches the authenticated chat endpoint unchanged, asserts the expected three-step typed plan before execution, and verifies actual browser Focus state, paused music, workflow steps and durable device receipts. The provider response is a request-specific synthetic fixture. This is not live-model or Android evidence.
+
+Physical retest checklist:
+
+1. Enable wake listening while GitGud is foregrounded and select GitGud as the Android assistant if prompted.
+2. With the phone unlocked, say “Skar, [command]” in one breath and verify the transcript and resulting action.
+3. Test a spoken approval and a low-confidence/misheard “approve”; the latter must leave the proposal pending. Use the approval button as fallback.
+4. Tap the mic while Skar speaks and confirm output stops before recognition begins. Test music/ambience on speaker, wired headset and Bluetooth.
+5. Revoke microphone and notification permissions; background, lock, interrupt with a call and reboot to observe OS restrictions.
+
+Cancellation stops speech or waiting; it does not reverse a committed task or device effect. Check workflow state before retrying any uncertain operation.

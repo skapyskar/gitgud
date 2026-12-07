@@ -48,6 +48,7 @@ let appPort;
 let appOutput = "";
 let requestId;
 let chatPayload;
+let voiceChatMessage;
 let acceptancePassed = false;
 const browserErrors = [];
 
@@ -122,7 +123,11 @@ try {
   page.on("console", message => { if (message.type() === "error") browserErrors.push(message.text()); });
   page.on("request", request => {
     if (request.url().endsWith("/api/assistant/chat") && request.method() === "POST") {
-      try { requestId = request.postDataJSON()?.requestId; } catch { /* body validation is covered by the route */ }
+      try {
+        const body = request.postDataJSON();
+        requestId = body?.requestId;
+        if (body?.message === SKAR_DEVICE_REQUEST) voiceChatMessage = body.message;
+      } catch { /* body validation is covered by the route */ }
     }
   });
 
@@ -147,14 +152,26 @@ try {
   await page.getByRole("button", { name: "Audio", exact: true }).click();
   await page.getByRole("button", { name: "Pause music" }).waitFor();
 
-  await compose(SKAR_DEVICE_REQUEST);
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await page.evaluate(transcript => {
+    let delivered = false;
+    window.SpeechRecognition = class {
+      start() {
+        if (delivered) { queueMicrotask(() => this.onerror?.({ error: "no-speech" })); return; }
+        delivered = true;
+        queueMicrotask(() => this.onresult?.({ results: [[{ transcript, confidence: 0.98, isFinal: true }]] }));
+      }
+      stop() {}
+    };
+  }, SKAR_DEVICE_REQUEST);
   const chatResponsePromise = page.waitForResponse(item => item.url().endsWith("/api/assistant/chat") && item.request().method() === "POST", { timeout: 90_000 });
-  await send();
+  await page.locator('[title="Speak"]').click();
   const fixtureAddress = fixture.server.address();
   const fixtureTraceURL = `http://127.0.0.1:${fixtureAddress.port}/trace`;
   const fixtureDeadline = Date.now() + 90_000;
   while (!fixture.trace.requestMatched && Date.now() < fixtureDeadline) await delay(100);
   assert.ok(fixture.trace.requestMatched, "The request-specific fixture received the browser chat request.");
+  assert.equal(voiceChatMessage, SKAR_DEVICE_REQUEST, "The synthetic speech transcript reached the existing chat route unchanged.");
   const proposedTrace = await (await fetch(fixtureTraceURL)).json();
   assert.deepEqual(proposedTrace.proposedPlan, SKAR_DEVICE_PLAN, "The fixture exposes the exact plan before its response is released.");
   const matchedChatRequestId = requestId;
@@ -295,6 +312,7 @@ try {
   const sanitizedTrace = {
     runDate: new Date().toISOString(),
     environment: { app: "temporary local Next.js worktree", database: databaseUrl.pathname.slice(1), provider: "request-specific synthetic fixture", browser: "headless Chromium" },
+    voiceEntry: { mode: "synthetic browser SpeechRecognition transcript", transcriptReachedChatRoute: voiceChatMessage === SKAR_DEVICE_REQUEST, confidence: 0.98 },
     request: SKAR_DEVICE_REQUEST,
     proposedPlan: fixture.trace.proposedPlan,
     preExecution: { planSteps: beforeRelease.steps.length, targetTier: "S", taskMutationReceipts: 0 },
@@ -312,7 +330,7 @@ try {
   };
   fs.writeFileSync(path.join(root, "docs/skar/DEVICE_BROWSER_ACCEPTANCE_TRACE.json"), `${JSON.stringify(sanitizedTrace, null, 2)}\n`);
   acceptancePassed = true;
-  process.stdout.write("PASS browser acceptance: request-specific plan asserted before execution; real authenticated chat and claimed-device handlers started linked Focus, paused browser music, and persisted both receipts. Synthetic provider; no Android hardware.\n");
+  process.stdout.write("PASS browser acceptance: synthetic speech reached the authenticated chat route; request-specific plan asserted before execution; real claimed-device handlers started linked Focus, paused browser music, and persisted both receipts. No Android hardware.\n");
 } finally {
   if (!acceptancePassed) {
     const log = `${browserErrors.join("\n")}\n${appOutput.slice(-5000)}`.trim();
