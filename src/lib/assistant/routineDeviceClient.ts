@@ -1,4 +1,5 @@
-import { dispatchAudioCommand } from "./audioCommands";
+import { dispatchAudioCommandVerified, type AudioCommand } from "./audioCommands";
+import { dispatchFocusCommand } from "./focusCommands";
 import { parseRoutineDeviceAction, validRoutineDeviceReceipt, type RoutineDeviceReceipt } from "./routineDeviceAction";
 
 /** Resume a confirmed run without replaying an action whose outcome is uncertain. */
@@ -88,30 +89,46 @@ async function executeDeviceAction(userId: string, action: NonNullable<ReturnTyp
   localStorage.setItem(key, "started");
   let success = false;
   let message = "The device action could not be confirmed.";
+  let state: Record<string, unknown> | undefined;
+  let appliedSeconds: number | undefined;
+  let previousDurationSeconds: number | undefined;
   try {
     if (action.capabilityId === "focus.start") {
-      const event = new CustomEvent("gitgud:start-focus", { detail: {
-        ...action.input,
-        ...(action.input.taskSelection === "none" && typeof action.input.taskId !== "string" ? { taskId: null, taskTitle: null } : {}),
-        handled: false,
-      } });
-      window.dispatchEvent(event);
-      success = event.detail.handled === true;
-      message = success ? "Focus session started." : "Focus could not be started; check the current session.";
+      const result = dispatchFocusCommand({ kind: "start", minutes: Number(action.input.minutes) },
+        typeof action.input.taskId === "string" && typeof action.input.taskTitle === "string" ? { id: action.input.taskId, title: action.input.taskTitle } : undefined,
+        action.input.taskSelection === "none");
+      success = result.success; message = result.message; state = result.state as unknown as Record<string, unknown> | undefined;
     } else if (action.capabilityId === "focus.break-reminder") {
       const detail: { handled: boolean; execute?: () => Promise<{ ok: boolean; message: string }> } = { handled: false };
       window.dispatchEvent(new CustomEvent("gitgud:schedule-focus-break-cue", { detail }));
       const result = detail.handled && detail.execute ? await detail.execute() : { ok: false, message: "An active Focus session is not available on this device." };
       success = result.ok;
       message = result.message;
-    } else {
-      message = await dispatchAudioCommand({ kind: "music", action: action.input.action as "play" | "pause" });
-      success = action.input.action === "play"
-        ? /^(?:Playing .+\.|Music is (?:already )?playing\.)$/i.test(message)
-        : /^(?:Paused the music\.|Music is already paused\.)$/i.test(message);
+    } else if (action.capabilityId === "audio.music.control") {
+      const channel = action.input.channel;
+      const operation = action.input.action;
+      if (channel === "focus") {
+        const command = operation === "status" ? { kind: "status" as const } : operation === "adjust"
+          ? { kind: "adjust" as const, seconds: Number(action.input.seconds) }
+          : { kind: operation as "pause" | "resume" | "stop" };
+        const result = dispatchFocusCommand(command);
+        success = result.success; message = result.message; state = result.state as unknown as Record<string, unknown> | undefined;
+        appliedSeconds = result.appliedSeconds; previousDurationSeconds = result.previousDurationSeconds;
+      } else {
+        const command: AudioCommand = channel === "ambience"
+          ? operation === "status" ? { kind: "ambience", action: "status" }
+            : { kind: "ambience", key: action.input.key as "rain" | "fire" | "wind" | "ocean", enabled: operation === "ambience_on" }
+          : operation === "status" ? { kind: "music", action: "status" }
+            : operation === "volume" || operation === "volumeAdjust" ? { kind: "music", action: operation, value: Number(action.input.value) }
+              : { kind: "music", action: operation as "play" | "pause" | "next" | "previous" };
+        const result = await dispatchAudioCommandVerified(command);
+        success = result.success; message = result.message; state = result.state;
+      }
     }
   } catch { message = "The device action outcome could not be confirmed."; }
-  const receipt = { actionId: action.actionId, ordinal: action.ordinal, success, message: message.slice(0, 300) };
+  const receipt = { actionId: action.actionId, ordinal: action.ordinal, success, message: message.slice(0, 300), ...(state ? { state } : {}),
+    ...(appliedSeconds !== undefined ? { appliedSeconds } : {}),
+    ...(previousDurationSeconds !== undefined ? { previousDurationSeconds } : {}) };
   localStorage.setItem(key, JSON.stringify(receipt));
   return receipt;
 }

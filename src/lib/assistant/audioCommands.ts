@@ -7,7 +7,8 @@ export type AudioCommand =
   | { kind: "music"; action: "shuffle"; enabled: boolean }
   | { kind: "music"; action: "repeat"; mode: "off" | "one" | "all" }
   | { kind: "music"; action: "volumeAdjust" | "seekAdjust"; value: number }
-  | { kind: "ambience"; key: AmbienceKey; enabled: boolean };
+  | { kind: "ambience"; key: AmbienceKey; enabled: boolean }
+  | { kind: "ambience"; action: "status" };
 
 const ambienceAliases: Record<AmbienceKey, string[]> = {
   rain: ["rain", "rain sounds", "rain ambience"],
@@ -41,6 +42,7 @@ export function parseAudioCommand(input: string): AudioCommand | null {
   if (/^(?:play|start|resume)(?: the)? music$/.test(phrase)) return { kind: "music", action: "play" };
   if (/^(?:pause|stop)(?: the)? music$/.test(phrase)) return { kind: "music", action: "pause" };
   if (/^(?:what(?:'s| is) (?:the )?)?(?:music )?(?:playback )?status$/.test(phrase) || /^(?:is|what is) (?:the )?music playing\??$/.test(phrase)) return { kind: "music", action: "status" };
+  if (/^(?:what is|what's|show)(?: the)? ambience status$/.test(phrase)) return { kind: "ambience", action: "status" };
   const volume = phrase.match(/^(?:set )?(?:the )?(?:music )?volume (?:to )?(\d{1,3})(?: percent)?$/);
   if (volume) {
     const value = Number(volume[1]);
@@ -89,14 +91,43 @@ export interface AudioCommandEventDetail {
   command: AudioCommand;
   handled: boolean;
   execute?: () => Promise<string>;
+  snapshot?: () => Promise<Record<string, unknown>>;
 }
+
+export interface VerifiedAudioCommandResult { success: boolean; message: string; state?: Record<string, unknown> }
 
 /** Sends a typed command to the active platform audio adapter and awaits its result. */
 export async function dispatchAudioCommand(command: AudioCommand): Promise<string> {
-  if (typeof window === "undefined") return "Audio controls are unavailable here.";
+  return (await dispatchAudioCommandVerified(command)).message;
+}
+
+/** Execute through the mounted platform player and capture its state after the action. */
+export async function dispatchAudioCommandVerified(command: AudioCommand): Promise<VerifiedAudioCommandResult> {
+  if (typeof window === "undefined") return { success: false, message: "Audio controls are unavailable here." };
   const detail: AudioCommandEventDetail = { command, handled: false };
   window.dispatchEvent(new CustomEvent<AudioCommandEventDetail>("gitgud:audio-command", { detail }));
-  if (!detail.handled || !detail.execute) return "I couldn’t reach the audio controls. Open Focus → Audio and try again.";
-  try { return await detail.execute(); }
-  catch { return "The audio player couldn’t complete that command. Check the Focus audio controls and try again."; }
+  if (!detail.handled || !detail.execute) return { success: false, message: "I couldn’t reach the audio controls. Open Focus → Audio and try again." };
+  try {
+    const before = detail.snapshot ? await detail.snapshot() : undefined;
+    const message = await detail.execute();
+    const state = detail.snapshot ? await detail.snapshot() : undefined;
+    const success = command.kind === "music" && command.action === "status" || command.kind === "ambience" && "action" in command && command.action === "status"
+      ? !!state
+      : command.kind === "ambience" ? "key" in command && !!state && state[command.key] === command.enabled
+      : command.action === "pause" ? state?.playing === false
+      : command.action === "play" ? state?.playing === true
+      : command.action === "volume" ? typeof state?.volume === "number" && state.volume === command.value
+      : command.action === "volumeAdjust" ? typeof before?.volume === "number" && typeof state?.volume === "number" &&
+        state.volume === Math.max(0, Math.min(100, Number(before.volume) + command.value))
+      : command.action === "next" || command.action === "previous" || command.action === "select" ? state?.playing === true && typeof state.asset === "string" && state.asset.length > 0
+      : command.action === "shuffle" ? state?.shuffle === command.enabled
+      : command.action === "repeat" ? state?.repeatMode === command.mode
+      : command.action === "seek" ? typeof state?.currentTime === "number" && Math.abs(state.currentTime - Number(command.value)) <= 1
+      : command.action === "seekAdjust" ? typeof before?.currentTime === "number" && typeof state?.currentTime === "number" &&
+        Math.abs(state.currentTime - Math.max(0, Number(before.currentTime) + command.value)) <= 1
+      : false;
+    const truthfulMessage = success || /couldn.t|did not|unavailable|is already|isn.t available/i.test(message)
+      ? message : "The audio player did not confirm the requested playback state.";
+    return { success, message: truthfulMessage, ...(state ? { state } : {}) };
+  } catch { return { success: false, message: "The audio player couldn’t complete that command. Check the Focus audio controls and try again." }; }
 }

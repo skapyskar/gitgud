@@ -165,7 +165,7 @@ export function Focus({ visible, native, userId, tasks = [] }: { visible: boolea
 
   useEffect(() => {
     const start = (event: Event) => {
-      const detail = (event as CustomEvent<number | { minutes?: number; taskId?: string | null; taskTitle?: string | null; handled?: boolean }>).detail;
+      const detail = (event as CustomEvent<number | { minutes?: number; taskId?: string | null; taskTitle?: string | null; handled?: boolean; state?: { state: "running"; remainingSeconds: number; durationSeconds: number; taskId: string | null; taskTitle: string | null } }>).detail;
       const request = typeof detail === "number" ? { minutes: detail } : detail ?? {};
       const requestedDuration = Number(request.minutes ?? 25) * 60;
       if (endsAt || paused) {
@@ -186,23 +186,32 @@ export function Focus({ visible, native, userId, tasks = [] }: { visible: boolea
       if (request.taskTitle !== undefined) setTaskTitle(request.taskTitle);
       const nextEndsAt = Date.now() + requestedDuration * 1000;
       setEndsAt(nextEndsAt);
-      if (typeof detail !== "number") detail.handled = true;
+      if (typeof detail !== "number") {
+        detail.handled = true;
+        detail.state = { state: "running", remainingSeconds: requestedDuration, durationSeconds: requestedDuration,
+          taskId: request.taskId ?? null, taskTitle: request.taskTitle ?? null };
+      }
       reportFocusStarted(nextEndsAt);
     };
     const control = (event: Event) => {
-      const detail = (event as CustomEvent<{ action: "pause" | "resume" | "stop" | "adjust"; seconds?: number; appliedSeconds?: number; handled: boolean }>).detail;
+      const detail = (event as CustomEvent<{ action: "pause" | "resume" | "stop" | "adjust"; seconds?: number; appliedSeconds?: number; previousDurationSeconds?: number; handled: boolean; state?: { state: "running" | "paused" | "idle"; remainingSeconds: number; durationSeconds: number; taskId: string | null; taskTitle: string | null } }>).detail;
+      let snapshotDuration = duration;
+      let snapshotRemaining = endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : seconds;
       if (detail.action === "pause" && endsAt) {
         setSeconds(Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)));
+        snapshotRemaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
         setEndsAt(null);
         setPaused(true);
         detail.handled = true;
       } else if (detail.action === "resume" && !endsAt && paused && seconds > 0) {
         setEndsAt(Date.now() + seconds * 1000);
+        snapshotRemaining = seconds;
         setPaused(false);
         detail.handled = true;
       } else if (detail.action === "stop" && (endsAt || paused || seconds < duration)) {
         setEndsAt(null);
         setSeconds(duration);
+        snapshotRemaining = duration;
         setPaused(false);
         setRoutineCueEnabled(false);
         try { localStorage.removeItem(ROUTINE_FOCUS_END_CUE_KEY); } catch { /* The current session is stopped. */ }
@@ -215,17 +224,28 @@ export function Focus({ visible, native, userId, tasks = [] }: { visible: boolea
           setEndsAt(adjusted.endsAt);
           setPaused(adjusted.paused);
           detail.appliedSeconds = adjusted.durationSeconds - duration;
+          detail.previousDurationSeconds = duration;
+          snapshotDuration = adjusted.durationSeconds;
+          snapshotRemaining = adjusted.remainingSeconds;
           detail.handled = true;
         }
       }
+      if (detail.handled) {
+        const state = detail.action === "stop" ? "idle" : detail.action === "pause" ? "paused" : detail.action === "resume" ? "running" : endsAt ? "running" : paused ? "paused" : "idle";
+        detail.state = { state, remainingSeconds: snapshotRemaining, durationSeconds: snapshotDuration, taskId, taskTitle };
+      }
     };
     const status = (event: Event) => {
-      const detail = (event as CustomEvent<{ handled: boolean; state: "running" | "paused" | "complete" | "idle"; remainingSeconds: number }>).detail;
+      const detail = (event as CustomEvent<{ handled: boolean; state: "running" | "paused" | "complete" | "idle"; remainingSeconds: number; durationSeconds?: number; taskId?: string | null; taskTitle?: string | null; snapshot?: { state: "running" | "paused" | "complete" | "idle"; remainingSeconds: number; durationSeconds: number; taskId: string | null; taskTitle: string | null } }>).detail;
       const remainingSeconds = endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : seconds;
       const state = endsAt && remainingSeconds > 0 ? "running" as const : paused && remainingSeconds > 0 ? "paused" as const :
         remainingSeconds === 0 && seconds === 0 ? "complete" as const : "idle" as const;
       detail.state = state;
       detail.remainingSeconds = remainingSeconds;
+      detail.durationSeconds = duration;
+      detail.taskId = taskId;
+      detail.taskTitle = taskTitle;
+      detail.snapshot = { state, remainingSeconds, durationSeconds: duration, taskId, taskTitle };
       detail.handled = true;
     };
     const breakCue = (event: Event) => {
@@ -264,7 +284,7 @@ export function Focus({ visible, native, userId, tasks = [] }: { visible: boolea
       window.removeEventListener("gitgud:focus-status", status);
       window.removeEventListener("gitgud:schedule-focus-break-cue", breakCue);
     };
-  }, [duration, endsAt, native, paused, seconds, reportFocusStarted]);
+  }, [duration, endsAt, native, paused, seconds, taskId, taskTitle, reportFocusStarted]);
 
   const running = !!endsAt && seconds > 0;
   return <div className={visible ? "min-h-0 flex flex-1 flex-col gap-3 overflow-auto" : "min-h-0 shrink-0"}>

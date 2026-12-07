@@ -109,7 +109,7 @@ test("plan validation rejects cycles, undeclared result references, unavailable 
 
 test("unknown device outcomes stop a plan without replaying later steps", async () => {
   const checked = validateWorkflowPlan({ version: 1, constraints: planConstraints, steps: [
-    { id: "music", capabilityId: "audio.music.control", input: { action: "play" }, dependsOn: [] },
+    { id: "music", capabilityId: "audio.music.control", input: { channel: "music", action: "play" }, dependsOn: [] },
     { id: "next", capabilityId: "tasks.create", input: { title: "After music" }, dependsOn: ["music"] },
   ] }, planCapabilities);
   assert.equal(checked.valid, true);
@@ -124,7 +124,7 @@ test("unknown device outcomes stop a plan without replaying later steps", async 
 test("a saved plan pauses at a durable device handoff and resumes only from its saved receipt", async () => {
   const checked = validateWorkflowPlan({ version: 1, constraints: planConstraints, steps: [
     { id: "focus", capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" }, dependsOn: [] },
-    { id: "music", capabilityId: "audio.music.control", input: { action: "play" }, dependsOn: ["focus"] },
+    { id: "music", capabilityId: "audio.music.control", input: { channel: "music", action: "play" }, dependsOn: ["focus"] },
   ] }, planCapabilities);
   assert.equal(checked.valid, true);
   const calls = [];

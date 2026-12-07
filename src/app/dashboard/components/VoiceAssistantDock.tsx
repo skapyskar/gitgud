@@ -11,6 +11,8 @@ import { assistantRequestNeedsTaskState, flushTaskStateBeforeOnlinePlanning, tas
 import { conversationContextDomains, parseApprovalFollowUp, parseRoutineDraftFollowUp, routineDraftHistoryContent } from "@/lib/assistant/contextPolicy";
 import { isPreferenceManagementMutation, localCommandRoute } from "@/lib/assistant/localRoutingPolicy";
 import { parseAudioCommand } from "@/lib/assistant/audioCommands";
+import { parseFocusCommand } from "@/lib/assistant/focusCommands";
+import { parseFocusAudioCommand } from "@/lib/assistant/compoundCommands";
 import { androidWake, isSpeechRecognitionSupported, pauseSpeaking, resumeSpeaking, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 import { isContinueSpeakingRequest, isReminderListRequest, isReminderRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, taskReference, type LocalCommand, type NavigationDestination, type TaskCommand } from "@/lib/assistant/localCommands";
 import { parseAssistantRuleCommand } from "@/lib/assistant/ruleCommands";
@@ -1541,7 +1543,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       const themeSelection = parseThemeCommand(phrase, THEME_CATALOG);
       const appearanceCommand = parseAppearanceCommand(phrase);
       const ruleCommand = parseAssistantRuleCommand(trimmed);
-      let command: LocalCommand | null = timetableRequest || themeSelection || ruleCommand ? null :
+      const parsedFocusAudioControl = parseFocusAudioCommand(phrase);
+      const parsedFocusControl = !parsedFocusAudioControl ? parseFocusCommand(phrase) : null;
+      const parsedAudioControl = !parsedFocusAudioControl && !parsedFocusControl ? parseAudioCommand(phrase) : null;
+      let command: LocalCommand | null = timetableRequest || themeSelection || ruleCommand || parsedFocusAudioControl || parsedFocusControl || parsedAudioControl ? null :
         candidate && context.request ? context.request : parseLocalCommand(trimmed);
       if (!command && affirmative && !context.choices && context.offer) command = context.offer.command;
       const day = lower.match(/^(?:(?:and|what about|how about|for) )?(today|tomorrow)$/)?.[1] as "today" | "tomorrow" | undefined;
@@ -1552,9 +1557,11 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       const moveTarget = !command && (phrase.match(/^put (.+) off$/i)?.[1] ??
         phrase.match(/^push (.+) back$/i)?.[1] ?? phrase.match(/^(?:move|reschedule|push|put off|bump) (.+)$/i)?.[1]);
       const destination = !command ? parseNavigationCommand(phrase) : null;
-      const audioControl = !command ? parseAudioCommand(phrase) : null;
+      const audioControl = !command ? parsedAudioControl : null;
+      const focusAudioControl = !command ? parsedFocusAudioControl : null;
+      const focusControl = !command ? parsedFocusControl : null;
       const simpleLocalControl = !/\b(?:and|also|then|but|except|unless|while)\b/i.test(phrase) &&
-        Boolean(themeSelection || appearanceCommand || destination || ruleCommand || audioControl);
+        Boolean(themeSelection || appearanceCommand || destination || ruleCommand || audioControl || focusControl || focusAudioControl);
       const route = localCommandRoute(trimmed, command, { onlineEnabled: onlineAI, history: history.map(turn => turn.content),
         hasPendingChoices: Boolean(context.choices?.length && !candidate), hasIncompleteMoveTarget: Boolean(moveTarget) });
       const runParsedLocalControl = simpleLocalControl &&

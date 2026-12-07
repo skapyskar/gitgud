@@ -17,18 +17,28 @@ const PRIORITY_RESOLVER: AssistantCapability = {
 const DEVICE_ROUTINE_CAPABILITIES: AssistantCapability[] = [
   { id: "focus.start", version: 1, target: "device", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"],
     risk: "low", policy: "direct", reversible: true,
-    recovery: "device-receipt", outputSchema: { type: "object", properties: { accepted: { type: "boolean" }, sessionId: { type: "string" } } },
+    recovery: "device-receipt", outputSchema: { type: "object", required: ["accepted", "state"], properties: {
+      accepted: { type: "boolean" }, state: { type: "object", required: ["state", "remainingSeconds", "durationSeconds", "taskId", "taskTitle"] },
+    } },
     tool: { name: "start_focus_session", description: "Start a Focus timer on this device after the routine is confirmed.", parameters: {
       type: "object", required: ["minutes", "taskSelection"], properties: {
-        minutes: { type: "integer", minimum: 15, maximum: 45 }, taskSelection: { type: "string", enum: ["none", "highest_priority"] },
+        minutes: { type: "integer", minimum: 1, maximum: 180 }, taskSelection: { type: "string", enum: ["none", "highest_priority"] },
         taskId: { type: "string", minLength: 1, maxLength: 100 }, taskTitle: { type: "string", minLength: 1, maxLength: 200 },
       },
     } } },
   { id: "audio.music.control", version: 1, target: "device", offline: "unavailable", requiredPermissions: [], contextDomains: [],
     risk: "low", policy: "direct", reversible: true,
-    recovery: "device-receipt", outputSchema: { type: "object", properties: { accepted: { type: "boolean" }, action: { type: "string" } } },
-    tool: { name: "control_music", description: "Play or pause GitGud music on this device after the routine is confirmed.", parameters: {
-      type: "object", required: ["action"], properties: { action: { type: "string", enum: ["play", "pause"] } },
+    recovery: "device-receipt", outputSchema: { type: "object", required: ["accepted", "state"], properties: {
+      accepted: { type: "boolean" }, action: { type: "string" }, state: { type: "object" },
+    } },
+    tool: { name: "control_music", description: "Control or query the current device's Focus timer, music, or supported ambience after explicit request/confirmation.", parameters: {
+      type: "object", required: ["channel", "action"], properties: {
+        channel: { type: "string", enum: ["focus", "music", "ambience"] },
+        action: { type: "string", enum: ["status", "pause", "resume", "stop", "adjust", "play", "next", "previous", "volume", "volumeAdjust", "ambience_on", "ambience_off"] },
+        seconds: { type: "integer", minimum: -10800, maximum: 10800 },
+        value: { type: "integer", minimum: -100, maximum: 100 },
+        key: { type: "string", enum: ["rain", "fire", "wind", "ocean"] },
+      },
     } } },
   { id: "focus.break-reminder", version: 1, target: "device", offline: "unavailable", requiredPermissions: ["notifications"], contextDomains: [],
     risk: "low", policy: "direct", reversible: true,
@@ -130,7 +140,11 @@ export function validateAssistantRoutine(value: unknown, capabilities: Assistant
     if (!capability || !ROUTINE_CAPABILITIES.has(capability.id)) {
       return { valid: false, error: `Step ${index + 1} uses a capability that routines cannot run.` };
     }
-    const canonicalInput = normalizeCapabilityArguments(capability.tool.name, step.input as Record<string, unknown>);
+    const rawInput = step.input as Record<string, unknown>;
+    // Existing saved routines used an action-only music shape; its meaning was always music playback.
+    const compatibleInput = capability.id === "audio.music.control" && rawInput.channel === undefined &&
+      ["play", "pause", "next", "previous"].includes(String(rawInput.action)) ? { ...rawInput, channel: "music" } : rawInput;
+    const canonicalInput = normalizeCapabilityArguments(capability.tool.name, compatibleInput);
     const valid = validateCapabilityInput(capability, canonicalInput);
     if (!valid.valid) return { valid: false, error: `Step ${index + 1}: ${valid.error}.` };
     if (capability.id === "tasks.create") {
@@ -148,7 +162,7 @@ export function validateAssistantRoutine(value: unknown, capabilities: Assistant
     }
     if (capability.id === "focus.start") {
       const args = canonicalInput;
-      if (![15, 25, 45].includes(Number(args.minutes))) return { valid: false, error: `Step ${index + 1}: Focus duration must be 15, 25, or 45 minutes.` };
+      if (!Number.isSafeInteger(Number(args.minutes)) || Number(args.minutes) < 1 || Number(args.minutes) > 180) return { valid: false, error: `Step ${index + 1}: Focus duration must be 1–180 minutes.` };
       if ((args.taskId === undefined) !== (args.taskTitle === undefined)) {
         return { valid: false, error: `Step ${index + 1}: a linked Focus task needs both its ID and title.` };
       }
@@ -156,6 +170,19 @@ export function validateAssistantRoutine(value: unknown, capabilities: Assistant
         candidate && typeof candidate === "object" && (candidate as Record<string, unknown>).capabilityId === "tasks.priority.resolve")) {
         return { valid: false, error: `Step ${index + 1}: resolve the highest-priority task before attaching Focus to it.` };
       }
+    }
+    if (capability.id === "audio.music.control") {
+      const { channel, action, seconds, value, key } = canonicalInput;
+      const valid = channel === "focus"
+        ? (action === "status" || action === "pause" || action === "resume" || action === "stop" ||
+          (action === "adjust" && Number.isSafeInteger(seconds) && Number(seconds) !== 0)) && value === undefined && key === undefined
+        : channel === "music"
+          ? (action === "status" || action === "play" || action === "pause" || action === "next" || action === "previous" ||
+            (action === "volume" && Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 100) ||
+            (action === "volumeAdjust" && Number.isSafeInteger(value) && Number(value) !== 0 && Math.abs(Number(value)) <= 100)) && seconds === undefined && key === undefined
+          : channel === "ambience" && (action === "status" || ((action === "ambience_on" || action === "ambience_off") &&
+            ["rain", "fire", "wind", "ocean"].includes(String(key)))) && seconds === undefined && value === undefined;
+      if (!valid) return { valid: false, error: `Step ${index + 1}: device control arguments do not match the selected channel.` };
     }
     if (capability.id === "focus.break-reminder" && !record.steps.slice(0, index).some(candidate =>
       candidate && typeof candidate === "object" && (candidate as Record<string, unknown>).capabilityId === "focus.start")) {

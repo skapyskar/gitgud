@@ -3,8 +3,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Play, Pause, RotateCcw, X } from "lucide-react";
 import { HudButton, ModalTitle } from "../../components/ui";
+import { boundedFocusAdjustment } from "@/lib/assistant/focusCommands";
 
 interface TaskTimerProps {
+  taskId?: string | null;
   taskTitle: string;
   initialMinutes: number;
   /** True when the task has a time limit — finishing the countdown completes it. */
@@ -15,6 +17,7 @@ interface TaskTimerProps {
 }
 
 export default function TaskTimer({
+  taskId = null,
   taskTitle,
   initialMinutes,
   hasAllocatedDuration,
@@ -23,6 +26,7 @@ export default function TaskTimer({
   autoStart = false,
 }: TaskTimerProps) {
   const [totalSeconds, setTotalSeconds] = useState(initialMinutes * 60);
+  const [sessionDuration, setSessionDuration] = useState(initialMinutes * 60);
   const [running, setRunning] = useState(autoStart);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
@@ -33,6 +37,51 @@ export default function TaskTimer({
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
   const done = totalSeconds === 0;
+
+  useEffect(() => {
+    const control = (event: Event) => {
+      const detail = (event as CustomEvent<{ action: "pause" | "resume" | "stop" | "adjust"; seconds?: number; handled: boolean; appliedSeconds?: number; previousDurationSeconds?: number; state?: unknown }>).detail;
+      if (!detail) return;
+      const active = running || totalSeconds < initialSeconds || done;
+      if (detail.action === "pause" && running) setRunning(false);
+      else if (detail.action === "resume" && !running && active && !done) setRunning(true);
+      else if (detail.action === "stop" && active) { setRunning(false); setTotalSeconds(initialSeconds); }
+      else if (detail.action === "adjust" && active && Number.isSafeInteger(detail.seconds) && detail.seconds !== 0) {
+        const adjusted = boundedFocusAdjustment(totalSeconds, sessionDuration, Number(detail.seconds));
+        if (!adjusted) return;
+        detail.previousDurationSeconds = sessionDuration;
+        detail.appliedSeconds = adjusted.appliedSeconds;
+        setTotalSeconds(adjusted.remainingSeconds);
+        setSessionDuration(adjusted.durationSeconds);
+      } else return;
+      const nextRemaining = detail.action === "stop" ? initialSeconds : detail.action === "adjust"
+        ? boundedFocusAdjustment(totalSeconds, sessionDuration, Number(detail.seconds))?.remainingSeconds ?? totalSeconds : totalSeconds;
+      if (detail.action === "stop") setSessionDuration(initialSeconds);
+      detail.state = { state: detail.action === "stop" ? "idle" : detail.action === "pause" ? "paused" : "running",
+        remainingSeconds: nextRemaining, durationSeconds: detail.action === "stop" ? initialSeconds
+          : detail.action === "adjust" ? boundedFocusAdjustment(totalSeconds, sessionDuration, Number(detail.seconds))?.durationSeconds ?? sessionDuration : sessionDuration,
+        taskId, taskTitle };
+      detail.handled = true;
+    };
+    const status = (event: Event) => {
+      const detail = (event as CustomEvent<{ handled: boolean; state?: string; remainingSeconds?: number; durationSeconds?: number; taskId?: string | null; taskTitle?: string | null; snapshot?: unknown }>).detail;
+      const remainingSeconds = running ? totalSeconds : totalSeconds;
+      const state = done ? "complete" : running ? "running" : totalSeconds < initialSeconds ? "paused" : "idle";
+      detail.state = state;
+      detail.remainingSeconds = remainingSeconds;
+      detail.durationSeconds = sessionDuration;
+      detail.taskId = taskId;
+      detail.taskTitle = taskTitle;
+      detail.snapshot = { state, remainingSeconds, durationSeconds: sessionDuration, taskId, taskTitle };
+      detail.handled = true;
+    };
+    window.addEventListener("gitgud:focus-control", control);
+    window.addEventListener("gitgud:focus-status", status);
+    return () => {
+      window.removeEventListener("gitgud:focus-control", control);
+      window.removeEventListener("gitgud:focus-status", status);
+    };
+  }, [done, initialSeconds, running, sessionDuration, taskId, taskTitle, totalSeconds]);
 
   useEffect(() => {
     if (!running || totalSeconds <= 0) return;
@@ -58,16 +107,16 @@ export default function TaskTimer({
     if (parts.length === 3) secs = parts[0] * 3600 + parts[1] * 60 + parts[2];
     else if (parts.length === 2) secs = parts[0] * 60 + parts[1];
     else secs = parts[0] * 60;
-    if (secs > 0) setTotalSeconds(Math.min(secs, 24 * 3600));
+    if (secs > 0) { const next = Math.min(secs, 24 * 3600); setTotalSeconds(next); setSessionDuration(next); }
     setEditing(false);
   };
 
-  const addMinutes = (m: number) => setTotalSeconds((prev) => Math.max(0, prev + m * 60));
+  const addMinutes = (m: number) => { setTotalSeconds((prev) => Math.max(0, prev + m * 60)); setSessionDuration((prev) => Math.max(60, Math.min(180 * 60, prev + m * 60))); };
 
   // Progress ring geometry
   const R = 88;
   const C = 2 * Math.PI * R;
-  const progress = Math.max(0, Math.min(1, totalSeconds / initialSeconds));
+  const progress = Math.max(0, Math.min(1, totalSeconds / sessionDuration));
 
   return (
     <div role="dialog" aria-label="Focus timer" className="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-4">

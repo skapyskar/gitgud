@@ -46,7 +46,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
   const [deleting, setDeleting] = useState<BoardItem | null>(null);
   const [confirmDuration, setConfirmDuration] = useState<{ item: BoardItem; minutes: number } | null>(null);
   const [timerFor, setTimerFor] = useState<BoardItem | null>(null);
-  const [assistantFocus, setAssistantFocus] = useState<{ taskTitle: string; minutes: number } | null>(null);
+  const [assistantFocus, setAssistantFocus] = useState<{ taskId: string | null; taskTitle: string; minutes: number } | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
   const [showOverdue, setShowOverdue] = useState(true);
   const tempIdRef = useRef(0);
@@ -56,9 +56,13 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
       const detail = (event as CustomEvent<Record<string, unknown>>).detail;
       if (!detail || timerFor || assistantFocus) return;
       const minutes = Number(detail.minutes);
-      if (![15, 25, 45].includes(minutes)) return;
+      if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 180) return;
       detail.handled = true;
-      setAssistantFocus({ taskTitle: typeof detail.taskTitle === "string" ? detail.taskTitle : "Focus session", minutes });
+      detail.state = { state: "running", remainingSeconds: minutes * 60, durationSeconds: minutes * 60,
+        taskId: typeof detail.taskId === "string" ? detail.taskId : null,
+        taskTitle: typeof detail.taskTitle === "string" ? detail.taskTitle : null };
+      setAssistantFocus({ taskId: typeof detail.taskId === "string" ? detail.taskId : null,
+        taskTitle: typeof detail.taskTitle === "string" ? detail.taskTitle : "Focus session", minutes });
     };
     window.addEventListener("gitgud:start-focus", startAssistantFocus);
     return () => window.removeEventListener("gitgud:start-focus", startAssistantFocus);
@@ -650,7 +654,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
         />
       )}
       {assistantFocus && (
-        <TaskTimer taskTitle={assistantFocus.taskTitle} initialMinutes={assistantFocus.minutes}
+        <TaskTimer taskId={assistantFocus.taskId} taskTitle={assistantFocus.taskTitle} initialMinutes={assistantFocus.minutes}
           hasAllocatedDuration={false} autoStart onClose={() => setAssistantFocus(null)} />
       )}
     </Panel>

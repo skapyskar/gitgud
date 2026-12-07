@@ -14,7 +14,9 @@ test("a pending Focus action is claimed once and an interrupted action is not re
   let receipt;
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request: async (_key, callback) => callback() } } });
   globalThis.localStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-  globalThis.window = { dispatchEvent(event) { executions++; event.detail.handled = true; return true; } };
+  globalThis.window = { dispatchEvent(event) { executions++; event.detail.handled = true;
+    if (event.type === "gitgud:start-focus") event.detail.state = { state: "running", remainingSeconds: 1500, durationSeconds: 1500, taskId: null, taskTitle: null };
+    return true; } };
   globalThis.fetch = async (_url, options) => {
     const body = JSON.parse(options.body);
     if (body.claimAction) return Response.json({ status: "CLAIMED" });
@@ -41,7 +43,8 @@ test("a pending Focus action is claimed once and an interrupted action is not re
     assert.equal(executions, 1);
     Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request: async (_key, callback) => callback() } } });
     const musicAction = { ...action, actionId: "b7acb00d-babd-4f14-b529-4eed4f750601", capabilityId: "audio.music.control", input: { action: "pause" } };
-    globalThis.window.dispatchEvent = event => { event.detail.handled = true; event.detail.execute = async () => "The music player did not pause."; return true; };
+    globalThis.window.dispatchEvent = event => { event.detail.handled = true; event.detail.execute = async () => "The music player did not pause.";
+      event.detail.snapshot = async () => ({ playing: true, asset: "track" }); return true; };
     globalThis.fetch = async (_url, options) => {
       const request = JSON.parse(options.body);
       if (request.claimAction) return Response.json({ status: "CLAIMED" });

@@ -11,6 +11,9 @@ export type RoutineDeviceReceipt = {
   ordinal: number;
   success: boolean;
   message: string;
+  state?: Record<string, unknown>;
+  appliedSeconds?: number;
+  previousDurationSeconds?: number;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,15 +28,29 @@ export function parseRoutineDeviceAction(value: unknown): RoutineDeviceAction | 
       !action.input || typeof action.input !== "object" || Array.isArray(action.input)) return null;
   const input = action.input as Record<string, unknown>;
   if (action.capabilityId === "focus.start") {
-    if (![15, 25, 45].includes(Number(input.minutes)) ||
+    if (!Number.isSafeInteger(Number(input.minutes)) || Number(input.minutes) < 1 || Number(input.minutes) > 180 ||
         (input.taskSelection !== "none" && input.taskSelection !== "highest_priority") ||
         (input.taskSelection === "highest_priority" && (typeof input.taskId !== "string" || !input.taskId || typeof input.taskTitle !== "string" || !input.taskTitle)) ||
         (input.taskId !== undefined && (typeof input.taskId !== "string" || !input.taskId || typeof input.taskTitle !== "string" || !input.taskTitle))) return null;
   } else if (action.capabilityId === "audio.music.control") {
-    if (input.action !== "play" && input.action !== "pause") return null;
+    const legacyMusicAction = input.channel === undefined && ["play", "pause", "next", "previous"].includes(String(input.action));
+    const { channel: rawChannel, action: operation, seconds, value, key } = input;
+    const channel = rawChannel ?? (legacyMusicAction ? "music" : undefined);
+    const valid = channel === "focus"
+      ? (operation === "status" || operation === "pause" || operation === "resume" || operation === "stop" ||
+        (operation === "adjust" && Number.isSafeInteger(seconds) && Number(seconds) !== 0 && Math.abs(Number(seconds)) <= 10800)) && value === undefined && key === undefined
+      : channel === "music"
+        ? (operation === "status" || operation === "play" || operation === "pause" || operation === "next" || operation === "previous" ||
+          (operation === "volume" && Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 100) ||
+          (operation === "volumeAdjust" && Number.isSafeInteger(value) && Number(value) !== 0 && Math.abs(Number(value)) <= 100)) && seconds === undefined && key === undefined
+        : channel === "ambience" && (operation === "status" || ((operation === "ambience_on" || operation === "ambience_off") &&
+          ["rain", "fire", "wind", "ocean"].includes(String(key)))) && seconds === undefined && value === undefined;
+    if (!valid) return null;
   } else if (Object.keys(input).length !== 0) return null;
+  const canonicalInput = action.capabilityId === "audio.music.control" && input.channel === undefined
+    ? { ...input, channel: "music" } : input;
   return { actionId: action.actionId, operationId: action.operationId, ordinal: Number(action.ordinal),
-    capabilityId: action.capabilityId, input };
+    capabilityId: action.capabilityId, input: canonicalInput };
 }
 
 export function validRoutineDeviceReceipt(value: unknown): value is RoutineDeviceReceipt {
@@ -41,5 +58,53 @@ export function validRoutineDeviceReceipt(value: unknown): value is RoutineDevic
   const receipt = value as Record<string, unknown>;
   return typeof receipt.actionId === "string" && UUID.test(receipt.actionId) &&
     Number.isSafeInteger(receipt.ordinal) && Number(receipt.ordinal) >= 1 && typeof receipt.success === "boolean" &&
-    typeof receipt.message === "string" && receipt.message.trim().length > 0 && receipt.message.length <= 300;
+    typeof receipt.message === "string" && receipt.message.trim().length > 0 && receipt.message.length <= 300 &&
+    (receipt.state === undefined || (!!receipt.state && typeof receipt.state === "object" && !Array.isArray(receipt.state))) &&
+    (receipt.appliedSeconds === undefined || Number.isSafeInteger(receipt.appliedSeconds)) &&
+    (receipt.previousDurationSeconds === undefined || Number.isSafeInteger(receipt.previousDurationSeconds));
+}
+
+/** A positive receipt must prove the requested effect in the mounted platform state. */
+export function validRoutineDeviceReceiptForAction(action: RoutineDeviceAction, receipt: RoutineDeviceReceipt): boolean {
+  if (!receipt.success) return true;
+  if (action.capabilityId === "focus.break-reminder") return true;
+  const state = receipt.state;
+  if (!state) return false;
+  const number = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+  if (action.capabilityId === "focus.start") {
+    return state.state === "running" && number(state.remainingSeconds) && Number(state.remainingSeconds) > 0 &&
+      state.durationSeconds === Number(action.input.minutes) * 60 &&
+      (typeof action.input.taskId === "string" ? state.taskId === action.input.taskId && state.taskTitle === action.input.taskTitle
+        : state.taskId === null && state.taskTitle === null);
+  }
+  const { channel, action: operation, value, seconds, key } = action.input;
+  if (channel === "focus") {
+    if (operation === "adjust") {
+      const requested = Number(seconds);
+      const applied = Number(receipt.appliedSeconds);
+      const before = Number(receipt.previousDurationSeconds);
+      return Number.isSafeInteger(applied) && applied !== 0 && Math.sign(applied) === Math.sign(requested) &&
+        Math.abs(applied) <= Math.abs(requested) && Number.isSafeInteger(before) && before >= 60 && before <= 10_800 &&
+        number(state.durationSeconds) && state.durationSeconds === before + applied &&
+        ["running", "paused"].includes(String(state.state)) && Number.isSafeInteger(state.remainingSeconds) &&
+        Number(state.remainingSeconds) >= 0 && Number(state.remainingSeconds) <= Number(state.durationSeconds);
+    }
+    const allowedState = operation === "pause" ? state.state === "paused" : operation === "resume" ? state.state === "running" :
+      operation === "stop" ? state.state === "idle" :
+        ["running", "paused", "idle", "complete"].includes(String(state.state));
+    return allowedState && Number.isSafeInteger(state.remainingSeconds) && Number(state.remainingSeconds) >= 0 &&
+      Number.isSafeInteger(state.durationSeconds) && Number(state.durationSeconds) >= 60 && Number(state.durationSeconds) <= 10800 &&
+      Number(state.remainingSeconds) <= Number(state.durationSeconds);
+  }
+  if (channel === "ambience") {
+    if (operation === "status") return ["rain", "fire", "wind", "ocean"].every(name => typeof state[name] === "boolean");
+    return typeof key === "string" && state[key] === (operation === "ambience_on");
+  }
+  if (channel !== "music" || typeof state.playing !== "boolean") return false;
+  if (operation === "status") return true;
+  if (operation === "pause") return state.playing === false;
+  if (operation === "play" || operation === "next" || operation === "previous") return state.playing === true && typeof state.asset === "string" && state.asset.length > 0;
+  if (operation === "volume") return number(state.volume) && state.volume === value;
+  if (operation === "volumeAdjust") return number(state.volume) && Number(state.volume) >= 0 && Number(state.volume) <= 100;
+  return false;
 }

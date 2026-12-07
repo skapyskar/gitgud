@@ -86,10 +86,12 @@ export class FocusAudioEngine {
       // Start both operations within the user's gesture, before awaiting either.
       await Promise.all([this.context.resume(), audio.play()]);
       if (!this.disposed && request === this.musicRequest) this.emitMusic({ playing: true, loading: false });
+      return !this.disposed && request === this.musicRequest && !audio.paused && !audio.error;
     } catch {
       if (this.disposed || request !== this.musicRequest) return;
       this.desiredMusic = false;
       this.emitMusic({ playing: false, loading: false, error: "Music could not start. Press play to retry, or choose another MP3." });
+      return false;
     }
   }
 
@@ -99,6 +101,17 @@ export class FocusAudioEngine {
     this.desiredMusic = false;
     this.music?.audio.pause();
     this.emitMusic({ playing: false, loading: false, error: null });
+    return !this.music || this.music.audio.paused;
+  }
+
+  musicSnapshot() {
+    const audio = this.music?.audio;
+    return { playing: Boolean(audio && !audio.paused && !audio.error), asset: audio?.src ?? "", currentTime: audio?.currentTime ?? 0,
+      duration: Number.isFinite(audio?.duration) ? audio.duration : 0, volume: this.musicVolume, shuffle: this.shuffle, repeatMode: this.repeatMode };
+  }
+
+  ambienceSnapshot() {
+    return Object.fromEntries(["rain", "fire", "wind", "ocean"].map(key => [key, Boolean(this.ambience.get(key)?.on && !this.ambience.get(key)?.audio.paused)]));
   }
 
   selectTrack(index) {

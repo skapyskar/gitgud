@@ -157,8 +157,8 @@ export async function runAssistantTurn(
   const requestText = `${safePreferences.length ? `<saved_preferences>${JSON.stringify(safePreferences)}</saved_preferences>\n` : ""}${sceneData ? `<scene>${JSON.stringify({ scene: sceneData.result, timeZone: scene.timeZone, activeDate: scene.activeDate,
     ...(vellore && { velloreTimetable: { timeZone: "Asia/Kolkata", courses: vellore } }),
     ...(calendarImport.found && calendarImport.ok && { calendarImport: calendarImport.events }) })}</scene>\n` : ""}${importedBlock}User request: ${cleanUserMessage}`;
-  const providerWorkflowTool = workflowPlannerTool(PROVIDER_CAPABILITIES.filter(capability => availableTools.some(tool => tool.name === capability.tool.name)));
-  const planInstruction = " For compound requests or any action depending on a prior result, call execute_workflow_plan with the complete objective, explicit user constraints and all steps before execution. Bind taskId from search results using a declared $result reference; never invent entity IDs. Include every requested clause, correction, negation and exclusion. Do not use ordinary independent tool calls for dependent task actions. Ask a focused question instead of creating an incomplete plan when information is ambiguous; disclose unsupported actions.";
+const providerWorkflowTool = workflowPlannerTool(PROVIDER_CAPABILITIES.filter(capability => capability.target === "device" || availableTools.some(tool => tool.name === capability.tool.name)));
+  const planInstruction = " For compound requests or any action depending on a prior result, call execute_workflow_plan with the complete objective, explicit user constraints and all steps before execution. Bind taskId from search results using a declared $result reference; never invent entity IDs. Include every requested clause, correction, negation and exclusion. Use device-target capabilities for explicit Focus, music, and supported ambience operations; they will pause for this app to claim, execute, verify, and receipt each action. Do not use ordinary independent tool calls for dependent task actions. Ask a focused question instead of creating an incomplete plan when information is ambiguous; disclose unsupported actions.";
 
   async function dispatchAction(tool: string, args: Record<string, unknown>, operationId?: string) {
     try {
@@ -166,10 +166,10 @@ export async function runAssistantTurn(
       args = normalizeCapabilityArguments(tool, args);
       args = normalizeScheduledTaskTitle(tool, args);
       if (signal?.aborted) return { ok: false, result: { error: "Request stopped before the action began." } };
-      if (!availableTools.some(item => item.name === tool)) {
+      const capability = PROVIDER_CAPABILITIES.find(item => item.tool.name === tool);
+      if (!availableTools.some(item => item.name === tool) && capability?.target !== "device") {
         return { ok: false, result: { error: "That tool is unavailable for this request." } };
       }
-      const capability = PROVIDER_CAPABILITIES.find(item => item.tool.name === tool);
       const validation = validateCapabilityInput(capability, args);
       if (!validation.valid) return { ok: false, result: { error: validation.error } };
       if (capability?.target === "device") {
@@ -257,7 +257,7 @@ export async function runAssistantTurn(
   if (provider === "openai" || provider === "openrouter") {
     const openRouter = provider === "openrouter";
     const model = openRouter ? personal?.model ?? DEFAULT_OPENROUTER_MODEL : process.env.AI_MODEL ?? "gpt-4o-mini";
-    const endpoint = openRouter ? "https://openrouter.ai/api/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
+    const endpoint = openRouter ? "https://openrouter.ai/api/v1/chat/completions" : developmentProviderEndpoint();
     const providerSystemPrompt = `${systemPrompt}${planInstruction}`;
     const planner = providerWorkflowTool;
     const messages: Array<Record<string, unknown>> = [
@@ -335,7 +335,7 @@ export async function runAssistantTurn(
           return failure("invalid-action-plan", "A workflow plan must be returned alone so every step can be validated together.");
         }
         const proposed = validateWorkflowPlan(workflowCalls[0].args, PROVIDER_CAPABILITIES,
-          capability => availableTools.some(tool => tool.name === capability.tool.name));
+          capability => capability.target === "device" || availableTools.some(tool => tool.name === capability.tool.name));
         if (!proposed.valid) return failure("invalid-action-plan", `I need to clarify the requested actions before changing anything: ${proposed.error}`);
         if (workflowId) await saveAssistantWorkflowPlan({ userId, workflowId, planVersion: proposed.plan.version,
           fingerprint: workflowPlanFingerprint(proposed.plan), scene: scopedScene,
@@ -373,7 +373,7 @@ export async function runAssistantTurn(
         steps: completion.calls.map((call, callIndex) => ({ id: `tool-${step}-${callIndex}`,
           capabilityId: PROVIDER_CAPABILITIES.find(capability => capability.tool.name === call.name)?.id ?? "",
           input: call.args, dependsOn: [] })) }, PROVIDER_CAPABILITIES,
-      capability => availableTools.some(tool => tool.name === capability.tool.name));
+      capability => capability.target === "device" || availableTools.some(tool => tool.name === capability.tool.name));
       if (!planned.valid) return failure("invalid-action-plan",
         `I need to clarify the requested actions before changing anything: ${planned.error}`);
       const callResults = new Map<string, { ok: boolean; result: unknown }>();
@@ -464,7 +464,7 @@ export async function runAssistantTurn(
         if (workflowCalls.length) {
           if (calls.length !== 1 || workflowCalls.length !== 1) return failure("invalid-action-plan", "A workflow plan must be returned alone so every step can be validated together.");
           const proposed = validateWorkflowPlan(workflowCalls[0].args, PROVIDER_CAPABILITIES,
-            capability => availableTools.some(tool => tool.name === capability.tool.name));
+            capability => capability.target === "device" || availableTools.some(tool => tool.name === capability.tool.name));
           if (!proposed.valid) return failure("invalid-action-plan", `I need to clarify the requested actions before changing anything: ${proposed.error}`);
         if (workflowId) await saveAssistantWorkflowPlan({ userId, workflowId, planVersion: proposed.plan.version,
           fingerprint: workflowPlanFingerprint(proposed.plan), scene: scopedScene,
@@ -502,7 +502,7 @@ export async function runAssistantTurn(
           steps: calls.map((call, callIndex) => ({ id: `tool-${step}-${callIndex}`,
             capabilityId: PROVIDER_CAPABILITIES.find(capability => capability.tool.name === call.name)?.id ?? "",
             input: call.args ?? {}, dependsOn: [] })) }, PROVIDER_CAPABILITIES,
-        capability => availableTools.some(tool => tool.name === capability.tool.name));
+        capability => capability.target === "device" || availableTools.some(tool => tool.name === capability.tool.name));
         if (!planned.valid) return failure("invalid-action-plan",
           `I need to clarify the requested actions before changing anything: ${planned.error}`);
         contents.push({ role: "model", parts });
@@ -541,4 +541,15 @@ export async function runAssistantTurn(
   }
 
   return finishWithReceipts();
+}
+
+/** Local deterministic browser acceptance may point the OpenAI-compatible path at a loopback fixture only. */
+function developmentProviderEndpoint() {
+  const configured = process.env.SKAR_PROVIDER_ENDPOINT;
+  if (!configured || process.env.NODE_ENV === "production") return "https://api.openai.com/v1/chat/completions";
+  try {
+    const url = new URL(configured);
+    if (url.protocol === "http:" && ["127.0.0.1", "localhost", "::1"].includes(url.hostname)) return url.toString();
+  } catch { /* Fall back to the fixed provider URL for malformed local configuration. */ }
+  return "https://api.openai.com/v1/chat/completions";
 }

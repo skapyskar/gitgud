@@ -9,11 +9,19 @@ import { capabilityAvailableInContext } from "@/lib/assistant/capabilityRegistry
 import { getSavedAssistantWorkflowPlan, claimAssistantDeviceStep, transitionAssistantWorkflow } from "@/lib/assistant/workflow";
 import { validateWorkflowPlan, workflowPlanFingerprint } from "@/lib/assistant/workflowPlan";
 import { assistantOperationFingerprint } from "@/lib/assistant/operationReceipt";
-import { parseRoutineDeviceAction, validRoutineDeviceReceipt } from "@/lib/assistant/routineDeviceAction";
+import { parseRoutineDeviceAction, validRoutineDeviceReceipt, validRoutineDeviceReceiptForAction } from "@/lib/assistant/routineDeviceAction";
 import { resumeApprovedAssistantWorkflow } from "@/lib/assistant/workflowResume";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const stableJson = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const object = value as Record<string, unknown>;
+    return `{${Object.keys(object).sort().map(key => `${JSON.stringify(key)}:${stableJson(object[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+};
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
@@ -72,6 +80,9 @@ export async function POST(req: NextRequest) {
   }
 
   const submittedReceipt = validRoutineDeviceReceipt(body?.deviceReceipt) ? body.deviceReceipt : null;
+  if (submittedReceipt && !validRoutineDeviceReceiptForAction(pending.action, submittedReceipt)) {
+    return json({ error: "The device receipt does not confirm the requested device state." }, 409);
+  }
   if (step.state === "COMPLETED" || step.state === "OUTCOME_UNKNOWN") {
     const existing = await prisma.assistantActionLog.findUnique({ where: { userId_operationId: {
       userId: auth.user.id, operationId: pending.action.operationId,
@@ -81,6 +92,9 @@ export async function POST(req: NextRequest) {
       submittedReceipt.ordinal === pending.action.ordinal && existing?.operationFingerprint === assistantOperationFingerprint(
       capabilities.find(capability => capability.id === pending.action.capabilityId)?.tool.name ?? "", pending.action.input) &&
       (step.state === "COMPLETED" ? recorded?.message === submittedReceipt.message : recorded?.error === submittedReceipt.message) &&
+      (step.state !== "COMPLETED" || stableJson(recorded?.state ?? null) === stableJson(submittedReceipt.state ?? null)) &&
+      (step.state !== "COMPLETED" || recorded?.appliedSeconds === submittedReceipt.appliedSeconds) &&
+      (step.state !== "COMPLETED" || recorded?.previousDurationSeconds === submittedReceipt.previousDurationSeconds) &&
       (step.state === "COMPLETED"
         ? submittedReceipt.success && recorded?.accepted === true
         : !submittedReceipt.success && recorded?.outcomeUnknown === true));
@@ -106,7 +120,9 @@ export async function POST(req: NextRequest) {
   }
   const capability = capabilities.find(item => item.id === pending.action.capabilityId);
   if (!capability || capability.target !== "device") return json({ error: "Device capability is no longer authorized." }, 409);
-  const result = receipt.success ? { accepted: true, action: pending.action.input.action ?? pending.action.capabilityId, message: receipt.message }
+  const result = receipt.success ? { accepted: true, action: pending.action.input.action ?? pending.action.capabilityId, message: receipt.message,
+    ...(receipt.state ? { state: receipt.state } : {}), ...(receipt.appliedSeconds !== undefined ? { appliedSeconds: receipt.appliedSeconds } : {}),
+    ...(receipt.previousDurationSeconds !== undefined ? { previousDurationSeconds: receipt.previousDurationSeconds } : {}) }
     : { error: receipt.message, outcomeUnknown: true };
   const state = receipt.success ? "COMPLETED" : "OUTCOME_UNKNOWN";
   let receiptId: string;
@@ -134,7 +150,7 @@ export async function POST(req: NextRequest) {
       const startDetails = started?.detailsJson as Record<string, unknown> | null;
       const planStepId = typeof startDetails?.planStepId === "string" ? startDetails.planStepId : pending.planStepId;
       await tx.assistantWorkflowEvent.create({ data: { workflowId: workflow.id, state, code: "workflow_step_finished",
-    detailsJson: { stepId: step.id, planStepId: String(planStepId), receiptId: actionLog.id, result } } });
+      detailsJson: JSON.parse(JSON.stringify({ stepId: step.id, planStepId: String(planStepId), receiptId: actionLog.id, result })) } });
       return actionLog.id;
     });
   } catch {

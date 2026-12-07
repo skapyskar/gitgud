@@ -26,6 +26,7 @@ import { compareQuestSchedule } from "../src/lib/taskClipboard";
 import { parseFocusCommand } from "../src/lib/assistant/focusCommands";
 import { parseFocusAudioCommand } from "../src/lib/assistant/compoundCommands";
 import { dispatchAudioCommand, parseAudioCommand } from "../src/lib/assistant/audioCommands";
+import { dispatchFocusCommand } from "../src/lib/assistant/focusCommands";
 import { parseNavigationCommand } from "../src/lib/assistant/localCommands";
 import { runAssistantRuleCommand } from "../src/lib/assistant/ruleCommands";
 
@@ -192,31 +193,7 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
     const focusAudio = parseFocusAudioCommand(command);
     const focus = focusAudio?.focus ?? parseFocusCommand(command);
     if (focus) {
-      if (focus.kind === "status") {
-        const event = new CustomEvent("gitgud:focus-status", { detail: { handled: false, state: "idle", remainingSeconds: 0 } });
-        window.dispatchEvent(event);
-        if (!event.detail.handled || event.detail.state === "idle") return "There isn’t an active focus session right now.";
-        if (event.detail.state === "complete") return "Your focus session is complete.";
-        const minutes = Math.floor(event.detail.remainingSeconds / 60);
-        const seconds = event.detail.remainingSeconds % 60;
-        const remaining = minutes ? `${minutes} minute${minutes === 1 ? "" : "s"}${seconds ? ` and ${seconds} second${seconds === 1 ? "" : "s"}` : ""}` : `${seconds} seconds`;
-        return `Your focus session is ${event.detail.state}. ${remaining} remaining.`;
-      }
-      if (focus.kind !== "start") {
-        const event = new CustomEvent("gitgud:focus-control", { detail: {
-          action: focus.kind, ...(focus.kind === "adjust" ? { seconds: focus.seconds } : {}), handled: false,
-        } });
-        window.dispatchEvent(event);
-        if (!event.detail.handled) return focus.kind === "resume" ? "There isn’t a paused focus timer to resume." :
-          focus.kind === "adjust" ? "There isn’t an active focus session to adjust, or it has reached the supported duration limit." : "There isn’t an active focus timer.";
-        if (focus.kind === "adjust") {
-          const appliedSeconds = Number((event.detail as { appliedSeconds?: number }).appliedSeconds ?? focus.seconds);
-          const actualMinutes = Math.abs(appliedSeconds) / 60;
-          const requestedMinutes = Math.abs(focus.seconds) / 60;
-          return `${appliedSeconds > 0 ? "Extended" : "Shortened"} the focus timer by ${actualMinutes} minute${actualMinutes === 1 ? "" : "s"}${actualMinutes < requestedMinutes ? `; the session limit allows only ${actualMinutes} minutes` : ""}.`;
-        }
-        return focus.kind === "pause" ? "Paused the focus timer." : focus.kind === "resume" ? "Resumed the focus timer." : "Stopped the focus timer.";
-      }
+      if (focus.kind !== "start") return dispatchFocusCommand(focus).message;
       let task: { id: string; title: string } | undefined;
       if (focus.taskQuery) {
         const normalizeTitle = (title: string) => title.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -226,15 +203,10 @@ export default function MobileDashboard({ user, dayLogs, dailyTasks, weeklyTempl
           : `I couldn’t find an open task named “${focus.taskQuery}”, so I didn’t start a timer.`;
         task = matches[0];
       }
-      const event = new CustomEvent("gitgud:start-focus", { detail: {
-        minutes: focus.minutes,
-        ...(focus.taskQuery ? { taskId: task!.id, taskTitle: task!.title } : {}),
-        handled: false,
-      } });
-      window.dispatchEvent(event);
-      if (!event.detail.handled) return "A focus session is already active; I left the current timer unchanged.";
+      const result = dispatchFocusCommand(focus, task, !task);
+      if (!result.success) return result.message;
       navigate("Focus");
-      const started = task ? `Started a ${focus.minutes}-minute focus session on ${task.title}.` : `Started a ${focus.minutes}-minute focus session.`;
+      const started = result.message;
       if (focusAudio) {
         const audioReply = await dispatchAudioCommand(focusAudio.audio);
         return `${started} ${audioReply}`;

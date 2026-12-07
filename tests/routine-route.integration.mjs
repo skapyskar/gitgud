@@ -6,7 +6,8 @@ import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 const url = new URL(process.env.GITGUD_TEST_DATABASE_URL ?? "");
-assert.ok(["127.0.0.1", "localhost"].includes(url.hostname) && url.pathname === "/gitgud_test");
+assert.ok(["127.0.0.1", "localhost"].includes(url.hostname) && ["/gitgud_test", "/gitgud_manual"].includes(url.pathname),
+  "Routine integration requires a disposable loopback gitgud_test or gitgud_manual database.");
 const jiti = createJiti(import.meta.url, { alias: {
   "@/lib/api": fileURLToPath(new URL("./fixtures/routine-auth.ts", import.meta.url)),
   "@": fileURLToPath(new URL("../src", import.meta.url)),
@@ -37,7 +38,8 @@ try {
   const attempts = await Promise.all(tokens.map(token => invoke({ ...body, claimAction: { actionId: pending.pendingAction.actionId, token } })));
   assert.deepEqual(attempts.map(response => response.status).sort(), [200, 409]);
   const winner = tokens[attempts.findIndex(response => response.status === 200)];
-  const receipt = { actionId: pending.pendingAction.actionId, ordinal: 1, success: true, message: "Focus session started." };
+  const receipt = { actionId: pending.pendingAction.actionId, ordinal: 1, success: true, message: "Focus session started.",
+    state: { state: "running", remainingSeconds: 1500, durationSeconds: 1500, taskId: null, taskTitle: null } };
   assert.equal((await invoke({ ...body, claimToken: randomUUID(), deviceReceipt: receipt })).status, 409);
   const completed = await invoke({ ...body, claimToken: winner, deviceReceipt: receipt });
   assert.equal((await completed.json()).status, "COMPLETED");
@@ -121,7 +123,8 @@ try {
   let linkedClaim = randomUUID();
   assert.equal((await invokeLinked({ ...linkedBody, claimAction: { actionId: linkedAction.actionId, token: linkedClaim } })).status, 200);
   linkedResult = await (await invokeLinked({ ...linkedBody, claimToken: linkedClaim,
-    deviceReceipt: { actionId: linkedAction.actionId, ordinal: linkedAction.ordinal, success: true, message: "Focus session started." } })).json();
+    deviceReceipt: { actionId: linkedAction.actionId, ordinal: linkedAction.ordinal, success: true, message: "Focus session started.",
+      state: { state: "running", remainingSeconds: 1500, durationSeconds: 1500, taskId: topTask.id, taskTitle: topTask.title } } })).json();
   assert.equal(linkedResult.status, "WAITING_DEVICE");
   linkedAction = linkedResult.pendingAction;
   assert.equal(linkedAction.capabilityId, "audio.music.control");
@@ -129,7 +132,8 @@ try {
   linkedClaim = randomUUID();
   assert.equal((await invokeLinked({ ...linkedBody, claimAction: { actionId: linkedAction.actionId, token: linkedClaim } })).status, 200);
   linkedResult = await (await invokeLinked({ ...linkedBody, claimToken: linkedClaim,
-    deviceReceipt: { actionId: linkedAction.actionId, ordinal: linkedAction.ordinal, success: true, message: "Music paused." } })).json();
+    deviceReceipt: { actionId: linkedAction.actionId, ordinal: linkedAction.ordinal, success: true, message: "Music paused.",
+      state: { playing: false, asset: "/audio/music/study.mp3", currentTime: 0, duration: 180, volume: 65 } } })).json();
   assert.equal(linkedResult.status, "COMPLETED");
   assert.deepEqual(linkedResult.results.map(item => item.capabilityId), ["tasks.priority.resolve", "focus.start", "audio.music.control"]);
   const linkedRun = await db.assistantRoutineRun.findUniqueOrThrow({ where: { id: linkedResult.runId } });
@@ -173,7 +177,11 @@ try {
     const action = pendingStep.pendingAction;
     const claimToken = randomUUID();
     assert.equal((await invokeFull({ ...fullBody, claimAction: { actionId: action.actionId, token: claimToken } })).status, 200);
-    const receipt = { actionId: action.actionId, ordinal: action.ordinal, success: true, message: expectedMessage };
+    const receipt = { actionId: action.actionId, ordinal: action.ordinal, success: true, message: expectedMessage,
+      state: expectedCapability === "focus.start"
+        ? { state: "running", remainingSeconds: 1500, durationSeconds: 1500, taskId: null, taskTitle: null }
+        : expectedCapability === "audio.music.control" ? { playing: true, asset: "/audio/music/study.mp3", currentTime: 0, duration: 180, volume: 65 }
+          : undefined };
     const response = await invokeFull({ ...fullBody, claimToken, deviceReceipt: receipt });
     pendingStep = await response.json();
     if (expectedCapability !== "focus.break-reminder") assert.equal(pendingStep.status, "WAITING_DEVICE");

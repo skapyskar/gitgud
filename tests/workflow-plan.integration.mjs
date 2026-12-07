@@ -4,10 +4,11 @@ import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { createSkarDeviceProviderServer, SKAR_DEVICE_PLAN, SKAR_DEVICE_REQUEST } from "./fixtures/skar-device-provider.mjs";
 
 const url = new URL(process.env.GITGUD_TEST_DATABASE_URL ?? "");
-assert.ok(["127.0.0.1", "localhost"].includes(url.hostname) && url.pathname === "/gitgud_test",
-  "Integration test requires the disposable local gitgud_test database.");
+assert.ok(["127.0.0.1", "localhost"].includes(url.hostname) && ["/gitgud_test", "/gitgud_manual"].includes(url.pathname),
+  "Integration test requires a disposable loopback gitgud_test or gitgud_manual database.");
 const jiti = createJiti(import.meta.url, { alias: {
   "@": fileURLToPath(new URL("../src", import.meta.url)),
   "@/lib/api": fileURLToPath(new URL("./fixtures/routine-auth.ts", import.meta.url)),
@@ -64,7 +65,7 @@ try {
     { id: "find", capabilityId: "tasks.search", input: { query: sourceTitle, list: "all", status: "open" }, dependsOn: [] },
     { id: "copy", capabilityId: "tasks.create", input: { title: { $result: { stepId: "find", path: "tasks.0.title" } },
       type: "BACKLOG", tier: "C" }, dependsOn: ["find"] },
-    { id: "music", capabilityId: "audio.music.control", input: { action: "play" }, dependsOn: ["copy"] },
+    { id: "music", capabilityId: "audio.music.control", input: { channel: "music", action: "play" }, dependsOn: ["copy"] },
   ]);
   assert.equal(second.status, "COMPLETED");
   assert.equal(await db.task.count({ where: { userId: user.id, title: sourceTitle } }), 2,
@@ -105,34 +106,30 @@ try {
   const topPriority = await createTaskForUser(user.id, { title: `skar-oneoff-top-${randomUUID().slice(0, 6)}`, type: "BACKLOG", tier: "S" });
   await createTaskForUser(user.id, { title: `skar-oneoff-lower-${randomUUID().slice(0, 6)}`, type: "BACKLOG", tier: "C" });
   const oneOffRequestId = randomUUID();
-  const oneOffMessage = "Find my highest-priority task, start a 25-minute Focus session linked to it, then pause music.";
-  globalThis.fetch = async (_url, init) => {
-    const body = JSON.parse(init.body);
-    const planner = body.tools.find(tool => tool.function.name === "execute_workflow_plan");
-    assert.ok(planner.function.parameters.properties.steps.items.properties.capabilityId.enum.includes("tasks.priority.resolve"));
-    assert.ok(planner.function.parameters.properties.steps.items.properties.capabilityId.enum.includes("focus.start"));
-    assert.ok(planner.function.parameters.properties.steps.items.properties.capabilityId.enum.includes("audio.music.control"));
-    const plan = { version: 1, objective: "Focus on the highest-priority task and pause music",
-      userConstraints: ["Use the actual highest-priority task", "Pause music after Focus begins"], constraints,
-      steps: [
-        { id: "resolve", capabilityId: "tasks.priority.resolve", input: {}, dependsOn: [] },
-        { id: "focus", capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none",
-          taskId: { $result: { stepId: "resolve", path: "task.id" } },
-          taskTitle: { $result: { stepId: "resolve", path: "task.title" } } }, dependsOn: ["resolve"] },
-        { id: "pause", capabilityId: "audio.music.control", input: { action: "pause" }, dependsOn: ["focus"] },
-      ] };
-    return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
-      { id: "oneoff-plan", type: "function", function: { name: "execute_workflow_plan", arguments: JSON.stringify(plan) } },
-    ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-  };
+  const oneOffMessage = SKAR_DEVICE_REQUEST;
+  const fixture = createSkarDeviceProviderServer();
+  await new Promise((resolve, reject) => { fixture.server.once("error", reject); fixture.server.listen(0, "127.0.0.1", resolve); });
+  const fixtureAddress = fixture.server.address();
+  assert.ok(fixtureAddress && typeof fixtureAddress === "object");
+  const priorProviderEnv = { AI_PROVIDER: process.env.AI_PROVIDER, AI_API_KEY: process.env.AI_API_KEY,
+    AI_MODEL: process.env.AI_MODEL, SKAR_PROVIDER_ENDPOINT: process.env.SKAR_PROVIDER_ENDPOINT };
+  process.env.AI_PROVIDER = "openai";
+  process.env.AI_API_KEY = "synthetic-fixture-only";
+  process.env.AI_MODEL = "skar-device-fixture";
+  process.env.SKAR_PROVIDER_ENDPOINT = `http://127.0.0.1:${fixtureAddress.port}/v1/chat/completions`;
+  globalThis.fetch = realFetch;
   try {
     const workflow = await beginAssistantWorkflow({ userId: user.id, requestId: oneOffRequestId,
       message: oneOffMessage, history: [], scene: { screen: "assistant", timeZone: "UTC", contextDomains: ["tasks"] } });
     await transitionAssistantWorkflow(user.id, workflow.workflow.id, "EXECUTING", "integration_oneoff_started");
     const response = await runAssistantTurn(user.id, oneOffMessage,
       { screen: "assistant", timeZone: "UTC", contextDomains: ["tasks"] }, [],
-      { apiKey: "synthetic-only", model: "synthetic-tool-model" }, undefined, oneOffRequestId, [], workflow.workflow.id);
+      undefined, undefined, oneOffRequestId, [], workflow.workflow.id);
     assert.equal(response.issue, "device-action-pending", JSON.stringify({ reply: response.reply, toolResults: response.toolResults }));
+    assert.deepEqual(fixture.trace.proposedPlan, SKAR_DEVICE_PLAN, "The request-specific fixture emitted the exact reviewed plan before any device execution.");
+    assert.deepEqual(fixture.trace.proposedPlan.steps.map(step => step.capabilityId), ["tasks.priority.resolve", "focus.start", "audio.music.control"]);
+    assert.equal(fixture.trace.proposedPlan.steps.some(step => step.capabilityId === "tasks.update" || step.capabilityId === "tasks.delete"), false,
+      "The fixture cannot propose an unrelated mutation for this Focus/music request.");
     assert.deepEqual(response.toolResults.filter(item => item.tool !== "get_scene").map(item => item.tool), ["resolve_priority_task", "start_focus_session"]);
     const savedPlanEvent = await db.assistantWorkflowEvent.findFirstOrThrow({ where: { workflowId: workflow.workflow.id,
       code: "workflow_plan_validated" }, orderBy: { createdAt: "desc" } });
@@ -160,18 +157,31 @@ try {
       assert.equal(claimResponse.status, 200, JSON.stringify(await claimResponse.clone().json()));
       const claim = await claimResponse.json();
       assert.equal(claim.status, "CLAIMED");
+      if (seen.length === 0) {
+        const duplicateClaim = await invokeDevice({ requestId: oneOffRequestId,
+          claimAction: { actionId: action.actionId, token: randomUUID() } });
+        assert.equal(duplicateClaim.status, 409, "A second device claim cannot take over an in-flight action.");
+      }
       const receipt = { actionId: action.actionId, ordinal: action.ordinal, success: true,
-        message: action.capabilityId === "focus.start" ? "Focus session started." : "Paused the music." };
+        message: action.capabilityId === "focus.start" ? "Focus session started." : "Paused the music.",
+        state: action.capabilityId === "focus.start"
+          ? { state: "running", remainingSeconds: 1500, durationSeconds: 1500, taskId: topPriority.id, taskTitle: topPriority.title }
+          : { playing: false, asset: "synthetic-current-track", volume: 65 } };
       const receiptResponse = await invokeDevice({ requestId: oneOffRequestId, deviceReceipt: receipt, claimToken: token });
       assert.equal(receiptResponse.status, 200);
       const result = await receiptResponse.json();
       if (seen.length === 0) {
-        const replay = await invokeDevice({ requestId: oneOffRequestId, deviceReceipt: receipt, claimToken: token });
-        assert.equal(replay.status, 200);
+        const reorderedState = Object.fromEntries(Object.entries(receipt.state).reverse());
+        const replay = await invokeDevice({ requestId: oneOffRequestId,
+          deviceReceipt: { ...receipt, state: reorderedState }, claimToken: token });
+        assert.equal(replay.status, 200, JSON.stringify(await replay.clone().json()));
         assert.equal((await replay.json()).duplicate, true, "An exact device receipt retry is acknowledged without replaying its effect.");
         const altered = await invokeDevice({ requestId: oneOffRequestId,
           deviceReceipt: { ...receipt, message: "A different outcome." }, claimToken: token });
         assert.equal(altered.status, 409, "A conflicting receipt cannot replace the recorded outcome.");
+        const alteredState = await invokeDevice({ requestId: oneOffRequestId,
+          deviceReceipt: { ...receipt, state: { ...receipt.state, playing: true, taskId: "other-task" } }, claimToken: token });
+        assert.equal(alteredState.status, 409, "An exact retry must also match the actual device state snapshot.");
       }
       status = result.status;
       seen.push(action.capabilityId);
@@ -187,8 +197,19 @@ try {
       ["tasks.priority.resolve", "COMPLETED"], ["focus.start", "COMPLETED"], ["audio.music.control", "COMPLETED"],
     ]);
     assert.ok(completedSteps.slice(1).every(step => step.receiptId), "Both device steps have durable receipts.");
+    const persistedReceipts = await db.assistantActionLog.findMany({ where: { userId: user.id, workflowId: workflow.workflow.id,
+      toolName: { startsWith: "assistant_device_" } }, orderBy: { createdAt: "asc" }, select: { resultJson: true } });
+    assert.equal(persistedReceipts.length, 2);
+    assert.deepEqual(persistedReceipts.map(item => item.resultJson.state), [
+      { state: "running", remainingSeconds: 1500, durationSeconds: 1500, taskId: topPriority.id, taskTitle: topPriority.title },
+      { playing: false, asset: "synthetic-current-track", volume: 65 },
+    ], "The workflow stores each handler state snapshot in its receipt.");
     assert.equal(await db.assistantActionLog.count({ where: { userId: user.id, workflowId: workflow.workflow.id, toolName: { startsWith: "assistant_device_" } } }), 2);
-  } finally { globalThis.fetch = realFetch; }
+  } finally {
+    globalThis.fetch = realFetch;
+    fixture.server.close();
+    for (const [key, value] of Object.entries(priorProviderEnv)) value === undefined ? delete process.env[key] : process.env[key] = value;
+  }
 
   const targetTitle = `skar-provider-resolve-${randomUUID().slice(0, 8)}`;
   const targetTask = await createTaskForUser(user.id, { title: targetTitle, type: "BACKLOG", tier: "C", category: "LIFE" });

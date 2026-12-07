@@ -20,7 +20,7 @@ const { draftAssistantRoutine, isRoutineCommandCollision, normalizeRoutineName, 
 const { parseApprovalFollowUp, parseRoutineDraftFollowUp } = await import("../src/lib/assistant/contextPolicy.ts");
 const { canResumeRoutineRun, canRetryRoutineStep, reconcileInterruptedRoutineStep, routineHasCommittedMutation, routineResumeBlocker } =
   await import("../src/lib/assistant/routineRecovery.ts");
-const { parseRoutineDeviceAction, validRoutineDeviceReceipt } = await import("../src/lib/assistant/routineDeviceAction.ts");
+const { parseRoutineDeviceAction, validRoutineDeviceReceipt, validRoutineDeviceReceiptForAction } = await import("../src/lib/assistant/routineDeviceAction.ts");
 
 test("routine draft follow-ups resolve conversational save, cancel and run without consuming unrelated requests", () => {
   assert.equal(parseRoutineDraftFollowUp("Yes, save it", "Morning Focus"), "save");
@@ -62,6 +62,49 @@ test("device handoff rejects incomplete actions and malformed receipts", () => {
   assert.equal(validRoutineDeviceReceipt({ actionId: action.actionId, ordinal: 1, success: true, message: "Started." }), true);
   assert.equal(validRoutineDeviceReceipt({ actionId: action.actionId, ordinal: 1, success: true, message: "" }), false);
   assert.equal(validRoutineDeviceReceipt({ actionId: "-".repeat(36), ordinal: 1, success: true, message: "Started." }), false);
+});
+
+test("successful device receipts must match the requested Focus or audio state", () => {
+  const focus = { actionId: "a7acb00d-babd-4f14-b529-4eed4f750601", operationId: "routine_abcdefghi_1", ordinal: 1,
+    capabilityId: "focus.start", input: { minutes: 25, taskSelection: "highest_priority", taskId: "task-1", taskTitle: "Study" } };
+  const focusReceipt = { actionId: focus.actionId, ordinal: 1, success: true, message: "Started.",
+    state: { state: "running", remainingSeconds: 1500, durationSeconds: 1500, taskId: "task-1", taskTitle: "Study" } };
+  assert.equal(validRoutineDeviceReceiptForAction(focus, focusReceipt), true);
+  assert.equal(validRoutineDeviceReceiptForAction(focus, { ...focusReceipt, state: { ...focusReceipt.state, taskId: "other" } }), false);
+  const pause = { ...focus, capabilityId: "audio.music.control", input: { channel: "music", action: "pause" } };
+  assert.equal(validRoutineDeviceReceiptForAction(pause, { ...focusReceipt, state: { playing: false, asset: "song", volume: 65 } }), true);
+  assert.equal(validRoutineDeviceReceiptForAction(pause, { ...focusReceipt, state: { playing: true, asset: "song", volume: 65 } }), false);
+  assert.equal(validRoutineDeviceReceiptForAction(pause, { ...focusReceipt, state: undefined, success: false }), true,
+    "A failed result can be recorded as uncertain, but cannot count as a confirmed effect.");
+  const adjust = { ...focus, capabilityId: "audio.music.control", input: { channel: "focus", action: "adjust", seconds: 600 } };
+  const adjusted = { actionId: adjust.actionId, ordinal: 1, success: true, message: "Extended Focus.", appliedSeconds: 600,
+    previousDurationSeconds: 1500, state: { state: "running", remainingSeconds: 1800, durationSeconds: 2100, taskId: "task-1", taskTitle: "Study" } };
+  assert.equal(validRoutineDeviceReceiptForAction(adjust, adjusted), true);
+  assert.equal(validRoutineDeviceReceiptForAction(adjust, { ...adjusted, state: { ...adjusted.state, durationSeconds: 1500 } }), false);
+  assert.equal(validRoutineDeviceReceiptForAction(adjust, { ...adjusted, appliedSeconds: -60 }), false);
+});
+
+test("device capability contract accepts shared Focus and audio operations and rejects cross-channel arguments", () => {
+  const focusStatus = { actionId: "a7acb00d-babd-4f14-b529-4eed4f750601", operationId: "routine_abcdefghi_1", ordinal: 1,
+    capabilityId: "audio.music.control", input: { channel: "focus", action: "status" } };
+  const musicNext = { ...focusStatus, input: { channel: "music", action: "next" } };
+  const ambienceOn = { ...focusStatus, input: { channel: "ambience", action: "ambience_on", key: "rain" } };
+  assert.ok(parseRoutineDeviceAction(focusStatus));
+  assert.ok(parseRoutineDeviceAction(musicNext));
+  assert.ok(parseRoutineDeviceAction(ambienceOn));
+  assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "music", action: "volume", value: 120 } }), null);
+  assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "ambience", action: "ambience_off" } }), null);
+  assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "focus", action: "adjust", seconds: 0 } }), null);
+  assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "music", action: "pause", seconds: 60 } }), null);
+});
+
+test("routine Focus durations use the timer's shared 1 to 180 minute range", () => {
+  assert.equal(validateAssistantRoutine({ name: "Long session", steps: [
+    { capabilityId: "focus.start", input: { minutes: 120, taskSelection: "none" } },
+  ] }, capabilities).valid, true);
+  assert.equal(validateAssistantRoutine({ name: "Too long session", steps: [
+    { capabilityId: "focus.start", input: { minutes: 181, taskSelection: "none" } },
+  ] }, capabilities).valid, false);
 });
 
 const capabilities = routineCapabilities(registerAssistantCapabilities([
@@ -145,10 +188,10 @@ test("device routine actions are typed, bounded, and Focus can only bind a prior
   assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
     { capabilityId: "tasks.priority.resolve", input: {} },
     { capabilityId: "focus.start", input: { minutes: 30, taskSelection: "highest_priority" } },
-  ] }, capabilities).valid, false);
+  ] }, capabilities).valid, true);
   assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
     { capabilityId: "audio.music.control", input: { action: "next" } },
-  ] }, capabilities).valid, false);
+  ] }, capabilities).valid, true);
   assert.equal(validateAssistantRoutine({ name: "Study mode", steps: [
     { capabilityId: "focus.break-reminder", input: {} },
   ] }, capabilities).valid, false);

@@ -56,7 +56,7 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
   },
   {
     name: "draft_routine",
-    description: "Draft a reusable, bounded Skar routine for the user to review and save. This only returns a proposal; it never saves or runs the routine. Use application context reads, productivity reads, task creation, resolving the highest-priority unfinished task, starting a 15/25/45-minute on-device Focus session, playing or pausing GitGud music, and scheduling a focus-end break reminder. Device actions are executed by the app only after the user confirms the saved routine and returns a device receipt.",
+    description: "Draft a reusable, bounded Skar routine for the user to review and save. This only returns a proposal; it never saves or runs it. Use context/productivity reads, task creation and priority resolution, on-device Focus start/control/status, music playback/navigation/volume/status, supported ambience controls/status, and a focus-end break cue. Device actions execute only after run confirmation and return a device receipt.",
     parameters: { type: "object", required: ["name", "steps"], properties: {
       name: { type: "string", minLength: 2, maxLength: 50 },
       steps: { type: "array", minItems: 1, maxItems: 8, items: {
@@ -72,8 +72,11 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
             frequency: { type: "integer", minimum: 1, maximum: 50 },
             scheduledDate: { type: "string", maxLength: 40 }, deadline: { type: "string", maxLength: 40 },
             repeatDays: { type: "string", maxLength: 13 },
-            minutes: { type: "integer", minimum: 15, maximum: 45 }, taskSelection: { type: "string", enum: ["none", "highest_priority"] },
-            action: { type: "string", enum: ["play", "pause"] },
+            minutes: { type: "integer", minimum: 1, maximum: 180 }, taskSelection: { type: "string", enum: ["none", "highest_priority"] },
+            channel: { type: "string", enum: ["focus", "music", "ambience"] },
+            action: { type: "string", enum: ["status", "pause", "resume", "stop", "adjust", "play", "next", "previous", "volume", "volumeAdjust", "ambience_on", "ambience_off"] },
+            seconds: { type: "integer", minimum: -10800, maximum: 10800 }, value: { type: "integer", minimum: -100, maximum: 100 },
+            key: { type: "string", enum: ["rain", "fire", "wind", "ocean"] },
           } },
         },
       } },

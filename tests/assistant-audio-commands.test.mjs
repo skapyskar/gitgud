@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { parseAudioCommand } = await import("../src/lib/assistant/audioCommands.ts");
+const { parseAudioCommand, dispatchAudioCommandVerified } = await import("../src/lib/assistant/audioCommands.ts");
 
 test("offline audio controls recognize explicit music playback and navigation", () => {
   assert.deepEqual(parseAudioCommand("Skar, play music"), { kind: "music", action: "play" });
@@ -29,6 +29,34 @@ test("offline audio controls recognize explicit music playback and navigation", 
   assert.deepEqual(parseAudioCommand("rewind 15 seconds"), { kind: "music", action: "seekAdjust", value: -15 });
   assert.deepEqual(parseAudioCommand("skip forward 20 seconds"), { kind: "music", action: "seekAdjust", value: 20 });
   assert.equal(parseAudioCommand("set music volume to 101"), null);
+});
+
+test("shared audio dispatch verifies actual handler snapshots and rejects unsupported handlers", async () => {
+  const original = globalThis.window;
+  try {
+    globalThis.window = { dispatchEvent(event) {
+      event.detail.handled = true;
+      event.detail.execute = async () => "Paused the music.";
+      event.detail.snapshot = async () => ({ playing: false, asset: "/track.mp3", volume: 65 });
+      return true;
+    } };
+    const paused = await dispatchAudioCommandVerified({ kind: "music", action: "pause" });
+    assert.equal(paused.success, true);
+    assert.equal(paused.state.playing, false);
+    const status = await dispatchAudioCommandVerified({ kind: "music", action: "status" });
+    assert.equal(status.success, true);
+    globalThis.window = { dispatchEvent(event) {
+      event.detail.handled = true;
+      event.detail.execute = async () => "Still playing.";
+      event.detail.snapshot = async () => ({ playing: true, asset: "/track.mp3", volume: 65 });
+      return true;
+    } };
+    assert.equal((await dispatchAudioCommandVerified({ kind: "music", action: "pause" })).success, false);
+    globalThis.window = { dispatchEvent() { return true; } };
+    assert.equal((await dispatchAudioCommandVerified({ kind: "music", action: "pause" })).success, false);
+  } finally {
+    if (original === undefined) delete globalThis.window; else globalThis.window = original;
+  }
 });
 
 test("shuffle and repeat commands have explicit, predictable modes", () => {

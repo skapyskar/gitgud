@@ -65,7 +65,7 @@ export function useAudioDock({ ambienceOnly = false }: { ambienceOnly?: boolean 
   }, [getEngine]);
 
   const playMusic = useCallback(async () => {
-    try { await getEngine().playMusic(); return true; }
+    try { return await getEngine().playMusic(); }
     catch { setState((current) => ({ ...current, playing: false, loading: false, error: "Audio is unavailable in this browser. Please try another browser." })); return false; }
   }, [getEngine]);
 
@@ -105,8 +105,15 @@ export function useAudioDock({ ambienceOnly = false }: { ambienceOnly?: boolean 
       const command = detail.command;
       if (command.kind === "music" && ambienceOnly) return;
       detail.handled = true;
+      detail.snapshot = async () => command.kind === "ambience"
+        ? getEngine().ambienceSnapshot()
+        : getEngine().musicSnapshot();
       detail.execute = async () => {
-        if (command.kind === "ambience") {
+        if (command.kind === "ambience" && "action" in command && command.action === "status") {
+          const current = getEngine().ambienceSnapshot();
+          return `Ambience: ${Object.entries(current).filter(([, on]) => on).map(([key]) => key).join(", ") || "none playing"}.`;
+        }
+        if (command.kind === "ambience" && "key" in command) {
           const current = state.snd[command.key].on;
           if (current === command.enabled) return `${AMBIENCE[command.key].name} is already ${current ? "on" : "off"}.`;
           const started = await toggleSnd(command.key);

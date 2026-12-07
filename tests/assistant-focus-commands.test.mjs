@@ -14,7 +14,14 @@ registerHooks({
   },
 });
 
-const { parseFocusCommand } = await import("../src/lib/assistant/focusCommands.ts");
+const { boundedFocusAdjustment, parseFocusCommand, dispatchFocusCommand } = await import("../src/lib/assistant/focusCommands.ts");
+
+test("Focus duration adjustments apply one bounded delta to elapsed timer and session duration", () => {
+  assert.deepEqual(boundedFocusAdjustment(1200, 1500, 600), { appliedSeconds: 600, remainingSeconds: 1800, durationSeconds: 2100 });
+  assert.deepEqual(boundedFocusAdjustment(10_600, 10_700, 600), { appliedSeconds: 100, remainingSeconds: 10_700, durationSeconds: 10_800 });
+  assert.equal(boundedFocusAdjustment(50, 80, -600), null, "An adjustment cannot reverse direction at the minimum-duration boundary.");
+  assert.equal(boundedFocusAdjustment(1200, 1500, 0), null);
+});
 
 test("focus voice commands handle natural starts, controls, remaining-time queries and bounds", () => {
   assert.deepEqual(parseFocusCommand("start 50-minute focus session"), { kind: "start", minutes: 50 });
@@ -38,4 +45,31 @@ test("focus voice commands handle natural starts, controls, remaining-time queri
   assert.equal(parseFocusCommand("start 181-minute focus"), null);
   assert.equal(parseFocusCommand("extend focus by 181 minutes"), null);
   assert.equal(parseFocusCommand("start work now"), null);
+});
+
+test("shared Focus dispatch reports handler state and rejects missing or unchanged handlers", () => {
+  const original = globalThis.window;
+  try {
+    globalThis.window = { dispatchEvent(event) {
+      if (event.type === "gitgud:start-focus") {
+        event.detail.handled = true;
+        event.detail.state = { state: "running", remainingSeconds: 1500, durationSeconds: 1500, taskId: "task-1", taskTitle: "Study" };
+      }
+      return true;
+    } };
+    const started = dispatchFocusCommand({ kind: "start", minutes: 25 }, { id: "task-1", title: "Study" });
+    assert.equal(started.success, true);
+    assert.equal(started.state.taskId, "task-1");
+    assert.match(started.message, /Study/);
+    globalThis.window = { dispatchEvent(event) {
+      event.detail.handled = true;
+      event.detail.state = { state: "running", remainingSeconds: 100, durationSeconds: 1500, taskId: null, taskTitle: null };
+      return true;
+    } };
+    assert.equal(dispatchFocusCommand({ kind: "pause" }).success, false);
+    globalThis.window = { dispatchEvent() { return true; } };
+    assert.equal(dispatchFocusCommand({ kind: "status" }).success, false);
+  } finally {
+    if (original === undefined) delete globalThis.window; else globalThis.window = original;
+  }
 });

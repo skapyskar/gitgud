@@ -10,7 +10,7 @@ import { routineCapabilities, routinePreview, validateAssistantRoutine } from "@
 import { resolveHighestPriorityTaskForUser } from "@/lib/assistant/priorityTaskResolver";
 import { executeValidatedWorkflowPlan, workflowPlanFingerprint } from "@/lib/assistant/workflowPlan";
 import { assistantOperationFingerprint } from "@/lib/assistant/operationReceipt";
-import { parseRoutineDeviceAction, validRoutineDeviceReceipt } from "@/lib/assistant/routineDeviceAction";
+import { parseRoutineDeviceAction, validRoutineDeviceReceipt, validRoutineDeviceReceiptForAction, type RoutineDeviceReceipt } from "@/lib/assistant/routineDeviceAction";
 import { canResumeRoutineRun, canRetryRoutineStep, reconcileInterruptedRoutineStep, routineHasCommittedMutation, routineResumeBlocker } from "@/lib/assistant/routineRecovery";
 import type { AssistantContextDomain } from "@/lib/assistant/contextPolicy";
 
@@ -98,7 +98,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
         return json({ status: "CLAIMED" });
       }
       if (deviceReceipt !== null) {
-        const retryReceipt = deviceReceipt as { actionId: string; ordinal: number; success: boolean; message: string };
+        const retryReceipt = deviceReceipt as { actionId: string; ordinal: number; success: boolean; message: string; state?: Record<string, unknown> };
         const retryOperationId = `routine_${routine.id.slice(0, 14)}_${requestId}_${retryReceipt.ordinal}`;
         const savedReceipt = await prisma.assistantActionLog.findUnique({ where: { userId_operationId: { userId, operationId: retryOperationId } },
           select: { operationFingerprint: true, workflowId: true } });
@@ -122,10 +122,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
         const pendingRow = resultRows.find(row => row.result && typeof row.result === "object" &&
           (row.result as Record<string, unknown>).pendingDeviceAction);
         const pendingAction = parseRoutineDeviceAction((pendingRow?.result as Record<string, unknown> | undefined)?.pendingDeviceAction);
-        const receipt = deviceReceipt as { actionId: string; ordinal: number; success: boolean; message: string };
+        const receipt = deviceReceipt as RoutineDeviceReceipt;
         if (!pendingAction || pendingAction.actionId !== receipt.actionId || pendingAction.ordinal !== receipt.ordinal ||
             pendingRow?.capabilityId !== pendingAction.capabilityId) {
           return json({ error: "The device receipt does not match the pending routine step." }, 409);
+        }
+        if (!validRoutineDeviceReceiptForAction(pendingAction, receipt)) {
+          return json({ error: "The device receipt does not confirm the requested device state." }, 409);
         }
         const workflowRequestId = `routine-${routine.id.slice(0, 16)}-${requestId}`;
         const workflow = await prisma.assistantWorkflow.findUnique({ where: { userId_requestId: { userId, requestId: workflowRequestId } }, select: { id: true } });
@@ -146,7 +149,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
             userId, requestId: workflowRequestId, workflowId: workflow.id, operationId: pendingAction.operationId,
             operationFingerprint: deviceReceiptFingerprint, toolName: `routine_device_${pendingAction.capabilityId}`,
             argsJson: JSON.parse(JSON.stringify(pendingAction.input)),
-            resultJson: JSON.parse(JSON.stringify({ success: receipt.success, message: receipt.message, actionId: receipt.actionId, receivedAt: new Date().toISOString() })),
+            resultJson: JSON.parse(JSON.stringify({ success: receipt.success, message: receipt.message, actionId: receipt.actionId,
+              ...(receipt.state ? { state: receipt.state } : {}), ...(receipt.appliedSeconds !== undefined ? { appliedSeconds: receipt.appliedSeconds } : {}),
+              ...(receipt.previousDurationSeconds !== undefined ? { previousDurationSeconds: receipt.previousDurationSeconds } : {}), receivedAt: new Date().toISOString() })),
           }, select: { id: true } });
           const state = receipt.success ? "COMPLETED" : "OUTCOME_UNKNOWN";
           const changed = await tx.assistantWorkflowStep.updateMany({ where: { id: workflowStep.id, workflowId: workflow.id, state: "WAITING_DEVICE" },
@@ -159,7 +164,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
             status: receipt.success ? "RUNNING" : "PARTIALLY_COMMITTED", completedAt: receipt.success ? null : new Date(),
           } });
           return { id: saved.id, operationFingerprint: deviceReceiptFingerprint,
-            resultJson: { success: receipt.success, message: receipt.message, actionId: receipt.actionId } };
+          resultJson: { success: receipt.success, message: receipt.message, actionId: receipt.actionId,
+            ...(receipt.state ? { state: receipt.state } : {}), ...(receipt.appliedSeconds !== undefined ? { appliedSeconds: receipt.appliedSeconds } : {}),
+            ...(receipt.previousDurationSeconds !== undefined ? { previousDurationSeconds: receipt.previousDurationSeconds } : {}) } };
         });
         if (!receipt.success) return json({ runId: priorRun.id, workflowId: workflow.id, status: "PARTIALLY_COMMITTED",
           results: priorRun.resultsJson, error: "The device did not confirm this action. Its outcome is recorded for manual review; it will not be replayed." }, 200);

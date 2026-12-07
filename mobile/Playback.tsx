@@ -45,6 +45,7 @@ export function Playback({ expanded }: { expanded: boolean }) {
       const command = detail.command;
       if (command.kind !== "music") return;
       detail.handled = true;
+      detail.snapshot = async () => await player.control({ action: "state" }) as unknown as Record<string, unknown>;
       detail.execute = async () => {
         if (command.action === "shuffle") {
           const next = await player.control({ action: "shuffle", enabled: command.enabled });
