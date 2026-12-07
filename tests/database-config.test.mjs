@@ -28,6 +28,13 @@ test("accepts direct connections without a shared-pooler username", () => {
   assert.equal(new URL(config.connectionString).username, "postgres");
 });
 
+test("allows TLS opt-out only for loopback disposable databases", () => {
+  const local = getDatabasePoolConfig({ DATABASE_URL: "postgres://postgres:password@127.0.0.1:5432/gitgud", DATABASE_SSL_DISABLED: "true" });
+  assert.equal(local.ssl, false);
+  const remote = getDatabasePoolConfig({ DATABASE_URL: "postgres://postgres:password@db.example.com:5432/gitgud", DATABASE_SSL_DISABLED: "true" });
+  assert.deepEqual(remote.ssl, { rejectUnauthorized: false });
+});
+
 test("bounds connection attempts so an unavailable database cannot hang login indefinitely", () => {
   const config = getDatabasePoolConfig({ DATABASE_URL: "postgres://postgres:password@localhost:5432/gitgud" });
   assert.equal(config.connectionTimeoutMillis, 10_000);

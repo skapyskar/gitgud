@@ -28,11 +28,15 @@ export function getDatabasePoolConfig(env) {
   }
   return {
     connectionString: url.toString(),
+    ...(env.DATABASE_SSL_DISABLED === "true" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname)
+      ? { ssl: false }
+      : {
     // Retain the existing TLS behavior; supplying the project's PEM CA enables
     // verification. Without it, transport is encrypted but not verified.
     ssl: env.DATABASE_CA_CERT
       ? { ca: env.DATABASE_CA_CERT, rejectUnauthorized: true }
       : { rejectUnauthorized: false },
+      }),
     max: 5, // Each serverless instance has its own pool.
     connectionTimeoutMillis: 10_000,
   };
