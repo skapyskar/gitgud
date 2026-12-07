@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { assistantContextDomains, hasAssistantContext, relevantConversationHistory, routineDraftHistoryContent } = await import("../src/lib/assistant/contextPolicy.ts");
+const { assistantContextDomains, conversationContextDomains, hasAssistantContext, relevantConversationHistory, routineDraftHistoryContent } = await import("../src/lib/assistant/contextPolicy.ts");
 
 test("general conversation receives no personal GitGud context", () => {
   const domains = assistantContextDomains(["Explain binary search with a small example"]);
@@ -53,6 +53,18 @@ test("follow-up questions retain context from the same conversation", () => {
 
 test("saved routine requests select only the routine domain", () => {
   assert.deepEqual(assistantContextDomains(["Run my morning reset routine"]), ["routines"]);
+});
+
+test("short clarification answers inherit the active domain without retaining unrelated history", () => {
+  const history = [
+    { role: "user", content: "Which task is first in my backlog?" },
+    { role: "assistant", content: "I found two matching tasks. Which one did you mean?" },
+  ];
+  assert.deepEqual(conversationContextDomains(history, "the second one"), ["tasks"]);
+  assert.deepEqual(relevantConversationHistory([...history, { role: "user", content: "the second one" }], ["tasks"]), [
+    ...history, { role: "user", content: "the second one" },
+  ]);
+  assert.deepEqual(conversationContextDomains([...history, { role: "user", content: "Explain recursion" }], "What about that one?"), ["tasks"]);
 });
 
 test("general requests retain only history without GitGud data context", () => {

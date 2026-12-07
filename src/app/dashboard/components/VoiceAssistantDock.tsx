@@ -8,7 +8,9 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Star, Trash2, Copy, ClipboardPaste, Share2, Mic, MicOff, Send, Sparkles, Volume2, X, Play, Paperclip } from "lucide-react";
 import { assistantCancellationOutcome } from "@/lib/assistant/cancellation";
 import { assistantRequestNeedsTaskState, flushTaskStateBeforeOnlinePlanning, taskSyncBlocksOnlinePlanning } from "@/lib/assistant/effectiveState";
-import { assistantContextDomains, routineDraftHistoryContent } from "@/lib/assistant/contextPolicy";
+import { conversationContextDomains, routineDraftHistoryContent } from "@/lib/assistant/contextPolicy";
+import { isPreferenceManagementMutation, localCommandRoute } from "@/lib/assistant/localRoutingPolicy";
+import { parseAudioCommand } from "@/lib/assistant/audioCommands";
 import { androidWake, isSpeechRecognitionSupported, pauseSpeaking, resumeSpeaking, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 import { isContinueSpeakingRequest, isReminderListRequest, isReminderRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, taskReference, type LocalCommand, type NavigationDestination, type TaskCommand } from "@/lib/assistant/localCommands";
 import { parseAssistantRuleCommand } from "@/lib/assistant/ruleCommands";
@@ -1280,10 +1282,17 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
               headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
               body: JSON.stringify({ content: preference, scope }) });
             const result = jsonObject(await response.json().catch(() => null));
-            reply = response.ok ? "Saved. I’ll use that preference in relevant requests when Skar memory is enabled." :
+            reply = response.ok ? "Saved. I’ll use that preference in relevant requests when Skar memory is enabled." : response.status === 409 ?
+              "Skar memory is off, so I didn’t save that preference. I can still use it during this conversation; it won’t be carried into future chats." :
               typeof result?.error === "string" ? result.error : "Could not save that preference.";
           } catch { reply = "Could not reach GitGud to save that preference."; }
         }
+        setMessages(prev => [...prev, { role: "assistant", text: reply }]);
+        speakReply(reply, spoken, false);
+        return;
+      }
+      if (isPreferenceManagementMutation(trimmed)) {
+        const reply = "I haven’t changed or deleted any tasks. To manage saved preferences, open Assistant settings → Skar memory; when memory is off, preferences remain only in this conversation.";
         setMessages(prev => [...prev, { role: "assistant", text: reply }]);
         speakReply(reply, spoken, false);
         return;
@@ -1370,21 +1379,30 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       const moveTarget = !command && (phrase.match(/^put (.+) off$/i)?.[1] ??
         phrase.match(/^push (.+) back$/i)?.[1] ?? phrase.match(/^(?:move|reschedule|push|put off|bump) (.+)$/i)?.[1]);
       const destination = !command ? parseNavigationCommand(phrase) : null;
-      const themeReply = themeSelection ? `Set the appearance to ${themeSelection.name}.` : null;
-      if (themeSelection) updateTheme({ skin: themeSelection.id as (typeof THEME_CATALOG)[number]["id"] });
+      const audioControl = !command ? parseAudioCommand(phrase) : null;
+      const simpleLocalControl = !/\b(?:and|also|then|but|except|unless|while)\b/i.test(phrase) &&
+        Boolean(themeSelection || appearanceCommand || destination || ruleCommand || audioControl);
+      const route = localCommandRoute(trimmed, command, { onlineEnabled: onlineAI, history: history.map(turn => turn.content),
+        hasPendingChoices: Boolean(context.choices?.length && !candidate), hasIncompleteMoveTarget: Boolean(moveTarget) });
+      const runParsedLocalControl = simpleLocalControl &&
+        (route.route === "local" || route.reason === "no-complete-local-command");
+      const themeReply = runParsedLocalControl && themeSelection ? `Set the appearance to ${themeSelection.name}.` : null;
+      if (runParsedLocalControl && themeSelection) updateTheme({ skin: themeSelection.id as (typeof THEME_CATALOG)[number]["id"] });
       const appearanceReply = appearanceCommand ? appearanceCommand.kind === "wallpaper"
         ? `${appearanceCommand.enabled ? "Showing" : "Hiding"} theme wallpapers.`
         : `${appearanceCommand.enabled ? "Enabled" : "Disabled"} character animations.` : null;
-      if (appearanceCommand) updateTheme(appearanceCommand.kind === "wallpaper"
+      if (runParsedLocalControl && appearanceCommand) updateTheme(appearanceCommand.kind === "wallpaper"
         ? { showWallpaper: appearanceCommand.enabled } : { animateCharacters: appearanceCommand.enabled });
-      const deviceReply = !command && (themeReply || appearanceReply || (destination ? onNavigate?.(destination) : null)) || (!command && await runLocal?.(lower));
+      const deviceReply = runParsedLocalControl && !command && (themeReply || appearanceReply || (destination ? onNavigate?.(destination) : null)) ||
+        (runParsedLocalControl && !command && await runLocal?.(lower));
       const explanation = /^(?:why|why that one|how did you pick that)$/.test(lower) ? context.reason : undefined;
       if (timetableRequest && !onlineAI) {
         setMessages(prev => [...prev, { role: "assistant", text: "Turn on online AI to interpret a timetable." }]);
         setInput(trimmed);
         return;
       }
-      if (!timetableRequest && (deviceReply || command || moveTarget || context.choices || explanation || !onlineAI)) {
+      if (!timetableRequest && (deviceReply || (command && route.route === "local") || (moveTarget && route.route === "local") ||
+        (context.choices && route.route === "local") || explanation || (!onlineAI && route.route === "clarify"))) {
         const reply = explanation ? { text: explanation } : deviceReply ? { text: deviceReply } : command ?
           await runLocalTaskCommand(userId, command,
             "target" in command && /^this\b/i.test(command.target) ? selectedTask?.id ?? context.taskId : context.taskId ?? selectedTask?.id,
@@ -1393,6 +1411,8 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           /^(?:no|cancel|never mind)$/.test(lower) ? { text: "Okay. I’ll leave it as it is." } :
           context.choices && !/^(?:no|cancel|never mind)$/.test(lower) ?
             { text: "Which of those tasks did you mean? Say its number or tap it.", choices: context.choices, command: context.request } :
+          !onlineAI && route.route === "clarify" && route.reason !== "no-complete-local-command" ?
+            { text: "This request needs online AI to interpret safely. Turn it on in Assistant settings, or rephrase it as one supported offline action. I haven’t changed anything." } :
             { text: "I’m not sure what you’d like me to do. I can find your next task, change your plans, or add something to your list. Which would help?" };
         conversation.current = /^(?:no|cancel|never mind)$/.test(lower) ? {} : {
           taskId: reply.taskId ?? context.taskId,
@@ -1407,8 +1427,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         speakReply(reply.text, spoken, !reply.deleteProposal && !deviceReply);
         return;
       }
+      // A fresh online request must not inherit stale local choices or move targets.
+      if (route.route !== "local" && !candidate) conversation.current = {};
       const uid = getActiveOfflineUserId();
-      const requestDomains = assistantContextDomains([...history.map(turn => turn.content), trimmed]);
+      const requestDomains = conversationContextDomains(history.map(turn => ({ content: turn.content })), trimmed);
       const controller = new AbortController();
       onlineRequest.current = controller;
       activeRequestId.current = requestId;

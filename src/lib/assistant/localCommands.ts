@@ -161,8 +161,10 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   // Fast paths must understand the whole utterance. Leave negation, exceptions,
   // and chained actions to clarification/online intent handling.
   if (/\b(?:do not|don't|never|without)\b/i.test(command) ||
-    /\b(?:and then|then|but|except|unless)\s+(?:add|create|move|reschedule|push|shift|complete|finish|delete|remove|rename|set|make|start|pause|resume|stop)\b/i.test(command) ||
-    /\b(?:to|in|on) (?:my|the) (?:list|tasks|backlog)\b/i.test(command)) {
+    /\b(?:and then|then|but|except|unless)\s+(?:add|create|move|reschedule|push|shift|complete|finish|delete|remove|rename|set|make|start|pause|resume|stop|save|drop|put|plan|search|find|assign|learn|study|revise)\b/i.test(command) ||
+    /\b(?:to|in|on) (?:my|the) (?:list|tasks)\b/i.test(command) ||
+    /\b(?:routine|workflow|saved?\s+preferences?|preferences?|assistant\s+memory|skar\s+memory)\b/i.test(command) ||
+    /\b(?:two|three|four|several|multiple|\d+)\s+(?:new\s+)?(?:tasks?|quests?)\b/i.test(command)) {
     return null;
   }
   if (/^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: git\s*gud)?$/i.test(command)) return { kind: "greet" };

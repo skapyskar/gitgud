@@ -6,7 +6,7 @@ import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "./
 import { proposeTimetable, replayAssistantOperation } from "./approval";
 import { expandVelloreImport, velloreTimetableContext } from "./velloreTimetable";
 import { jsonObject, readCompletion, readToolArguments } from "./providerReply";
-import { assistantContextDomains, hasAssistantContext, relevantConversationHistory } from "./contextPolicy";
+import { conversationContextDomains, hasAssistantContext, relevantConversationHistory } from "./contextPolicy";
 import { assistantOperationId } from "./operationReceipt";
 import { isToolBatchWithinBudget, MAX_PROVIDER_ROUNDS_PER_TURN } from "./providerBudget";
 import { beginAssistantWorkflowStep, finishAssistantWorkflowStep } from "./workflow";
@@ -117,8 +117,7 @@ export async function runAssistantTurn(
   const sourceText = importedText ?? userMessage;
   const calendarImport = parseIcsTimetable(sourceText, scene.timeZone ?? "UTC");
   if (calendarImport.found && !calendarImport.ok) return failure("calendar-import-invalid", calendarImport.error);
-  const contextMessages = [...history.filter(turn => turn.role === "user").map(turn => turn.content), userMessage];
-  const contextDomains = assistantContextDomains(contextMessages);
+  const contextDomains = conversationContextDomains(history, userMessage);
   if (calendarImport.found && calendarImport.ok) {
     for (const domain of ["schedule", "tasks"] as const) {
       if (!contextDomains.includes(domain)) contextDomains.push(domain);

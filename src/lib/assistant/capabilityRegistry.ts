@@ -65,8 +65,33 @@ export function normalizeWeekdaySet(value: unknown): string | null {
 
 /** Canonicalize recurrence arguments before validation, persistence, and idempotency hashing. */
 export function normalizeCapabilityArguments(toolName: string, input: Record<string, unknown>): Record<string, unknown> {
-  if (!["create_task", "update_task"].includes(toolName)) return input;
   let normalized = input;
+  if (["preview_routine_run", "draft_routine"].includes(toolName)) {
+    const aliases = ["routineName", "routine_name", "routine"];
+    const alias = aliases.find(key => typeof input[key] === "string");
+    if (input.name === undefined && alias) {
+      normalized = { ...normalized, name: String(input[alias]).trim().replace(/\s+/g, " ") };
+      delete normalized[alias];
+    }
+    if (typeof normalized.name === "string") {
+      normalized = { ...normalized, name: normalized.name.trim().replace(/\s+/g, " ") };
+    }
+    return normalized;
+  }
+  if (toolName === "search_tasks") {
+    const status = typeof input.status === "string" ? input.status.trim().toLowerCase() : "";
+    if (["backlog", "dump"].includes(status) && (input.list === undefined || input.list === "backlog")) {
+      normalized = { ...normalized, list: "backlog" };
+      delete normalized.status;
+    }
+    return normalized;
+  }
+  if (!["create_task", "update_task"].includes(toolName)) return input;
+  const status = typeof input.status === "string" ? input.status.trim().toLowerCase() : "";
+  if (["backlog", "dump"].includes(status) && input.type === undefined) {
+    normalized = { ...normalized, type: "BACKLOG" };
+    delete normalized.status;
+  }
   if (typeof input.repeatDays === "string") {
     const repeatDays = normalizeWeekdaySet(input.repeatDays);
     if (repeatDays) normalized = { ...normalized, repeatDays };

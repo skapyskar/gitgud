@@ -29,6 +29,16 @@ test("weekday names and ranges normalize to canonical Sunday-zero indices", () =
     { title: "Run", type: "WEEKLY", repeatDays: "1,2,3,4,5" });
 });
 
+test("backlog and routine-name aliases normalize only when meaning is unambiguous", () => {
+  assert.deepEqual(normalizeCapabilityArguments("search_tasks", { status: "BACKLOG" }), { list: "backlog" });
+  assert.deepEqual(normalizeCapabilityArguments("create_task", { title: "Buy a book", status: "backlog" }),
+    { title: "Buy a book", type: "BACKLOG" });
+  assert.deepEqual(normalizeCapabilityArguments("draft_routine", { routine_name: "  Study   reset  " }), { name: "Study reset" });
+  assert.deepEqual(normalizeCapabilityArguments("draft_routine", { name: "A", routineName: "B" }), { name: "A", routineName: "B" });
+  assert.deepEqual(normalizeCapabilityArguments("search_tasks", { status: "backlog", list: "daily" }),
+    { status: "backlog", list: "daily" });
+});
+
 test("unrecognized weekday encodings fail schema validation after normalization", () => {
   const [capability] = registerAssistantCapabilities([{ name: "create_task", description: "Create task", parameters: {
     type: "object", required: ["title"], properties: { title: { type: "string" }, repeatDays: {

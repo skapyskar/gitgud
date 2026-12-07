@@ -31,6 +31,17 @@ export function assistantContextDomains(messages: string[]): AssistantContextDom
   return (["tasks", "schedule", "productivity", "fam", "routines"] as AssistantContextDomain[]).filter(domain => selected.has(domain));
 }
 
+const CONTEXT_REFERENCE = /\b(?:it|that|those|these|them|same|instead|actually|the first|the second|the third|the one|what about|and for|no,|not that)\b/i;
+
+/** Resolve short corrections and clarification answers against the most recent explicit domain. */
+export function conversationContextDomains(history: Array<{ content: string }>, currentMessage: string): AssistantContextDomain[] {
+  const current = assistantContextDomains([currentMessage]);
+  const previous = [...history].reverse().map(turn => assistantContextDomains([turn.content])).find(domains => domains.length) ?? [];
+  if (current.length) return CONTEXT_REFERENCE.test(currentMessage)
+    ? [...new Set([...previous, ...current])] as AssistantContextDomain[] : current;
+  return CONTEXT_REFERENCE.test(currentMessage) ? previous : [];
+}
+
 export function hasAssistantContext(domains: AssistantContextDomain[] | undefined): boolean {
   return Array.isArray(domains) && domains.length > 0;
 }
@@ -51,9 +62,13 @@ export function relevantConversationHistory<T extends { content: string }>(
   history: T[],
   currentDomains: AssistantContextDomain[],
 ): T[] {
+  let followsRelevantDomain = false;
   return history.filter(turn => {
     const turnDomains = assistantContextDomains([turn.content]);
-    if (!currentDomains.length) return turnDomains.length === 0;
-    return turnDomains.some(domain => currentDomains.includes(domain));
+    if (turnDomains.length) {
+      followsRelevantDomain = turnDomains.some(domain => currentDomains.includes(domain));
+      return followsRelevantDomain;
+    }
+    return currentDomains.length === 0 ? turnDomains.length === 0 : followsRelevantDomain;
   });
 }

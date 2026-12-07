@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith(".") && !specifier.endsWith(".ts") && context.parentURL) {
+      const candidate = fileURLToPath(new URL(`${specifier}.ts`, context.parentURL));
+      if (existsSync(candidate)) return nextResolve(`${specifier}.ts`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { isPreferenceManagementMutation, localCommandRoute } = await import("../src/lib/assistant/localRoutingPolicy.ts");
+const { parseLocalCommand } = await import("../src/lib/assistant/localCommands.ts");
+
+const route = (text, options = {}) => localCommandRoute(text, parseLocalCommand(text), { onlineEnabled: true, ...options });
+
+test("complete single-action commands stay on the offline fast path", () => {
+  assert.equal(route("show my backlog").route, "local");
+  assert.equal(route("add a task called revise OS to my backlog").route, "local");
+  assert.equal(route("create a habit called reading every Monday and Wednesday").route, "local");
+});
+
+test("routines, multi-task requests, compound mutations, and preference management do not become one local task", () => {
+  for (const text of [
+    "create a study routine that finds my highest priority task and starts a focus session",
+    "create two tasks: revise OS for today and learn Docker for my backlog",
+    "add a habit called reading every weekday and put buy a book into my backlog",
+    "remove that saved preference",
+  ]) {
+    assert.notEqual(parseLocalCommand(text)?.kind, "create", text);
+    assert.equal(route(text).route, "online", text);
+  }
+});
+
+test("a new request is not trapped by a pending choice; a genuine answer remains local", () => {
+  assert.equal(route("show my backlog", { hasPendingChoices: true }).route, "online");
+  assert.equal(route("the second one", { history: ["Which task did you mean?"], hasPendingChoices: true }).route, "local");
+  assert.equal(route("cancel", { hasPendingChoices: true }).route, "local");
+});
+
+test("an incomplete single move asks for its date, but a chained move reaches the provider", () => {
+  assert.equal(localCommandRoute("Could you put it off?", null, { onlineEnabled: true, hasIncompleteMoveTarget: true }).route, "local");
+  assert.equal(localCommandRoute("move it and create another task", null, { onlineEnabled: true, hasIncompleteMoveTarget: true }).route, "online");
+});
+
+test("online-disabled complex requests clarify while supported commands remain offline", () => {
+  const complex = "create a study routine that reviews my task and starts focus";
+  assert.equal(route(complex, { onlineEnabled: false }).route, "clarify");
+  assert.equal(route("show my backlog", { onlineEnabled: false }).route, "local");
+  assert.equal(route("forget my saved preference", { onlineEnabled: false }).route, "clarify");
+});
+
+test("preference changes are recognized separately from task actions", () => {
+  for (const text of ["remove that saved preference", "forget my assistant memory", "update my preference"]) {
+    assert.equal(isPreferenceManagementMutation(text), true, text);
+  }
+  assert.equal(isPreferenceManagementMutation("I prefer studying in the morning"), false);
+});

@@ -8,7 +8,7 @@ import { openRouterCredentials } from "@/lib/assistant/openRouterConnection";
 import { ASSISTANT_REQUEST_MAX_BYTES, validateAssistantRequest } from "@/lib/assistant/requestValidation";
 import { memoryForOnlineContext } from "@/lib/assistant/memoryPolicy";
 import { unsupportedSensitiveRequestReply } from "@/lib/assistant/securityPolicy";
-import { assistantContextDomains } from "@/lib/assistant/contextPolicy";
+import { conversationContextDomains } from "@/lib/assistant/contextPolicy";
 import { beginAssistantWorkflow, classifyAssistantWorkflowOutcome, transitionAssistantWorkflow } from "@/lib/assistant/workflow";
 import { validateWeeklyAvailabilityProfile } from "@/lib/assistant/weeklyAvailability";
 
@@ -58,9 +58,7 @@ export async function POST(req: NextRequest) {
   let savedPreferences: Array<{ id: string; content: string; scope: string }> = [];
   try {
     const settings = await prisma.assistantSettings.findUnique({ where: { userId: auth.user.id }, select: { memoryEnabled: true } });
-    const domains = assistantContextDomains([
-      ...parsed.value.history.filter(turn => turn.role === "user").map(turn => turn.content), parsed.value.message,
-    ]);
+    const domains = conversationContextDomains(parsed.value.history, parsed.value.message);
     if (settings?.memoryEnabled) {
       const memories = await prisma.assistantMemory.findMany({
         where: { userId: auth.user.id, kind: "preference", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
