@@ -43,6 +43,8 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     static volatile String status = "off";
     private static String wakeToken;
     private static String wakeCommand;
+    private static Float wakeConfidence;
+    private static boolean wakeConfidenceReady;
     private static long wakeExpires;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -55,12 +57,23 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     private Runnable stableListeningRunnable;
 
     static String consumeWakeCommand(Intent intent) {
-        if (intent == null || wakeToken == null || System.currentTimeMillis() >= wakeExpires ||
-            !wakeToken.equals(intent.getStringExtra(WAKE_TOKEN))) return null;
+        if (intent == null || wakeToken == null) return null;
+        if (System.currentTimeMillis() >= wakeExpires) { clearWake(); return null; }
+        if (!wakeToken.equals(intent.getStringExtra(WAKE_TOKEN))) return null;
         String command = wakeCommand == null ? "" : wakeCommand;
         wakeToken = null;
         wakeCommand = null;
+        wakeConfidenceReady = true;
         return command;
+    }
+
+    static Float consumeWakeConfidence(Intent intent) {
+        if (intent == null || !wakeConfidenceReady) return null;
+        Float confidence = wakeConfidence;
+        wakeConfidence = null;
+        wakeConfidenceReady = false;
+        wakeExpires = 0L;
+        return confidence;
     }
 
     static boolean isSelected(Context context) {
@@ -103,6 +116,8 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     static void clearWake() {
         wakeToken = null;
         wakeCommand = null;
+        wakeConfidence = null;
+        wakeConfidenceReady = false;
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -259,14 +274,26 @@ public final class GitGudWakeService extends Service implements RecognitionListe
     @Override public void onResult(String result) {
         if (destroyed || !"listening".equals(status)) return;
         String command;
+        Float confidence = null;
         try {
             String text = new JSONObject(result).optString("text");
+            org.json.JSONArray words = new JSONObject(result).optJSONArray("result");
+            if (words != null && words.length() > 0) {
+                float total = 0f;
+                int count = 0;
+                for (int i = 0; i < words.length(); i++) {
+                    org.json.JSONObject word = words.optJSONObject(i);
+                    if (word != null && word.has("conf")) { total += (float) word.optDouble("conf", 0d); count++; }
+                }
+                if (count > 0) confidence = total / count;
+            }
             command = WakeCommand.afterWakePhrase(text);
             if (command == null) return;
         } catch (org.json.JSONException error) { return; }
         if (getSystemService(KeyguardManager.class).isDeviceLocked()) return;
         wakeToken = UUID.randomUUID().toString();
         wakeCommand = command;
+        wakeConfidence = confidence;
         wakeExpires = System.currentTimeMillis() + 120_000L;
         status = "handoff";
         if (stableListeningRunnable != null) { main.removeCallbacks(stableListeningRunnable); stableListeningRunnable = null; }

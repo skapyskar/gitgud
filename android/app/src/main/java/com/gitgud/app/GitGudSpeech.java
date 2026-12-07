@@ -1,6 +1,7 @@
 package com.gitgud.app;
 
 import android.Manifest;
+import android.media.AudioManager;
 import android.content.Intent;
 import android.app.NotificationManager;
 import android.app.role.RoleManager;
@@ -37,6 +38,13 @@ public class GitGudSpeech extends Plugin {
     private String queuedSpeech;
     private PluginCall speechReply;
     private int utteranceSequence;
+    private AudioManager audioManager;
+    private final AudioManager.OnAudioFocusChangeListener speechFocusListener = change -> {
+        if (change < AudioManager.AUDIOFOCUS_GAIN && voice != null) {
+            voice.stop();
+            finishSpeech(false);
+        }
+    };
 
     @PluginMethod
     public void startWake(PluginCall call) {
@@ -116,6 +124,8 @@ public class GitGudSpeech extends Plugin {
             String wakeCommand = GitGudWakeService.consumeWakeCommand(getActivity().getIntent());
             result.put("openedFromWake", wakeCommand != null);
             if (wakeCommand != null && !wakeCommand.isEmpty()) result.put("wakeCommand", wakeCommand);
+            Float confidence = GitGudWakeService.consumeWakeConfidence(getActivity().getIntent());
+            if (confidence != null && Float.isFinite(confidence)) result.put("wakeConfidence", confidence);
             call.resolve(result);
         });
     }
@@ -129,6 +139,10 @@ public class GitGudSpeech extends Plugin {
         }
         getActivity().runOnUiThread(() -> {
             finishSpeech(false);
+            if (!requestSpeechFocus()) {
+                call.reject("Audio focus is unavailable. Stop or pause other audio and try again.");
+                return;
+            }
             speechReply = call;
             utteranceSequence++;
             queuedSpeech = text;
@@ -166,8 +180,19 @@ public class GitGudSpeech extends Plugin {
         queuedSpeech = null;
         PluginCall reply = speechReply;
         speechReply = null;
+        abandonSpeechFocus();
         if (reply == null) return;
         if (done) reply.resolve(); else reply.reject("Speech output stopped or unavailable");
+    }
+
+    private boolean requestSpeechFocus() {
+        if (audioManager == null) audioManager = (AudioManager) getContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+        return audioManager != null && audioManager.requestAudioFocus(speechFocusListener, AudioManager.STREAM_MUSIC,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    private void abandonSpeechFocus() {
+        if (audioManager != null) audioManager.abandonAudioFocus(speechFocusListener);
     }
 
     private static Locale commandLanguage() {
@@ -247,7 +272,15 @@ public class GitGudSpeech extends Plugin {
                     public void onRmsChanged(float rms) {}
                     public void onBufferReceived(byte[] buffer) {}
                     public void onEndOfSpeech() {}
-                    public void onPartialResults(Bundle results) { notifyListeners("speechActivity", new JSObject()); }
+                    public void onPartialResults(Bundle results) {
+                        notifyListeners("speechActivity", new JSObject());
+                        ArrayList<String> partial = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (partial != null && !partial.isEmpty()) {
+                            JSObject event = new JSObject();
+                            event.put("transcript", partial.get(0));
+                            notifyListeners("speechPartial", event);
+                        }
+                    }
                     public void onEvent(int type, Bundle params) {}
                     public void onError(int code) {
                         if (pending != call) return;
@@ -269,13 +302,17 @@ public class GitGudSpeech extends Plugin {
                     public void onResults(Bundle results) {
                         if (pending != call) return;
                         ArrayList<String> words = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        finish(words == null || words.isEmpty() ? null : words.get(0), "No speech recognized");
+                        float[] scores = results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
+                        finish(words == null || words.isEmpty() ? null : words.get(0), "No speech recognized",
+                            scores != null && scores.length > 0 ? scores[0] : null);
                     }
                 });
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, commandLanguage().toLanguageTag());
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L);
                 recognizer.startListening(intent);
             } catch (RuntimeException error) {
                 finish(null, "On-device speech recognition unavailable. You can still type commands.");
@@ -284,6 +321,10 @@ public class GitGudSpeech extends Plugin {
     }
 
     private void finish(String transcript, String error) {
+        finish(transcript, error, null);
+    }
+
+    private void finish(String transcript, String error, Float confidence) {
         PluginCall call = pending;
         pending = null;
         if (recognizer != null) {
@@ -295,6 +336,7 @@ public class GitGudSpeech extends Plugin {
         else {
             JSObject data = new JSObject();
             data.put("transcript", transcript);
+            if (confidence != null && Float.isFinite(confidence)) data.put("confidence", confidence);
             call.resolve(data);
         }
     }

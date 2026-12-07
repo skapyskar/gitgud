@@ -9,6 +9,8 @@ import { Star, Trash2, Copy, ClipboardPaste, Share2, Mic, MicOff, Send, Sparkles
 import { assistantCancellationOutcome } from "@/lib/assistant/cancellation";
 import { assistantRequestNeedsTaskState, flushTaskStateBeforeOnlinePlanning, taskSyncBlocksOnlinePlanning } from "@/lib/assistant/effectiveState";
 import { conversationContextDomains, parseApprovalFollowUp, parseRoutineDraftFollowUp, routineDraftHistoryContent } from "@/lib/assistant/contextPolicy";
+import { VoiceSessionController } from "@/lib/voice/voiceSession";
+import { cleanSpokenText, spokenOutcomeSummary } from "@/lib/voice/spokenSummary";
 import { isPreferenceManagementMutation, localCommandRoute } from "@/lib/assistant/localRoutingPolicy";
 import { parseAudioCommand } from "@/lib/assistant/audioCommands";
 import { parseFocusCommand } from "@/lib/assistant/focusCommands";
@@ -26,6 +28,7 @@ import Mascot from "../../components/Mascot";
 import { readClipboard, shareChatMarkdown, writeClipboard } from "@/lib/deviceShare";
 import { jsonObject } from "@/lib/assistant/providerReply";
 import { DEFAULT_FOLLOW_UP_TIMEOUT, FOLLOW_UP_TIMEOUTS, followUpExpiresAt, isFollowUpSessionActive, normalizeFollowUpTimeout } from "@/lib/voice/followUpSession";
+import { normalizeRecognitionTimeout, normalizeSilenceTimeout, RECOGNITION_TIMEOUTS_MS, SILENCE_TIMEOUTS_MS } from "@/lib/voice/speechEndpoint";
 import { explicitPreferenceFromUtterance, parsePreferenceCommand } from "@/lib/assistant/memoryPolicy";
 import { unsupportedSensitiveActionReply } from "@/lib/assistant/securityPolicy";
 import { parseReminderRequest } from "@/lib/assistant/reminderPolicy";
@@ -617,16 +620,20 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   const [open, setOpen] = useState(false);
   useEffect(() => { if (openRequest > 0) setOpen(true); }, [openRequest]);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [liveTranscript, setLiveTranscript] = useState("");
   const [speechPaused, setSpeechPaused] = useState(false);
   const [onlineAI, setOnlineAI] = useState(false);
   const [onlineAIError, setOnlineAIError] = useState("");
   const [followUp, setFollowUp] = useState(true);
   const [followUpTimeout, setFollowUpTimeout] = useState(DEFAULT_FOLLOW_UP_TIMEOUT);
+  const [recognitionTimeoutMs, setRecognitionTimeoutMs] = useState(30_000);
+  const [silenceTimeoutMs, setSilenceTimeoutMs] = useState(2_000);
   const [wakeState, setWakeState] = useState("off");
   const [wakeEnabled, setWakeEnabled] = useState(false);
   const [wakeError, setWakeError] = useState("");
   const [wakeRequested, setWakeRequested] = useState(false);
   const [wakeCommand, setWakeCommand] = useState("");
+  const [wakeConfidence, setWakeConfidence] = useState<number | undefined>();
   const [availableFrom, setAvailableFrom] = useState("09:00");
   const [availableUntil, setAvailableUntil] = useState("18:00");
   const [input, setInput] = useState("");
@@ -648,13 +655,15 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       if (saved && typeof saved === "object") {
         setFollowUp(saved.enabled !== false);
         setFollowUpTimeout(normalizeFollowUpTimeout(saved.timeoutMs));
+        setRecognitionTimeoutMs(normalizeRecognitionTimeout(saved.recognitionTimeoutMs));
+        setSilenceTimeoutMs(normalizeSilenceTimeout(saved.silenceTimeoutMs));
       }
     } catch { /* Keep the safe defaults for this app session. */ }
   }, [followUpStorageKey]);
   useEffect(() => {
-    try { localStorage.setItem(followUpStorageKey, JSON.stringify({ enabled: followUp, timeoutMs: followUpTimeout })); }
+    try { localStorage.setItem(followUpStorageKey, JSON.stringify({ enabled: followUp, timeoutMs: followUpTimeout, recognitionTimeoutMs, silenceTimeoutMs })); }
     catch { /* Voice remains usable for this app session. */ }
-  }, [followUp, followUpTimeout, followUpStorageKey]);
+  }, [followUp, followUpTimeout, recognitionTimeoutMs, silenceTimeoutMs, followUpStorageKey]);
   async function copyText(text: string) {
     try {
       await writeClipboard(text);
@@ -800,6 +809,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   }
   const messageList = useRef<HTMLDivElement>(null);
   const stopListenRef = useRef<(() => void) | null>(null);
+  const voiceSession = useRef(new VoiceSessionController());
   const busy = useRef(false);
   const onlineRequest = useRef<AbortController | null>(null);
   const activeRequestId = useRef<string | null>(null);
@@ -876,9 +886,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       void androidWake.resume().catch(() => {});
     }
   });
-  const landedFromWake = useEffectEvent((command?: string) => {
+  const landedFromWake = useEffectEvent((command?: string, confidence?: number) => {
     onWake?.();
-    if (command?.trim()) setWakeCommand(command.trim());
+    if (command?.trim()) { setWakeConfidence(confidence); setWakeCommand(command.trim()); }
     else setWakeRequested(true);
   });
   const listenFromWake = useEffectEvent(async () => {
@@ -904,7 +914,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       if (!mounted || !status) return;
       setWakeState(status.status);
       setWakeEnabled(status.enabled);
-      if (status.openedFromWake) landedFromWake(status.wakeCommand);
+      if (status.openedFromWake) landedFromWake(status.wakeCommand, status.wakeConfidence);
       else if (status.enabled && status.status === "handoff") rearmWake();
     };
     void refresh();
@@ -983,14 +993,21 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   function speakReply(reply: string, spoken: boolean, allowFollowUp = true) {
     setSpeechPaused(false);
     setVoiceState(spoken ? "speaking" : "idle");
+    if (!spoken) {
+      voiceSession.current.transition("idle");
+      return;
+    }
     if (spoken) {
-      void speakText(reply).then(() => {
+      voiceSession.current.transition("speaking");
+      void speakText(cleanSpokenText(reply)).then(() => {
+        voiceSession.current.transition(allowFollowUp && followUp && !document.hidden ? "follow-up" : "idle");
         setVoiceState("idle");
         if (allowFollowUp && !document.hidden && !busy.current) {
           beginFollowUpSession();
           beginListening();
         }
       }).catch(() => {
+        voiceSession.current.transition("error");
         endFollowUpSession();
         setVoiceState(current => current === "speaking" ? "idle" : current);
       });
@@ -1229,7 +1246,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   }
 
   const sendMessage = async (text: string, spoken = false, buttonChoice?: TaskChoice,
-    importedDocument: ExtractedTimetableDocument | null = timetableDocument) => {
+    importedDocument: ExtractedTimetableDocument | null = timetableDocument, speechConfidence?: number) => {
     const trimmed = text.trim();
     if (!trimmed || busy.current) return;
     const sensitiveActionReply = unsupportedSensitiveActionReply(trimmed);
@@ -1253,6 +1270,14 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     const latestPendingApprovals = (latestAssistant?.approvals ?? []).filter(action => !action.applied && !action.stale);
     const approvalFollowUp = parseApprovalFollowUp(trimmed, Boolean(latestAssistant && latestPendingApprovals.length === 1));
     if (latestAssistant && latestPendingApprovals.length === 1 && approvalFollowUp) {
+      if (spoken && !voiceSession.current.isConfidentForApproval(speechConfidence)) {
+        const reply = "I didn’t hear a clear enough confirmation. The proposed action is still waiting; please say approve again clearly or use the button.";
+        setMessages(previous => [...previous, promptMessage, { role: "assistant", text: reply }]);
+        voiceSession.current.transition("idle");
+        busy.current = false;
+        setVoiceState("idle");
+        return;
+      }
       busy.current = true;
       setVoiceState("thinking");
       setMessages(previous => [...previous, promptMessage]);
@@ -1275,6 +1300,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       }
       busy.current = false;
       setVoiceState("idle");
+      voiceSession.current.transition("idle");
       return;
     }
     // A new prompt may correct or replace an unapproved plan. Expire all pending previews
@@ -1824,7 +1850,13 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         requestId, workflowId, workflowStatus,
         outcomeUnknown: workflowStatus === "OUTCOME_UNKNOWN" || workflowStatus === "PARTIALLY_COMMITTED" || issue === "workflow-exists" }]);
       if (mutations.length) await reconcile();
-      speakReply(reply, spoken, !issue && approvals.length === 0);
+      speakReply(spokenOutcomeSummary({
+        reply,
+        committedReceipts: mutations.length ? receipts.filter(receipt => !results.some(result => !result.ok && result.result?.error === receipt)) : undefined,
+        approvalPending: approvals.length > 0,
+        workflowStatus,
+        deviceConfirmed: Boolean(pendingDeviceAction && ["COMMITTED", "COMPLETED"].includes(workflowStatus ?? "")),
+      }), spoken, !issue && approvals.length === 0);
     } catch {
       if (onlineRequest.current?.signal.aborted) {
         if (!requestSent) {
@@ -1890,6 +1922,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     } finally {
       onlineRequest.current = null;
       activeRequestId.current = null;
+      if (voiceSession.current.state === "processing") voiceSession.current.transition("idle");
       busy.current = false;
     }
   };
@@ -1910,20 +1943,31 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     }
   }
 
-  const submitWakeCommand = useEffectEvent((command: string) => {
+  const submitWakeCommand = useEffectEvent((command: string, confidence?: number) => {
+    const sessionId = voiceSession.current.startListening();
+    if (sessionId === null) return;
+    if (!voiceSession.current.acceptTranscript(sessionId, command, confidence)) {
+      voiceSession.current.transition("idle", sessionId);
+      const reply = "I didn’t catch that clearly. Please try the wake phrase and command again.";
+      setMessages(previous => [...previous, { role: "assistant", text: reply }]);
+      setVoiceState("idle");
+      return;
+    }
     if (!followUpExpiry.current) beginFollowUpSession();
-    void sendMessage(command, true);
+    void sendMessage(command, true, undefined, timetableDocument, confidence);
   });
 
   useEffect(() => {
     if (!wakeCommand || !visible) return;
     const command = wakeCommand;
+    const confidence = wakeConfidence;
     const timer = window.setTimeout(() => {
       setWakeCommand("");
-      submitWakeCommand(command);
+      setWakeConfidence(undefined);
+      submitWakeCommand(command, confidence);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [wakeCommand, visible, followUp]);
+  }, [wakeCommand, visible, followUp, wakeConfidence]);
 
   function beginListening() {
     if (!isSpeechRecognitionSupported()) {
@@ -1934,15 +1978,29 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       return;
     }
     if (!speechPaused) stopSpeaking();
+    const sessionId = voiceSession.current.startListening();
+    if (sessionId === null) return;
+    setLiveTranscript("");
     setVoiceState("listening");
     stopListenRef.current = startListening(
-      (transcript) => {
+      (transcript, confidence) => {
         stopListenRef.current = null;
+        setLiveTranscript("");
+        if (!voiceSession.current.acceptTranscript(sessionId, transcript, confidence)) {
+          voiceSession.current.transition("idle", sessionId);
+          endFollowUpSession();
+          setVoiceState("idle");
+          setMessages(previous => [...previous, { role: "assistant", text: "I didn’t catch that clearly. Please try again." }]);
+          return;
+        }
         if (followUpExpiry.current !== null) refreshFollowUpSession();
-        void sendMessage(transcript, true);
+        void sendMessage(transcript, true, undefined, timetableDocument, confidence);
       },
       (err) => {
         stopListenRef.current = null;
+        setLiveTranscript("");
+        if (err === "no-speech") voiceSession.current.transition("idle", sessionId);
+        else voiceSession.current.transition("error", sessionId);
         endFollowUpSession();
         if (err === "no-speech") {
           setVoiceState("idle");
@@ -1951,7 +2009,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         setMessages((prev) => [...prev, { role: "assistant", text: `Mic error: ${err}` }]);
         setVoiceState("error");
       },
-      refreshFollowUpSession
+      refreshFollowUpSession,
+      transcript => setLiveTranscript(transcript.slice(0, 240)),
+      { recognitionTimeoutMs, silenceTimeoutMs }
     );
   }
 
@@ -1960,13 +2020,23 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     stopListenRef.current?.();
     stopListenRef.current = null;
     stopSpeaking();
+    setLiveTranscript("");
+    if (!voiceSession.current.interrupt()) voiceSession.current.cancel();
     setSpeechPaused(false);
     setVoiceState("idle");
   }
 
   function toggleMic() {
     if (busy.current) return;
-    if (stopListenRef.current || voiceState === "speaking") {
+    if (voiceState === "speaking") {
+      stopSpeaking();
+      voiceSession.current.interrupt();
+      endFollowUpSession();
+      beginFollowUpSession();
+      beginListening();
+      return;
+    }
+    if (stopListenRef.current) {
       stopVoiceTurn();
       return;
     }
@@ -1994,6 +2064,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           <Sparkles className="h-4 w-4 text-acc" />
           <span>GitGud Assistant</span>
           <span className="field-voice-status rounded px-1.5 py-0.5 text-[11px]" data-state={voiceState}>{voiceState}</span>
+          {voiceState === "listening" && liveTranscript && <span className="max-w-36 truncate text-xs text-ink2" aria-live="polite">{liveTranscript}</span>}
         </div>
         <div className="flex items-center gap-1">
           {speechPaused && <button type="button" onClick={() => void sendMessage("continue", false)}
@@ -2262,6 +2333,16 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
               {FOLLOW_UP_TIMEOUTS.map(timeout => <option key={timeout} value={timeout}>{timeout / 60_000} min</option>)}
             </select>
           </label>
+          <label className="flex items-center justify-between gap-2 px-3 py-2 text-xs">Stop listening after
+            <select className="chip r-md min-h-9 px-2" value={recognitionTimeoutMs} onChange={event => setRecognitionTimeoutMs(normalizeRecognitionTimeout(Number(event.target.value)))}>
+              {RECOGNITION_TIMEOUTS_MS.map(timeout => <option key={timeout} value={timeout}>{timeout / 1000} sec</option>)}
+            </select>
+          </label>
+          <label className="flex items-center justify-between gap-2 px-3 py-2 text-xs">Silence before sending
+            <select className="chip r-md min-h-9 px-2" value={silenceTimeoutMs} onChange={event => setSilenceTimeoutMs(normalizeSilenceTimeout(Number(event.target.value)))}>
+              {SILENCE_TIMEOUTS_MS.map(timeout => <option key={timeout} value={timeout}>{timeout / 1000} sec</option>)}
+            </select>
+          </label>
           {onlineAI && <div className="grid grid-cols-2 gap-2 px-3 pb-2">
             <label>Available from <input type="time" value={availableFrom} onChange={e => setAvailableFrom(e.target.value)} /></label>
             <label>Available until <input type="time" value={availableUntil} onChange={e => setAvailableUntil(e.target.value)} /></label>
@@ -2278,6 +2359,16 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       {!embedded && <label className="flex items-center justify-between gap-2 px-3 py-2 text-xs">Follow-up listening timeout
         <select className="chip r-md min-h-9 px-2" value={followUpTimeout} onChange={event => setFollowUpTimeout(normalizeFollowUpTimeout(Number(event.target.value)))}>
           {FOLLOW_UP_TIMEOUTS.map(timeout => <option key={timeout} value={timeout}>{timeout / 60_000} min</option>)}
+        </select>
+      </label>}
+      {!embedded && <label className="flex items-center justify-between gap-2 px-3 py-2 text-xs">Stop listening after
+        <select className="chip r-md min-h-9 px-2" value={recognitionTimeoutMs} onChange={event => setRecognitionTimeoutMs(normalizeRecognitionTimeout(Number(event.target.value)))}>
+          {RECOGNITION_TIMEOUTS_MS.map(timeout => <option key={timeout} value={timeout}>{timeout / 1000} sec</option>)}
+        </select>
+      </label>}
+      {!embedded && <label className="flex items-center justify-between gap-2 px-3 py-2 text-xs">Silence before sending
+        <select className="chip r-md min-h-9 px-2" value={silenceTimeoutMs} onChange={event => setSilenceTimeoutMs(normalizeSilenceTimeout(Number(event.target.value)))}>
+          {SILENCE_TIMEOUTS_MS.map(timeout => <option key={timeout} value={timeout}>{timeout / 1000} sec</option>)}
         </select>
       </label>}
       {wakeAvailable && <details className="px-3 py-2 text-xs">
@@ -2308,6 +2399,16 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         <label className="flex items-center justify-between gap-2 px-3 py-2 text-xs">Follow-up listening timeout
           <select className="chip r-md min-h-9 px-2" value={followUpTimeout} onChange={event => setFollowUpTimeout(normalizeFollowUpTimeout(Number(event.target.value)))}>
             {FOLLOW_UP_TIMEOUTS.map(timeout => <option key={timeout} value={timeout}>{timeout / 60_000} min</option>)}
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-2 px-3 py-2 text-xs">Stop listening after
+          <select className="chip r-md min-h-9 px-2" value={recognitionTimeoutMs} onChange={event => setRecognitionTimeoutMs(normalizeRecognitionTimeout(Number(event.target.value)))}>
+            {RECOGNITION_TIMEOUTS_MS.map(timeout => <option key={timeout} value={timeout}>{timeout / 1000} sec</option>)}
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-2 px-3 py-2 text-xs">Silence before sending
+          <select className="chip r-md min-h-9 px-2" value={silenceTimeoutMs} onChange={event => setSilenceTimeoutMs(normalizeSilenceTimeout(Number(event.target.value)))}>
+            {SILENCE_TIMEOUTS_MS.map(timeout => <option key={timeout} value={timeout}>{timeout / 1000} sec</option>)}
           </select>
         </label>
         <label className="flex items-center gap-2 px-3 py-2 text-xs"><input type="checkbox" checked={sessionSyncEnabled} disabled={!sessionSyncLoaded} onChange={event => void changeSessionSync(event.target.checked)} /> Sync saved chats across devices</label>
