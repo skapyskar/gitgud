@@ -22,6 +22,8 @@ The provider-to-PostgreSQL/device route test uses synthetic model responses and 
 
 Saved-routine integration tests exercise the claimed-device route, authorization, receipt contention, replay, interruption, and uncertain-outcome handling. Unit tests cover follow-up classification, result-reference handling, workflow transitions and no-replay behavior. Memory, local backlog, session sync, and timezone tests remain in the repository suite.
 
+`tests/memory-route.integration.mjs` separately exercises the authenticated preference API against disposable PostgreSQL. It verifies save/read/update/remove persisted state, consent-disabled rejection, and cross-account update protection. Conversational phrasing is parsed by the production preference classifier before the API operation.
+
 The app was observed serving `http://127.0.0.1:3000/dashboard` in this local session. The local acceptance database is disposable `gitgud_test`; all database integration scripts assert the loopback host and database name before connecting. No production data or migrations were used for these checks.
 
 No live provider request or physical Android action was performed in this continuation. Device receipts in automated tests are simulated. This does not establish live-model accuracy, native Focus success on a phone, or Android notification delivery. The prior `MANUAL_ACCEPTANCE_TRANSCRIPT.md` is absent from `docs/skar`; historical evaluation artifacts and reports were not rewritten.
@@ -44,6 +46,7 @@ See [LOCAL_ACCEPTANCE.md](LOCAL_ACCEPTANCE.md) for database setup, disposable ac
 - TypeScript: passed (`npx tsc --noEmit`).
 - Focused workflow, routine follow-up and device-client tests: **27 passed, 0 failed**.
 - Disposable PostgreSQL integration scripts all passed: `tests/routine-route.integration.mjs`, `tests/task-transactions.integration.mjs`, and `tests/workflow-plan.integration.mjs`.
+- `tests/memory-route.integration.mjs` passed against disposable PostgreSQL; it is an integration script and is not included in the 234-test `npm test` count.
 - `tests/workflow-plan.integration.mjs` executed synthetic provider responses through `runAssistantTurn`, then the authenticated workflow device route. Persisted assertions verified the top-priority task ID/title, Focus and music step order, completed workflow steps, two device receipts, exact receipt replay, conflicting receipt rejection, and account isolation.
 - Approval integration verified the task remained unchanged before approval, changed after approval, the dependent backlog task was created once after continuation, and duplicate continuation did not replay it.
 - Routine follow-up classifier tests cover conversational save/cancel/run and prove unrelated backlog questions are not confirmations.
