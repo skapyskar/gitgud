@@ -139,6 +139,11 @@ export function capabilityAvailableInContext(
 }
 
 function validateValue(schema: Record<string, unknown>, value: unknown, path: string): string | null {
+  if (Array.isArray(schema.anyOf)) {
+    const options = schema.anyOf.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"));
+    if (options.some(option => validateValue(option, value, path) === null)) return null;
+    return `${path} does not match any allowed shape`;
+  }
   const type = schema.type;
   if (type === "object") {
     if (!value || typeof value !== "object" || Array.isArray(value)) return `${path} must be an object`;

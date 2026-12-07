@@ -74,7 +74,7 @@ export async function GET(req: Request) {
       name: tool.name, description: tool.description, inputSchema: tool.parameters })),
     routines: routines.map(routine => ({ ...routine,
       steps: Array.isArray(routine.stepsJson) ? routine.stepsJson : [],
-      preview: routinePreview(Array.isArray(routine.stepsJson) ? routine.stepsJson as never[] : [], ASSISTANT_CAPABILITIES),
+      preview: routinePreview(Array.isArray(routine.stepsJson) ? routine.stepsJson as never[] : [], routineCapabilities(ASSISTANT_CAPABILITIES)),
     })) });
   } catch {
     return json({ error: "Saved routines are temporarily unavailable." }, 503);
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     if (!source) return json({ error: "The routine to duplicate no longer exists." }, 404);
     candidate = { name: parsed.body.name, steps: source.stepsJson };
   }
-  const validated = validateAssistantRoutine(candidate, ASSISTANT_CAPABILITIES);
+  const validated = validateAssistantRoutine(candidate, routineCapabilities(ASSISTANT_CAPABILITIES));
   if (!validated.valid) return json({ error: validated.error }, 400);
   if (isRoutineCommandCollision(validated.definition.name)) {
     return json({ error: "That name conflicts with a built-in Skar command. Choose a more specific routine name." }, 409);
@@ -112,7 +112,7 @@ export async function POST(req: Request) {
       return created;
     });
     return json({ routine: { ...routine, steps: validated.definition.steps,
-      preview: routinePreview(validated.definition.steps, ASSISTANT_CAPABILITIES) } }, 201);
+      preview: routinePreview(validated.definition.steps, routineCapabilities(ASSISTANT_CAPABILITIES)) } }, 201);
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
       return json({ error: "A routine with that name already exists. Rename it or duplicate it with a distinct name." }, 409);
@@ -142,7 +142,7 @@ export async function PATCH(req: Request) {
     let steps = current.stepsJson;
     let nextVersion = current.version;
     if (updateDefinition) {
-      const validated = validateAssistantRoutine({ name: parsed.body.name ?? current.name, steps: parsed.body.steps ?? current.stepsJson }, ASSISTANT_CAPABILITIES);
+      const validated = validateAssistantRoutine({ name: parsed.body.name ?? current.name, steps: parsed.body.steps ?? current.stepsJson }, routineCapabilities(ASSISTANT_CAPABILITIES));
       if (!validated.valid) return json({ error: validated.error }, 400);
       if (isRoutineCommandCollision(validated.definition.name)) return json({ error: "That name conflicts with a built-in Skar command." }, 409);
       name = validated.definition.name;
@@ -163,7 +163,7 @@ export async function PATCH(req: Request) {
       return tx.assistantRoutine.findFirstOrThrow({ where: { id, userId, deletedAt: null } });
     });
     return json({ routine: { ...routine, steps: Array.isArray(steps) ? steps : [],
-      preview: routinePreview(Array.isArray(steps) ? steps as never[] : [], ASSISTANT_CAPABILITIES) } });
+      preview: routinePreview(Array.isArray(steps) ? steps as never[] : [], routineCapabilities(ASSISTANT_CAPABILITIES)) } });
   } catch (error) {
     if (error instanceof Error && error.message === "ROUTINE_VERSION_CONFLICT") return json({ error: "This routine changed elsewhere. Refresh it before editing." }, 409);
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") return json({ error: "A routine with that name already exists." }, 409);

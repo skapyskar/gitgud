@@ -156,7 +156,11 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
     parameters: {
       type: "object",
       properties: {
-        taskId: { type: "string", minLength: 1, maxLength: 100 },
+        taskId: { anyOf: [
+          { type: "string", minLength: 1, maxLength: 100 },
+          { type: "object", required: ["$result"], properties: { $result: { type: "object", required: ["stepId", "path"],
+            properties: { stepId: { type: "string", minLength: 1, maxLength: 64 }, path: { type: "string", minLength: 1, maxLength: 120 } }, additionalProperties: false } }, additionalProperties: false },
+        ] },
         title: { type: "string", minLength: 1, maxLength: 200 },
         description: { type: "string", minLength: 0, maxLength: 2000, description: "Task notes; use an empty string to clear" },
         venue: { type: "string", minLength: 0, maxLength: 200, description: "Location or venue; use an empty string to clear" },

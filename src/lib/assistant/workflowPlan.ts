@@ -10,6 +10,9 @@ export interface WorkflowPlanStep {
 }
 export interface WorkflowPlan {
   version: 1;
+  /** Provider plans state the user's objective and constraints explicitly. */
+  objective?: string;
+  userConstraints?: string[];
   constraints: { maxSteps: number; validateAllBeforeExecution: true };
   steps: WorkflowPlanStep[];
 }
@@ -37,7 +40,12 @@ function reference(value: unknown): WorkflowResultReference | null {
 
 function schemaFor(capability: AssistantCapability, key: string): Record<string, unknown> | null {
   const properties = capability.tool.parameters.properties as Record<string, Record<string, unknown>>;
-  return properties[key] ?? null;
+  const schema = properties[key];
+  if (schema && Array.isArray(schema.anyOf)) {
+    const options = schema.anyOf.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"));
+    return options.find(option => option.type === "string") ?? options[0] ?? schema;
+  }
+  return schema ?? null;
 }
 
 function outputSchemaFor(capability: AssistantCapability, path: string): Record<string, unknown> | null {
@@ -72,6 +80,13 @@ export function validateWorkflowPlan(value: unknown, capabilities: AssistantCapa
   const raw = value as Record<string, unknown>;
   if (raw.version !== 1 || !Array.isArray(raw.steps) || raw.steps.length < 1 || raw.steps.length > 8) {
     return { valid: false, error: "Plan version or bounded step count is invalid." };
+  }
+  if (raw.objective !== undefined && (typeof raw.objective !== "string" || !raw.objective.trim() || raw.objective.length > 500)) {
+    return { valid: false, error: "Plan objective must be a concise, non-empty string." };
+  }
+  if (raw.userConstraints !== undefined && (!Array.isArray(raw.userConstraints) || raw.userConstraints.length > 20 ||
+      raw.userConstraints.some(item => typeof item !== "string" || !item.trim() || item.length > 300))) {
+    return { valid: false, error: "Plan constraints must be a bounded list of explicit user constraints." };
   }
   const ids = new Set<string>();
   for (const item of raw.steps) {
@@ -127,7 +142,10 @@ export function validateWorkflowPlan(value: unknown, capabilities: AssistantCapa
   if (!constraints || constraints.validateAllBeforeExecution !== true || constraints.maxSteps !== 8) {
     return { valid: false, error: "Plan constraints must require whole-plan validation and the eight-step bound." };
   }
-  return { valid: true, plan: { version: 1, constraints: { maxSteps: 8, validateAllBeforeExecution: true }, steps: ordered } };
+  return { valid: true, plan: { version: 1,
+    ...(typeof raw.objective === "string" && { objective: raw.objective.trim() }),
+    ...(Array.isArray(raw.userConstraints) && { userConstraints: raw.userConstraints as string[] }),
+    constraints: { maxSteps: 8, validateAllBeforeExecution: true }, steps: ordered } };
 }
 
 function readPath(value: unknown, path: string): unknown {
@@ -140,6 +158,13 @@ function resolveReferences(input: Record<string, unknown>, results: Map<string, 
     const ref = reference(value);
     if (!ref) continue;
     const result = results.get(ref.$result.stepId);
+    const taskMatch = /^tasks\.(\d+)\.(?:id|title)$/.exec(ref.$result.path);
+    if (taskMatch && result && typeof result === "object" && !Array.isArray(result)) {
+      const record = result as Record<string, unknown>;
+      if (Array.isArray(record.tasks) && (record.tasks.length !== 1 || record.hasMore === true)) {
+        throw new Error("Ambiguous task search result; ask the user to choose which task before changing anything.");
+      }
+    }
     const resolved = readPath(result, ref.$result.path);
     if (resolved === undefined || resolved === null) throw new Error(`Result reference ${ref.$result.stepId}.${ref.$result.path} is unavailable.`);
     output[key] = resolved;
