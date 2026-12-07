@@ -16,7 +16,8 @@ Scope: Android-first session and speech lifecycle; no provider benchmark, produc
 | Full Node suite | 253 passing, 0 failing at closure | Includes voice lifecycle and regression coverage; does not establish Android behavior. |
 | TypeScript | `npx tsc --noEmit` passed at closure | Static checks only; not native/device evidence. |
 | ESLint | `npm run lint` passed at closure with 0 errors and 1 existing warning in `tests/workflow-plan.integration.mjs:211` | Static checks only. |
-| Android build | Blocked before Gradle tests/build | No Java/JDK is installed on this host. No APK was produced. |
+| Android JVM tests | 6 passing, 0 failing (`WakeCommandTest`, `WakeRecoveryPolicyTest`, Capacitor sample test) | Wake phrase prefix extraction and recovery policy; does not exercise microphone hardware. |
+| Android debug APK | `assembleDebug` succeeded with verified temporary Temurin JDK 21 | APK package `com.gitgud.app`, version `1.2.4`, compile SDK 37. No installation performed. |
 
 The provider boundary used a local request-specific synthetic fixture. Speech was also synthetic (browser Web Speech test double, confidence 0.98). The browser DOM, authenticated application routes, workflow executor, PostgreSQL state, device event handlers, timer and audio controller were real. This is an integrated browser simulation, not live AI, Android speech, emulator, or physical-device E2E.
 
@@ -34,14 +35,15 @@ Detailed persisted state and sanitized receipts: [`DEVICE_BROWSER_ACCEPTANCE_TRA
 ## Not verified / blockers
 
 - `adb devices -l` returned no attached devices.
-- No Java runtime/JDK is installed (`JAVA_HOME` unset and `java` absent). Gradle `testDebugUnitTest` could not start, so the debug APK was not built. No app was installed or replaced.
+- Java was absent system-wide. A temporary Temurin JDK 17 was insufficient for the Capacitor Local Notifications toolchain; a temporary Temurin JDK 21 (download checksum verified) allowed the Gradle test and debug build to complete. No system Java configuration was changed.
+- `adb devices -l` still lists no attached devices. No app was installed or replaced.
 - Physical wake word, microphone handoff, native confidence availability, TTS audio focus, acoustic echo, Bluetooth routes, screen-off/background service behavior, locked-device behavior and native approvals have not been tested.
 - Android OS rules and OEM power policy can limit opt-in foreground microphone service. GitGud requires assistant-role selection, microphone/notification permissions and an unlocked device for wake handoff. Do not describe this as guaranteed always-on listening.
 - Browser test used a simulated transcript and provider plan; it does not measure recognition or model latency.
 
 ## Physical Android retest
 
-1. Build/install the debug APK only after it is available and reviewed; preserve the installed package and user data.
+1. Review and install the debug APK at `android/app/build/outputs/apk/debug/app-debug.apk` only when a device is attached; preserve the installed package and user data.
 2. Grant microphone and notifications, then opt into “Skar” and choose GitGud as the Android assistant when prompted.
 3. With the phone unlocked, say “Skar, pause my focus timer” in one breath. Verify transcript, visible timer state and response.
 4. Ask for a task update that produces a preview; test low-confidence/misheard “approve” leaves the preview pending, then approve clearly or tap the button and verify persisted state.
