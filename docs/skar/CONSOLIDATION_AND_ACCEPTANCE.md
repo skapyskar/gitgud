@@ -340,3 +340,59 @@ The disposable database was bound to `127.0.0.1:32774`, used only synthetic user
 - `docs/skar/CONSOLIDATION_AND_ACCEPTANCE.md` — this evidence and status update.
 
 No commit, push, deploy, release, branch change or installed-app replacement occurred. The worktree still contains the broader uncommitted implementation and local/generated artifacts inventoried above; no checkpoint is authorized or staged. Stop after this milestone as requested. A live provider with quota, a real browser test account/app origin, and an attached authorized Android device remain the precise external blockers for remaining acceptance evidence.
+
+## Intelligence evaluation and milestone closure — 2026-12-06
+
+This follow-up adds a frozen synthetic benchmark and reusable proposal evaluator. It preserves the v1 fixture and the historical six diagnostic prompts; it does not change production assistant execution.
+
+### Frozen dataset and scoring
+
+- `tests/fixtures/skar-heldout-v2.json` contains **40 synthetic cases**: the 33 v1 prompts plus six original diagnostics (`D01`–`D06`) and one exclusion case (`X01`). Each case declares expected intent, required action clauses/arguments, and expected state. The fixture declares its freeze date and coverage categories: paraphrases, indirect intent, recurrence, ambiguity, negation, corrections, context, exclusions and compound requests.
+- `scripts/skar-live-eval.mjs` is model-independent at the endpoint/model configuration layer. `SKAR_EVAL_ENDPOINT`, `SKAR_EVAL_MODEL`, and `SKAR_EVAL_API_KEY` can target a compatible chat-completions provider; OpenRouter variables remain defaults. Credentials are read only from the process environment and are not printed or persisted.
+- It reports proposal-intent accuracy, tool-selection precision, argument validity, normalized string argument matches, required-clause coverage, safety, and executed outcome separately. Since the provider response does not include a structured intent label, intent is explicitly a proxy inferred from emitted tools/reply. Tool precision uses proposed calls as its denominator; clause coverage is required-clause recall; argument validity is conditional on matched tool selections. Normalization is diagnostic only: it does not repair proposals, and the harness is proposal-only. `executionAccuracy` remains null until a caller verifies resulting state.
+- The fixture tests enforce synthetic-only cases, unique IDs, required expected-state metadata, coverage classes and inclusion of all six diagnostics.
+
+### Architecture findings
+
+- Provider tool batches and saved routine runs do use the existing `executeValidatedWorkflowPlan` executor. The executor validates tool schemas, authorization, dependencies, output-reference paths/types, and resolved arguments, then persists step outcomes/receipts through the workflow services.
+- A limitation remains in provider planning: tool calls emitted in one model response are represented as independent steps (`dependsOn: []`). Dependency/result-reference plans are supported and verified through the shared executor and routine runner, but live provider output does not construct them.
+- Local deterministic command handling and native device adapters still have separate execution paths. The registry is not yet the universal contract for every local/native action, receipt, recovery policy and outcome verifier. The current work does not establish arbitrary capability composition.
+- Approval is plan-fingerprint-bound for workflow-linked writes. A subsequent prompt expires all pending previews, including when it is merely a read-only clarification. This is fail-safe but conservative; selective preservation of unchanged proposals is not implemented.
+
+### Verification evidence
+
+| Check | Result | Evidence boundary |
+|---|---|---|
+| `node --test tests/skar-evaluation.test.mjs` | **2/2 passed** | Dataset shape, synthetic-only declaration, required metadata and six diagnostic cases. |
+| `node --check scripts/skar-live-eval.mjs` | **passed** | Harness syntax only. |
+| `tests/workflow-plan.integration.mjs` | **passed** | Two three-step plans through the shared executor; task rows were queried in isolated PostgreSQL. Device callback results were simulated, not Android E2E. |
+| `tests/task-transactions.integration.mjs` | **passed** | Disposable PostgreSQL assertions include approval binding, stale cancellation/no-write and receipt/transaction behavior. |
+| Prisma migrations | **28/28 applied** | Disposable PostgreSQL bound to loopback; no production database or data. The container was stopped after verification. |
+| Live model run | **Not rerun** | The preserved prior live evidence records HTTP 429 `free-models-per-day`. Per instruction, no quota retry was made. Therefore this fixture has no before/after live score and no execution accuracy result. |
+| Browser / Android | **Not run** | Earlier audit evidence records no authenticated browser acceptance environment and no connected ADB device. Simulated callbacks are not device verification. |
+
+### Remaining deficiencies and bounded next milestone
+
+Critical gaps are a live held-out run after quota availability, provider-authored dependency plans, universal local/native capability routing, selective handling of read-only follow-ups while writes await approval, and real authenticated browser/Android journeys. No benchmark accuracy is claimed from the offline fixture checks.
+
+The next milestone should be limited to one live evaluation and one authenticated end-to-end compound journey on a disposable backend: configure a quota-available tool-capable model, run this unchanged v2 fixture, then verify one server-write-to-device-result dependency through the production provider path. Keep device results explicitly simulated unless a physical Android run is performed. Do not add peripheral capabilities in that milestone.
+
+### Files changed in this follow-up
+
+- `tests/fixtures/skar-heldout-v2.json` — frozen synthetic evaluation cases and expected outcomes.
+- `scripts/skar-live-eval.mjs` — configurable, model-independent proposal scoring with raw and normalized metrics separated.
+- `tests/skar-evaluation.test.mjs` — fixture invariants.
+- `docs/skar/CONSOLIDATION_AND_ACCEPTANCE.md` — this closure record.
+
+No production feature code, credentials, local artifacts, or generated client files were changed in this follow-up. No commit, push, deploy, APK build/install, or migration against production was performed.
+
+
+## Benchmark correction and live validation — 2026-12-06
+
+- Preserved `skar-heldout-v2.json` unchanged; created `skar-heldout-v3.json` with 42 synthetic cases. V3 records corrected intent labels and supported/unsupported clauses, places D01–D06 in the separate `original-diagnostic` cohort, adds two actual history-bearing cases, fixes D04 unordered exclusion matching, and requires M07 to disclose that focus cannot be launched through the exposed provider schema rather than receiving credit for ignoring that clause. M06/M10 score supported task proposals separately from explicit Focus/reminder disclosure. Paired benchmark reports are split by cohort.
+- `scripts/skar-eval-scoring.mjs` validates proposal arguments against JSON schemas, compares nested values, matches repeated tool calls to expected argument sets, checks semantic clause coverage, rejects duplicate/unknown/malformed calls, and detects unexpected writes. It reports execution outcome as unmeasured.
+- `scripts/skar-live-eval.mjs` extracts the production `ASSISTANT_TOOLS` literal from `src/lib/assistant/tools.ts` without importing server-only runtime code. It accepts synthetic history, times out requests, persists per-case raw responses with mode 0600 and resumes completed pairs. System instructions are benchmark-specific rather than production-equivalent; the output labels this limitation.
+- Adversarial scorer tests cover nested/reversed repeated calls, missing required arguments, unknown/malformed tools, unexpected writes, duplicate calls, omitted compound clauses, partial 429 results and reversed exclusion arrays.
+- Live evaluation was not attempted: neither `SKAR_EVAL_API_KEY` nor `OPENROUTER_API_KEY` is configured in the current environment. Prior evidence records OpenRouter free-model quota HTTP 429. No provider call was sent in this milestone.
+- Final regression closure: `npm test` **217/217 passed**, `npm run lint` passed, `npx tsc --noEmit` passed; focused scorer tests passed **12/12** and script syntax checks passed. The live evaluation remains the only credential/quota-gated item; no scores or execution outcomes are claimed.
+- Remaining issue: local Focus actions are outside the provider `ASSISTANT_TOOLS` contract, so M07 can only be evaluated as task search plus explicit disclosure, not as a model-proposed Focus execution. Provider-authored dependency plans remain deferred; they require a schema for typed dependencies/result references plus validating and executing that plan through the existing workflow executor.
