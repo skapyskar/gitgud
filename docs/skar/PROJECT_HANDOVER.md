@@ -83,6 +83,28 @@ The database/device/provider tests above are deterministic integration checks wi
 
 The reviewed checkpoint created for this continuation is recorded in the final message. The worktree also contains the earlier routing, memory, routine, workflow-resume and task-normalization changes requested in this goal. `.env.local`, `.hallmark/`, and `output/` were excluded from the checkpoint.
 
+## Unified device control and voice readiness — 2026-12-08
+
+This continuation extends the existing capability registry, typed workflow, routine allowlist, claimed-device routes, browser event handlers, and native adapter. It does not add another executor, timer, or player.
+
+### Root cause and changes
+
+- The earlier Focus/music acceptance failure was caused by the synthetic provider fixture returning a `tasks.search -> tasks.update` proposal for the Focus/music request. The stored plan had no Focus/audio steps and remained awaiting approval; no unrelated task write occurred. A request-specific fixture now accepts only the exact Focus/music request and returns the reviewed `tasks.priority.resolve -> focus.start -> audio.music.control` plan. The integration asserts that plan and its order before executing any simulated device receipt.
+- The actual mobile-width browser check found that generic task creation intercepted `Add 5 minutes to my focus timer`. Recognized Focus and audio controls are now reserved before generic task parsing. Single-action Focus controls also reach the existing desktop timer event adapter; mobile reuses its existing local command handler. The added Playwright script verifies Focus start, remaining-time query, pause/resume, duration adjustment and stop, plus music play/status/volume/pause against mounted UI state.
+- Focus adjustment receipts now include the actual applied delta and previous duration. The UI clamps both remaining time and session duration to supported bounds; a successful receipt must prove the state transition. Duplicate receipt comparison canonicalizes JSON object key order while preserving array order, matching PostgreSQL JSONB semantics.
+- Capability inventory/matrix now distinguish application support, local assistant parsing, provider/routine shared subset, integration evidence, browser UI evidence, and physical Android verification. Music track selection/seek/shuffle/repeat remain local-only; Android ambience is not exposed through the native MediaSession adapter.
+
+### Evidence for this continuation
+
+- `tests/skar-device-browser-acceptance.mjs` passed on the authenticated disposable account at `http://127.0.0.1:3000` using headless Chromium at mobile width. Observed Focus state and music player controls were changed by assistant commands. This verifies browser-local timer/player handlers, not provider planning or a durable device receipt.
+- `tests/workflow-plan.integration.mjs` passed using request-specific synthetic provider output against disposable PostgreSQL. It asserts the validated plan before action and verifies resolved highest-priority task linkage, ordered workflow completion, durable simulated device snapshots, account-bound claim, duplicate claim rejection, exact replay, and conflicting receipt rejection. These are simulated device effects, not browser or Android hardware effects.
+- The shared browser preview host was unavailable. No physical Android hardware acceptance or live model call was performed. The full linked Focus/music provider journey through the browser UI is still unverified; the test suite evidence must not be represented as that journey passing.
+- `VOICE_READINESS.md` records speech, wake, TTS, audio-focus and native integration points plus platform limits. The wake service remains explicit opt-in and Android 12+ assistant-role gated.
+
+### Re-test guide
+
+Run `node tests/skar-device-browser-acceptance.mjs` against the local disposable app after supplying `SKAR_BROWSER_USERNAME`, `SKAR_BROWSER_PASSWORD`, `SKAR_BROWSER_BASE_URL` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. For provider/database receipts, run `tests/workflow-plan.integration.mjs` with `GITGUD_TEST_DATABASE_URL` pointed at the disposable loopback database. The latter injects synthetic provider/device outcomes. To close the remaining acceptance gap, run the exact request-specific fixture through the actual browser chat and mounted device adapters, and separately test physical Android wake/audio/timer behavior.
+
 ## Runtime reliability addendum — 2026-12-07
 
 Round 3's named transcript was not present in `docs/skar`, so this addendum records independently reproducible checks rather than claiming a verbatim replay. The local synthetic account is `skar_manual_test` in the disposable `gitgud_manual` database. No production account or data was accessed.

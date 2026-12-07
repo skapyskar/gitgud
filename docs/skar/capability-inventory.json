@@ -1,16 +1,15 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "src/lib/assistant/capabilityRegistry.ts",
+  "generatedFrom": "Source and integration review updated 2026-12-08 for unified Focus/audio device control; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
   "status": "partial-inventory",
   "workflowRuntime": {
     "status": "partial",
-    "records": "Account-scoped online turn plus ordered model tool-call steps with state, fingerprint, and action/approval receipt reference.",
+    "records": "Account-scoped validated typed plans with explicit dependency/result references, persisted steps and receipts, approval-bound continuation, and claimed device handoff. The runtime is not globally atomic.",
     "recovery": "Authenticated status lookup; stale executing/unknown turns reconcile from saved action logs after 90 seconds.",
     "notImplemented": [
-      "dependency graph",
-      "automatic provider resume",
       "compensation plan",
-      "local/offline step ledger"
+      "local/offline step ledger",
+      "universal local/offline workflow ledger"
     ]
   },
   "routineRuntime": {
@@ -27,9 +26,9 @@
     ],
     "notImplemented": [
       "reliable multi-turn refinement is provider-dependent and has no dedicated held-out regression set",
-      "focus, music and focus-end cue are supported only through a fixed typed routine allowlist, not arbitrary capabilities",
+      "device actions remain a bounded typed allowlist; they are shared with supported one-off provider workflows, not arbitrary application capabilities",
       "selective undo",
-      "audio/schedule/settings actions",
+      "provider music track selection/seek/shuffle/repeat and remaining audio/schedule/settings actions",
       "proactive rule event triggers"
     ]
   },
@@ -598,8 +597,11 @@
       "policy": "explicit-single-action",
       "status": "partial",
       "limitations": [
-        "music play/pause, exact track selection, next/previous, absolute volume/seek, status, shuffle and repeat off/one/all; named ambience on/off",
-        "shuffle selects random next tracks without a persisted shuffled queue/history"
+        "offline local music play/pause, exact track selection, next/previous, absolute and relative volume/seek, status, shuffle/repeat; named ambience on/off/status",
+        "provider/routine shared device subset: music play/pause/next/previous/status/volume; ambience on/off/status; Focus start/control/status/adjust",
+        "track selection, seek, shuffle and repeat are not yet provider/routine-callable; Android ambience is not supported by the native MediaSession adapter",
+        "shuffle selects random next tracks without a persisted shuffled queue/history",
+        "actual playback state must be read from the mounted platform adapter; local browser UI commands were exercised in headless Chromium, but provider-to-browser execution and cross-device playback state are not verified"
       ]
     },
     {
@@ -644,6 +646,19 @@
         "focus start, music play/pause and a one-session focus-end cue use the claimed device-action flow; all other device actions remain outside routine steps",
         "selective undo and proactive triggers absent"
       ]
+    },
+    {
+      "id": "assistant.focus.timer.control",
+      "mode": "local-device",
+      "risk": "low",
+      "policy": "explicit-command",
+      "status": "partial",
+      "limitations": [
+        "offline local timer supports start, pause, resume, stop/reset, remaining-time status and bounded duration adjustment; local exact-task linking depends on unique task resolution",
+        "provider and routine device steps use the shared claim/receipt adapter for start/control/status and linked task snapshots",
+        "browser timer state is page/app-local and has no background notification promise; Android notification behavior is permission/OS dependent",
+        "provider action receipts require device connectivity; simulated receipts do not establish hardware behavior"
+      ]
     }
   ],
   "knownUncoveredDomains": [
@@ -655,7 +670,7 @@
     "server/web push for proactive rules and device-delivery confirmation",
     "episodic/procedural memory and cross-device action-state recovery",
     "local/native workflow receipts, universal retry handling, and workflow cancellation",
-    "unified local, online, and device capability execution",
+    "complete local/online/device parity for all controls (music selection, seek, shuffle and repeat remain local-only in assistant parsing)",
     "physical-device OCR accuracy and full document import/approval/undo end-to-end verification"
   ],
   "applicationAudit": {
@@ -730,15 +745,17 @@
           "src/lib/assistant/routineDeviceClient.ts"
         ],
         "assistant": [
-          "routine-only focus.start and audio.music.control through claimed-device workflow; local explicit single-action commands"
+          "offline local Focus commands: start, link exact/highest-priority task where supported, pause, resume, stop, remaining-time query and bounded duration adjustment",
+          "offline local music/ambience commands through mounted browser or Android player adapters",
+          "one-off typed provider and saved-routine device steps share the claimed-device executor/client for Focus start/control/status, music play/pause/next/previous/status/volume, and supported ambience state/toggle"
         ],
         "status": "partial",
         "target": "browser-or-native-device",
         "offline": "local focus/audio interaction available; provider workflow is online",
         "authorization": "Explicit user request and claimed device action; routine execution has a separate confirmation.",
-        "confirmation": "One-off local commands are explicit; provider device execution requires a durable workflow and device receipt.",
+        "confirmation": "Explicit local command; saved routine has separate run confirmation. One-off provider plan is persisted and request-bound; every remote device operation is claimed and must return a state snapshot receipt before continuation.",
         "reversibility": "Focus can pause/stop and music can pause; external audio state has no cross-device compensation.",
-        "verification": "Synthetic device receipts in PostgreSQL workflow integration; browser Focus listener has prior manual evidence; Android audio/focus hardware behavior not asserted here."
+        "verification": "Focused adapter tests plus synthetic provider → production planner/executor → authenticated device route → disposable PostgreSQL integration. Receipt snapshots are simulated in that integration; actual browser UI host was unavailable and physical Android was not exercised."
       },
       {
         "domain": "reminders and proactive rules",
@@ -2257,7 +2274,7 @@
         "operations": [
           "native music playback control and state"
         ],
-        "assistantCoverage": "local audio commands and claimed routine/device action; general provider playback controls missing",
+        "assistantCoverage": "Offline local music controls plus bounded one-off provider and saved-routine claimed-device controls (play/pause/next/previous/status/volume); Android state comes from MediaSession snapshots. Ambience remains a separate web audio engine; physical Android verification is outstanding.",
         "status": "partial",
         "platform": "Android"
       },
@@ -2302,14 +2319,16 @@
       {
         "rank": 3,
         "capability": "Query and control Focus timer state through the shared device workflow",
-        "status": "partial",
-        "priorityReason": "High hands-free value; requires clear browser/native target semantics and truthful device receipt state."
+        "status": "implemented-shared-contract; browser/hardware acceptance pending",
+        "priorityReason": "High hands-free value; Focus start/control/status and task-link snapshots share typed provider/routine device contracts, local timer handlers, claims and state receipts.",
+        "validation": "Focused command/receipt tests and synthetic-provider disposable-PostgreSQL workflow integration; actual browser host unavailable in this run and Android hardware not tested."
       },
       {
         "rank": 4,
         "capability": "General audio controls (track, ambience, volume and playback state) as typed device capabilities",
-        "status": "partial",
-        "priorityReason": "Useful but platform state differs between Android media session and web ambience engine."
+        "status": "partial-shared-subset; browser/hardware acceptance pending",
+        "priorityReason": "Common hands-free use; shared contract covers music playback/status/volume and supported ambience toggles/status while platform adapters remain distinct.",
+        "validation": "Local audio adapter tests plus simulated receipt assertions in disposable-PostgreSQL workflow integration. No browser UI or physical Android run in this environment."
       },
       {
         "rank": 5,
