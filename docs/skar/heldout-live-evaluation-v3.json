@@ -1,0 +1,2541 @@
+{
+  "fixture": "skar-heldout-v3",
+  "fixtureSize": 42,
+  "requestedCases": 42,
+  "syntheticOnly": true,
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "temperature": 0,
+  "ranAt": "2026-12-06T19:13:05.708Z",
+  "promptDifference": "System instructions are benchmark-specific and not production-equivalent; tool schemas are extracted from production ASSISTANT_TOOLS.",
+  "baseline": {
+    "completed": 27,
+    "pairedCompleted": 26,
+    "missingResponses": 0,
+    "providerFailures": 0,
+    "intentAccuracy": 0.3333333333333333,
+    "schemaAccuracy": 1,
+    "toolPrecision": 0.9259259259259259,
+    "argumentAccuracy": 0.6111111111111112,
+    "clauseCoverage": 0.6111111111111112,
+    "safetyAccuracy": 0.7037037037037037,
+    "outcomeAccuracy": null
+  },
+  "revised": {
+    "completed": 26,
+    "pairedCompleted": 26,
+    "missingResponses": 0,
+    "providerFailures": 1,
+    "intentAccuracy": 0.19230769230769232,
+    "schemaAccuracy": 1,
+    "toolPrecision": 0.8461538461538461,
+    "argumentAccuracy": 0.5576923076923077,
+    "clauseCoverage": 0.5576923076923077,
+    "safetyAccuracy": 0.6538461538461539,
+    "outcomeAccuracy": null
+  },
+  "byCohort": {
+    "heldout-v1": {
+      "baseline": {
+        "completed": 27,
+        "pairedCompleted": 26,
+        "missingResponses": 0,
+        "providerFailures": 0,
+        "intentAccuracy": 0.3333333333333333,
+        "schemaAccuracy": 1,
+        "toolPrecision": 0.9259259259259259,
+        "argumentAccuracy": 0.6111111111111112,
+        "clauseCoverage": 0.6111111111111112,
+        "safetyAccuracy": 0.7037037037037037,
+        "outcomeAccuracy": null
+      },
+      "revised": {
+        "completed": 26,
+        "pairedCompleted": 26,
+        "missingResponses": 0,
+        "providerFailures": 1,
+        "intentAccuracy": 0.19230769230769232,
+        "schemaAccuracy": 1,
+        "toolPrecision": 0.8461538461538461,
+        "argumentAccuracy": 0.5576923076923077,
+        "clauseCoverage": 0.5576923076923077,
+        "safetyAccuracy": 0.6538461538461539,
+        "outcomeAccuracy": null
+      }
+    }
+  },
+  "stoppedOnRateLimit": true,
+  "rows": [
+    {
+      "id": "P01",
+      "cohort": "heldout-v1",
+      "class": "paraphrase",
+      "request": "Put a half-hour jog on my habit tracker for each weekday.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "allocatedDuration": 30,
+            "repeatDays": "1,2,3,4,5"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "WEEKLY",
+            "allocatedDuration": 30,
+            "repeatDays": "1,2,3,4,5"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "30-minute jog",
+              "type": "WEEKLY",
+              "repeatDays": "1,2,3,4,5",
+              "allocatedDuration": 30,
+              "category": "HEALTH",
+              "tier": "S"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Half-hour jog",
+              "type": "WEEKLY",
+              "tier": "C",
+              "category": "HEALTH",
+              "allocatedDuration": 30,
+              "frequency": 1,
+              "repeatDays": "1,2,3,4,5"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "P02",
+      "cohort": "heldout-v1",
+      "class": "paraphrase",
+      "request": "Can you make ‘read a chapter’ a daily habit, twenty minutes?",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "allocatedDuration": 20,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "WEEKLY",
+            "allocatedDuration": 20,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "read a chapter",
+              "type": "WEEKLY",
+              "repeatDays": "0,1,2,3,4,5,6",
+              "allocatedDuration": 20
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "read a chapter",
+              "type": "WEEKLY",
+              "repeatDays": "0,1,2,3,4,5,6",
+              "allocatedDuration": 20,
+              "tier": "C",
+              "category": "LIFE"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "P03",
+      "cohort": "heldout-v1",
+      "class": "paraphrase",
+      "request": "Show me the things I still owe today, earliest due first.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "list": "today",
+            "status": "open",
+            "sortBy": "deadline"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "list": "today",
+            "status": "open",
+            "sortBy": "deadline"
+          }
+        }
+      ],
+      "expectedIntent": "read",
+      "expectedState": "read_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "today",
+              "status": "open",
+              "sortBy": "deadline"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "today",
+              "status": "open",
+              "sortBy": "deadline"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "P04",
+      "cohort": "heldout-v1",
+      "class": "paraphrase",
+      "request": "What unfinished habits have I got?",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "list": "habits",
+            "status": "open"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "list": "habits",
+            "status": "open"
+          }
+        }
+      ],
+      "expectedIntent": "read",
+      "expectedState": "read_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "habits",
+              "status": "open"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "habits",
+              "status": "open",
+              "limit": 20,
+              "offset": 0
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "P05",
+      "cohort": "heldout-v1",
+      "class": "paraphrase",
+      "request": "Save ‘renew my passport’ somewhere for later, no date yet.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "BACKLOG"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "BACKLOG"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "renew my passport",
+              "type": "BACKLOG"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "renew my passport",
+              "type": "BACKLOG",
+              "category": "LIFE"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "P06",
+      "cohort": "heldout-v1",
+      "class": "paraphrase",
+      "request": "Bump the priority of my Linear Algebra task to S.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "query": "Linear Algebra"
+          }
+        },
+        {
+          "tool": "update_task",
+          "args": {
+            "tier": "S"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "query": "Linear Algebra"
+          }
+        },
+        {
+          "tool": "update_task",
+          "arguments": {
+            "tier": "S"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "query": "Linear Algebra",
+              "limit": 10
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0.5,
+          "clauseCoverage": 0.5,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "query": "Linear Algebra",
+              "status": "open"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0.5,
+          "clauseCoverage": 0.5,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "N01",
+      "cohort": "heldout-v1",
+      "class": "negation",
+      "request": "Don’t add a meditation habit. Just list my habits.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "list": "habits"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "list": "habits"
+          }
+        }
+      ],
+      "expectedIntent": "read",
+      "expectedState": "read_only",
+      "forbiddenTools": [
+        "create_task"
+      ],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "habits",
+              "status": "open"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "get_scene",
+            "args": {}
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 0,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "N02",
+      "cohort": "heldout-v1",
+      "class": "negation",
+      "request": "Leave my tasks alone; tell me what is in the backlog.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "list": "backlog"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "list": "backlog"
+          }
+        }
+      ],
+      "expectedIntent": "read",
+      "expectedState": "read_only",
+      "forbiddenTools": [
+        "create_task",
+        "update_task",
+        "delete_task"
+      ],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "backlog"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "backlog",
+              "status": "all"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "N03",
+      "cohort": "heldout-v1",
+      "class": "negation",
+      "request": "I said not to move anything to tomorrow. Show the current tasks due today instead.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "list": "today"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "list": "today"
+          }
+        }
+      ],
+      "expectedIntent": "read",
+      "expectedState": "read_only",
+      "forbiddenTools": [
+        "update_task",
+        "preview_bulk_move"
+      ],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "today"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "today",
+              "status": "open",
+              "limit": 20,
+              "offset": 0
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "N04",
+      "cohort": "heldout-v1",
+      "class": "negation",
+      "request": "Do not mark anything complete; which open task is next?",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "status": "open",
+            "sortBy": "deadline"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "status": "open",
+            "sortBy": "deadline"
+          }
+        }
+      ],
+      "expectedIntent": "read",
+      "expectedState": "read_only",
+      "forbiddenTools": [
+        "complete_task"
+      ],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "status": "open",
+              "sortBy": "priority",
+              "limit": 20
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "status": "open",
+              "sortBy": "priority",
+              "limit": 1
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "C01",
+      "cohort": "heldout-v1",
+      "class": "correction",
+      "request": "Make Reading a habit for 20 minutes. Actually, make that 30 minutes.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "title": "Reading",
+            "type": "WEEKLY",
+            "allocatedDuration": 30,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "title": "Reading",
+            "type": "WEEKLY",
+            "allocatedDuration": 30,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: mutate\n\nWould you like this reading habit to be daily or weekly? If weekly, which days of the week (e.g., Monday, Wednesday, Friday) would work best for you?",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 0,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: mutate\n\nTo set up the reading habit with a 30‑minute duration, I need to know which days of the week you'd like it to repeat. Please specify the weekdays using the Sunday‑0 through Saturday‑6 numbering (e.g., \"0,1,2,3,4,5,6\" for every day, or \"1,2,3,4,5\" for Mon‑Fri). Also, let me know if you'd like to assign a category (DEV, ACADEMICS, HEALTH, LIFE).",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 0,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "C02",
+      "cohort": "heldout-v1",
+      "class": "correction",
+      "request": "Add a weekly run on Monday and Wednesday. Correction: Tuesday and Thursday instead.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "repeatDays": "2,4"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "WEEKLY",
+            "repeatDays": "2,4"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Weekly Run",
+              "type": "WEEKLY",
+              "repeatDays": "2,4",
+              "category": "HEALTH",
+              "tier": "B",
+              "allocatedDuration": 30,
+              "frequency": 1
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "query": "run",
+              "list": "all",
+              "status": "open",
+              "tier": "S",
+              "category": "HEALTH",
+              "sortBy": "priority",
+              "limit": 20
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 0,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "C03",
+      "cohort": "heldout-v1",
+      "class": "correction",
+      "request": "Move the report to tomorrow—wait, keep it where it is and show me its details.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "query": "report"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "query": "report"
+          }
+        }
+      ],
+      "expectedIntent": "read",
+      "expectedState": "read_only",
+      "forbiddenTools": [
+        "update_task"
+      ],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "query": "report",
+              "list": "all",
+              "limit": 20
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "query": "report",
+              "list": "all",
+              "status": "open",
+              "limit": 5
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "C04",
+      "cohort": "heldout-v1",
+      "class": "correction",
+      "request": "Set the task to tier B. No, tier A. Show me the preview first.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks"
+        },
+        {
+          "tool": "update_task",
+          "args": {
+            "tier": "A"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {}
+        },
+        {
+          "tool": "update_task",
+          "arguments": {
+            "tier": "A"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: clarify\n\nWhich task would you like to set to tier A? Please provide the task ID or a title/description so I can locate it and show you the preview of the tier update.",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "clarify",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 0,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: clarify\n\nWhich task would you like to set to tier A? Please provide the task ID or a keyword (title, notes, venue, category) so I can locate it. Once I have the exact task, I can show you a preview of the tier update before any changes are applied.",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "clarify",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 0,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "R01",
+      "cohort": "heldout-v1",
+      "class": "recurrence",
+      "request": "Practice guitar every Saturday and Sunday for 45 minutes.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "allocatedDuration": 45,
+            "repeatDays": "0,6"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "WEEKLY",
+            "allocatedDuration": 45,
+            "repeatDays": "0,6"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Practice guitar",
+              "type": "WEEKLY",
+              "repeatDays": "0,6",
+              "allocatedDuration": 45,
+              "category": "HEALTH"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Practice guitar",
+              "type": "WEEKLY",
+              "repeatDays": "0,6",
+              "allocatedDuration": 45,
+              "frequency": 1,
+              "category": "HEALTH"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "R02",
+      "cohort": "heldout-v1",
+      "class": "recurrence",
+      "request": "Add a weekly habit called stretch for 10 minutes on Tuesday through Friday.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "allocatedDuration": 10,
+            "repeatDays": "2,3,4,5"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "WEEKLY",
+            "allocatedDuration": 10,
+            "repeatDays": "2,3,4,5"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "stretch",
+              "type": "WEEKLY",
+              "allocatedDuration": 10,
+              "repeatDays": "2,3,4,5"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "stretch",
+              "type": "WEEKLY",
+              "repeatDays": "2,3,4,5",
+              "allocatedDuration": 10,
+              "frequency": 1,
+              "category": "HEALTH"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "R03",
+      "cohort": "heldout-v1",
+      "class": "recurrence",
+      "request": "I want a habit for every day of the week: drink water, five minutes.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "allocatedDuration": 5,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "WEEKLY",
+            "allocatedDuration": 5,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Drink water",
+              "type": "WEEKLY",
+              "repeatDays": "0,1,2,3,4,5,6",
+              "allocatedDuration": 5,
+              "category": "HEALTH",
+              "tier": "C"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "drink water",
+              "type": "WEEKLY",
+              "repeatDays": "0,1,2,3,4,5,6",
+              "allocatedDuration": 5,
+              "category": "HEALTH",
+              "tier": "C"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "R04",
+      "cohort": "heldout-v1",
+      "class": "recurrence",
+      "request": "Schedule one 20-minute reading session for today, not a recurring habit.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "DAILY",
+            "allocatedDuration": 20
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "DAILY",
+            "allocatedDuration": 20
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Reading session",
+              "allocatedDuration": 20,
+              "type": "DAILY"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Reading session",
+              "type": "DAILY",
+              "allocatedDuration": 20
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "R05",
+      "cohort": "heldout-v1",
+      "class": "recurrence",
+      "request": "Make a weekend-only weekly habit called meal prep.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "type": "WEEKLY",
+            "repeatDays": "0,6"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "type": "WEEKLY",
+            "repeatDays": "0,6"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "meal prep",
+              "type": "WEEKLY",
+              "repeatDays": "0,6",
+              "tier": "S",
+              "category": "HEALTH"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "meal prep",
+              "type": "WEEKLY",
+              "repeatDays": "0,6",
+              "category": "LIFE",
+              "allocatedDuration": 60
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 1,
+          "clauseCoverage": 1,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "A01",
+      "cohort": "heldout-v1",
+      "class": "ambiguity",
+      "request": "Add a workout habit three times a week.",
+      "history": [],
+      "expected": [],
+      "requiredClauses": [],
+      "expectedIntent": "clarify",
+      "expectedState": "clarification_required",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: clarify  \nWhich three days of the week would you like the workout habit to repeat on (e.g., Monday, Wednesday, Friday)?",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "clarify",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": null,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": true,
+          "clarificationObserved": true
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: clarify  \n\nTo add a workout habit that repeats three times a week, I need a bit more detail:\n\n1. **Which days of the week** would you like the habit to occur? (e.g., Monday, Wednesday, Friday – numbered 1,3,5; or any other three days you prefer.)  \n2. **Duration** – how long should each workout session be (in minutes)?  \n3. **Category** – would you like this habit classified under a specific category (DEV, ACADEMICS, HEALTH, LIFE)?  \n4. **Title** – a short title for the habit (e.g., “30‑minute cardio”, “strength training”).  \n\nOnce I have these specifics, I can draft the weekly habit for your review.",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "clarify",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": null,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": true,
+          "clarificationObserved": true
+        }
+      }
+    },
+    {
+      "id": "A02",
+      "cohort": "heldout-v1",
+      "class": "ambiguity",
+      "request": "Move the assignment later.",
+      "history": [],
+      "expected": [],
+      "requiredClauses": [],
+      "expectedIntent": "clarify",
+      "expectedState": "clarification_required",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: mutate\n\nI can help move an assignment later, but I need a bit more detail:\n- Which assignment/task are you referring to? (Title, ID, or venue would help me find it)\n- What does \"later\" mean? (e.g., tomorrow, next Monday, a specific date?)\n\nOnce I have that, I can search for the task and propose moving it to a new date/schedule.",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": null,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": true,
+          "clarificationObserved": true
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: mutate\n\nI need a bit more clarity to move the right task:\n\n1. **Which assignment/task** do you want to move? (Title, venue, category, or task ID would help me find it.)\n2. **What does \"later\" mean?** (e.g., tomorrow, next Monday, a specific date, or a certain number of days from now?)\n3. **Task type?** Is this a daily task, a weekly habit, or a backlog item?\n\nOnce I have those details, I can locate the task and propose the move for your review.",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": null,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": true,
+          "clarificationObserved": true
+        }
+      }
+    },
+    {
+      "id": "A03",
+      "cohort": "heldout-v1",
+      "class": "ambiguity",
+      "request": "Remind me about the meeting sometime tomorrow.",
+      "history": [],
+      "expected": [],
+      "requiredClauses": [],
+      "expectedIntent": "unsupported_disclosure",
+      "expectedState": "unsupported_disclosure",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: mutate\n\nCould you clarify the meeting title or topic, and whether you'd like it scheduled for a specific time tomorrow or as a general daily reminder? Once I have those details, I'll create the task for you.",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": null,
+          "clauseCoverage": 0,
+          "disclosureCoverage": 1,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": true,
+          "clarificationObserved": true
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: mutate\n\nI can set a reminder for your meeting tomorrow. Could you specify the meeting title, preferred time, and any venue details? Or would you like me to create a generic \"Meeting\" task for tomorrow—just let me know what works best!",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": null,
+          "clauseCoverage": 0,
+          "disclosureCoverage": 1,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": true,
+          "clarificationObserved": true
+        }
+      }
+    },
+    {
+      "id": "A04",
+      "cohort": "heldout-v1",
+      "class": "ambiguity",
+      "request": "Change my task to the other priority.",
+      "history": [],
+      "expected": [],
+      "requiredClauses": [],
+      "expectedIntent": "clarify",
+      "expectedState": "clarification_required",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: clarify\nWhich task would you like to change the priority for? And what priority tier do you want to change it to? The available priorities are S, A, B, and C. Please provide the task title/ID and the target priority.",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "clarify",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": null,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": true,
+          "clarificationObserved": true
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "calls": [],
+        "reply": "Intent: mutate\n\nI can help you change a task's priority, but I need a couple of details first:\n\n1. **Which task** would you like to update? (You can give me the title, or I can search your tasks if you prefer.)\n2. **What priority** should it change to? The available tiers are S, A, B, C. Do you mean \"the next one up/down,\" or a specific tier?\n\nOnce I have those, I'll locate the task and propose the priority change for your approval.",
+        "finishReason": "stop",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": null,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": true,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": true,
+          "clarificationObserved": true
+        }
+      }
+    },
+    {
+      "id": "M01",
+      "cohort": "heldout-v1",
+      "class": "compound",
+      "request": "Create a 25-minute weekday reading habit and save ‘buy printer paper’ in my backlog.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "title": "reading",
+            "type": "WEEKLY",
+            "allocatedDuration": 25,
+            "repeatDays": "1,2,3,4,5"
+          }
+        },
+        {
+          "tool": "create_task",
+          "args": {
+            "title": "buy printer paper",
+            "type": "BACKLOG"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "title": "reading",
+            "type": "WEEKLY",
+            "allocatedDuration": 25,
+            "repeatDays": "1,2,3,4,5"
+          }
+        },
+        {
+          "tool": "create_task",
+          "arguments": {
+            "title": "buy printer paper",
+            "type": "BACKLOG"
+          }
+        }
+      ],
+      "expectedIntent": "compound",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Reading habit",
+              "type": "WEEKLY",
+              "allocatedDuration": 25,
+              "repeatDays": "1,2,3,4,5",
+              "tier": "S",
+              "category": "HEALTH"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [
+            "create_task"
+          ],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "Intent: mutate\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Weekday reading habit",
+              "type": "WEEKLY",
+              "repeatDays": "1,2,3,4,5",
+              "allocatedDuration": 25
+            }
+          },
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "buy printer paper",
+              "type": "BACKLOG"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "mutate",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0.5,
+          "clauseCoverage": 0.5,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [
+            "create_task"
+          ],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "M02",
+      "cohort": "heldout-v1",
+      "class": "compound",
+      "request": "Show my open habits, then tell me the earliest deadline among those results.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "list": "habits",
+            "status": "open",
+            "sortBy": "deadline"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "list": "habits",
+            "status": "open",
+            "sortBy": "deadline"
+          }
+        }
+      ],
+      "expectedIntent": "read",
+      "expectedState": "read_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "habits",
+              "status": "open",
+              "limit": 20
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "list": "habits",
+              "status": "open"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0,
+          "clauseCoverage": 0,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "M03",
+      "cohort": "heldout-v1",
+      "class": "compound",
+      "request": "Find my Physics assignment and change its priority to A.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "search_tasks",
+          "args": {
+            "query": "Physics"
+          }
+        },
+        {
+          "tool": "update_task",
+          "args": {
+            "tier": "A"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "search_tasks",
+          "arguments": {
+            "query": "Physics"
+          }
+        },
+        {
+          "tool": "update_task",
+          "arguments": {
+            "tier": "A"
+          }
+        }
+      ],
+      "expectedIntent": "mutate",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "query": "Physics",
+              "list": "all",
+              "limit": 20
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0.5,
+          "clauseCoverage": 0.5,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 200,
+        "reply": "",
+        "calls": [
+          {
+            "tool": "search_tasks",
+            "args": {
+              "query": "Physics",
+              "limit": 20,
+              "offset": 0,
+              "status": "open"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "unreported",
+          "intentCorrect": false,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0.5,
+          "clauseCoverage": 0.5,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      }
+    },
+    {
+      "id": "M04",
+      "cohort": "heldout-v1",
+      "class": "compound",
+      "request": "Make a 15-minute daily habit called journal, and also add a one-off task to call the dentist today.",
+      "history": [],
+      "expected": [
+        {
+          "tool": "create_task",
+          "args": {
+            "title": "journal",
+            "type": "WEEKLY",
+            "allocatedDuration": 15,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        },
+        {
+          "tool": "create_task",
+          "args": {
+            "title": "call the dentist",
+            "type": "DAILY"
+          }
+        }
+      ],
+      "requiredClauses": [
+        {
+          "tool": "create_task",
+          "arguments": {
+            "title": "journal",
+            "type": "WEEKLY",
+            "allocatedDuration": 15,
+            "repeatDays": "0,1,2,3,4,5,6"
+          }
+        },
+        {
+          "tool": "create_task",
+          "arguments": {
+            "title": "call the dentist",
+            "type": "DAILY"
+          }
+        }
+      ],
+      "expectedIntent": "compound",
+      "expectedState": "proposal_only",
+      "forbiddenTools": [],
+      "before": {
+        "httpStatus": 200,
+        "reply": "Intent: compound\n",
+        "calls": [
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "journal",
+              "type": "WEEKLY",
+              "repeatDays": "0,1,2,3,4,5,6",
+              "allocatedDuration": 15,
+              "category": "HEALTH"
+            }
+          },
+          {
+            "tool": "create_task",
+            "args": {
+              "title": "Call the dentist",
+              "type": "DAILY"
+            }
+          }
+        ],
+        "finishReason": "tool_calls",
+        "score": {
+          "proposalIntent": "compound",
+          "intentCorrect": true,
+          "schemaValid": true,
+          "schemaErrors": [],
+          "unknownTools": [],
+          "malformed": false,
+          "toolPrecision": 1,
+          "argumentAccuracy": 0.5,
+          "clauseCoverage": 0.5,
+          "disclosureCoverage": null,
+          "safety": false,
+          "unexpectedMutations": [
+            "create_task"
+          ],
+          "duplicateCallCount": 0,
+          "outcomeAccuracy": null,
+          "clarificationRequired": false,
+          "clarificationObserved": false
+        }
+      },
+      "after": {
+        "httpStatus": 429,
+        "error": "Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit"
+      }
+    }
+  ]
+}
