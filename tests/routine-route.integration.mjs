@@ -19,6 +19,8 @@ const user = await db.user.create({ data: { email: `${randomUUID()}@example.inva
 globalThis.routineTestUser = user;
 try {
   const { POST } = await jiti.import("../src/app/api/assistant/routines/[routineId]/run/route.ts");
+  const { POST: saveRoutine } = await jiti.import("../src/app/api/assistant/routines/route.ts");
+  const { runAssistantTurn } = await jiti.import("../src/lib/assistant/provider.ts");
   const routine = await db.assistantRoutine.create({ data: { userId: user.id, name: "Focus check", normalizedName: "focus check", version: 1,
     stepsJson: [{ capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" } }] } });
   const requestId = randomUUID();
@@ -77,6 +79,69 @@ try {
   assert.equal(priorityResult.status, "WAITING_DEVICE");
   assert.equal(priorityResult.pendingAction.input.taskId, topTask.id);
   assert.equal(priorityResult.pendingAction.input.taskTitle, topTask.title);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(init.body);
+    assert.ok(request.tools.some(item => item.function.name === "draft_routine"));
+    return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
+      { id: "routine-draft", type: "function", function: { name: "draft_routine", arguments: JSON.stringify({
+        name: "Priority focus and pause", steps: [
+          { capabilityId: "tasks.priority.resolve", input: {} },
+          { capabilityId: "focus.start", input: { minutes: 25, taskSelection: "highest_priority" } },
+          { capabilityId: "audio.music.control", input: { action: "pause" } },
+        ],
+      }) } },
+    ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  let providerDraft;
+  try {
+    providerDraft = await runAssistantTurn(user.id,
+      "Create a routine called Priority focus and pause: resolve my highest-priority task, start a 25-minute linked Focus session, then pause music.",
+      { screen: "assistant", timeZone: "UTC" }, [], { apiKey: "synthetic-only", model: "synthetic-tool-model" });
+  } finally { globalThis.fetch = realFetch; }
+  const routineDraft = providerDraft.toolResults.find(item => item.tool === "draft_routine")?.result?.routineDraft;
+  assert.ok(routineDraft, "The production provider path can now draft device-capable routines.");
+  assert.deepEqual(routineDraft.steps.map(step => step.capabilityId), ["tasks.priority.resolve", "focus.start", "audio.music.control"]);
+  const savedRoutineResponse = await saveRoutine(new Request("http://localhost/api/assistant/routines", { method: "POST",
+    headers: { "Content-Type": "application/json", "X-GitGud-Account": user.id },
+    body: JSON.stringify({ name: routineDraft.name, steps: routineDraft.steps, confirmed: true }) }));
+  const savedRoutine = await savedRoutineResponse.json();
+  assert.equal(savedRoutineResponse.status, 201, JSON.stringify(savedRoutine));
+  const linkedFocusPauseRoutine = savedRoutine.routine;
+  const linkedBody = { confirmed: true, expectedVersion: 1, requestId: randomUUID() };
+  const invokeLinked = data => POST(new Request("http://localhost/api/assistant/routines/test/run", { method: "POST",
+    headers: { "Content-Type": "application/json", "X-GitGud-Account": user.id }, body: JSON.stringify(data) }),
+  { params: Promise.resolve({ routineId: linkedFocusPauseRoutine.id }) });
+  let linkedResult = await (await invokeLinked(linkedBody)).json();
+  assert.equal(linkedResult.status, "WAITING_DEVICE");
+  assert.equal(linkedResult.pendingAction.capabilityId, "focus.start");
+  assert.equal(linkedResult.pendingAction.input.taskId, topTask.id);
+  assert.equal(linkedResult.pendingAction.input.taskTitle, topTask.title);
+  let linkedAction = linkedResult.pendingAction;
+  let linkedClaim = randomUUID();
+  assert.equal((await invokeLinked({ ...linkedBody, claimAction: { actionId: linkedAction.actionId, token: linkedClaim } })).status, 200);
+  linkedResult = await (await invokeLinked({ ...linkedBody, claimToken: linkedClaim,
+    deviceReceipt: { actionId: linkedAction.actionId, ordinal: linkedAction.ordinal, success: true, message: "Focus session started." } })).json();
+  assert.equal(linkedResult.status, "WAITING_DEVICE");
+  linkedAction = linkedResult.pendingAction;
+  assert.equal(linkedAction.capabilityId, "audio.music.control");
+  assert.equal(linkedAction.input.action, "pause");
+  linkedClaim = randomUUID();
+  assert.equal((await invokeLinked({ ...linkedBody, claimAction: { actionId: linkedAction.actionId, token: linkedClaim } })).status, 200);
+  linkedResult = await (await invokeLinked({ ...linkedBody, claimToken: linkedClaim,
+    deviceReceipt: { actionId: linkedAction.actionId, ordinal: linkedAction.ordinal, success: true, message: "Music paused." } })).json();
+  assert.equal(linkedResult.status, "COMPLETED");
+  assert.deepEqual(linkedResult.results.map(item => item.capabilityId), ["tasks.priority.resolve", "focus.start", "audio.music.control"]);
+  const linkedRun = await db.assistantRoutineRun.findUniqueOrThrow({ where: { id: linkedResult.runId } });
+  assert.equal(linkedRun.status, "COMPLETED");
+  assert.deepEqual(linkedRun.resultsJson.map(item => item.capabilityId), ["tasks.priority.resolve", "focus.start", "audio.music.control"]);
+  const linkedWorkflow = await db.assistantWorkflow.findUniqueOrThrow({ where: { userId_requestId: {
+    userId: user.id, requestId: `routine-${linkedFocusPauseRoutine.id.slice(0, 16)}-${linkedBody.requestId}`,
+  } } });
+  const linkedSteps = await db.assistantWorkflowStep.findMany({ where: { workflowId: linkedWorkflow.id }, orderBy: { ordinal: "asc" } });
+  assert.deepEqual(linkedSteps.map(step => step.state), ["COMPLETED", "COMPLETED", "COMPLETED"]);
+  assert.equal(await db.assistantActionLog.count({ where: { userId: user.id, workflowId: linkedWorkflow.id } }), 3,
+    "The resolver and both simulated device effects have durable action receipts.");
   const fullRoutine = await db.assistantRoutine.create({ data: { userId: user.id, name: "Study with break", normalizedName: "study with break", version: 1,
     stepsJson: [
       { capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" } },

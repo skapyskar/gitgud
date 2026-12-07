@@ -70,6 +70,8 @@ try {
   assert.deepEqual(second.outcomes.map(item => item.status), ["COMPLETED", "COMPLETED", "COMPLETED"]);
 
   const { runAssistantTurn } = await jiti.import("../src/lib/assistant/provider.ts");
+  const { beginAssistantWorkflow, transitionAssistantWorkflow, classifyAssistantWorkflowOutcome } = await jiti.import("../src/lib/assistant/workflow.ts");
+  const { approveChanges, invalidatePendingApproval } = await jiti.import("../src/lib/assistant/approval.ts");
   const validBatchTitle = `skar-provider-batch-${randomUUID().slice(0, 8)}`;
   const realFetch = globalThis.fetch;
   let fetchIndex = 0;
@@ -91,6 +93,139 @@ try {
     assert.deepEqual(response.toolResults.filter(item => item.tool !== "get_scene").map(item => item.tool), ["create_task", "search_tasks"]);
     assert.equal(await db.task.count({ where: { userId: user.id, title: validBatchTitle } }), 1,
       "Production provider dispatch persisted its direct task action through the shared plan executor.");
+  } finally { globalThis.fetch = realFetch; }
+
+  const targetTitle = `skar-provider-resolve-${randomUUID().slice(0, 8)}`;
+  const targetTask = await createTaskForUser(user.id, { title: targetTitle, type: "BACKLOG", tier: "C", category: "LIFE" });
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const planner = body.tools.find(tool => tool.function.name === "execute_workflow_plan");
+    assert.ok(planner, "The provider receives the bounded typed-plan contract.");
+    const plan = { version: 1, objective: "Raise the named task to S", userConstraints: ["Resolve the exact task first", "Do not update before approval"],
+      constraints, steps: [
+        { id: "resolve", capabilityId: "tasks.search", input: { query: targetTitle, list: "all", status: "open" }, dependsOn: [] },
+        { id: "priority", capabilityId: "tasks.update", input: { taskId: { $result: { stepId: "resolve", path: "tasks.0.id" } }, tier: "S" }, dependsOn: ["resolve"] },
+      ] };
+    return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
+      { id: "typed-plan-1", type: "function", function: { name: "execute_workflow_plan", arguments: JSON.stringify(plan) } },
+    ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const requestId = randomUUID();
+    const workflow = await beginAssistantWorkflow({ userId: user.id, requestId,
+      message: `Find ${targetTitle} and raise its priority to S`, history: [],
+      scene: { screen: "overview", timeZone: "UTC", contextDomains: ["tasks"] } });
+    assert.equal(workflow.created, true);
+    assert.equal(await transitionAssistantWorkflow(user.id, workflow.workflow.id, "EXECUTING", "integration_provider_started"), true);
+    const response = await runAssistantTurn(user.id, `Find ${targetTitle} and raise its priority to S`,
+      { screen: "overview", timeZone: "UTC", contextDomains: ["tasks"] }, [],
+      { apiKey: "synthetic-only", model: "synthetic-tool-model" }, undefined, requestId, [], workflow.workflow.id);
+    assert.equal(response.issue, undefined);
+    assert.match(response.reply, /ready to review/i);
+    assert.deepEqual(response.toolResults.filter(item => item.tool !== "get_scene").map(item => item.tool), ["search_tasks", "update_task"]);
+    const unchanged = await db.task.findUniqueOrThrow({ where: { id: targetTask.id } });
+    assert.equal(unchanged.tier, "C", "The plan creates an approval proposal; the provider cannot apply the priority change.");
+    const proposal = response.toolResults.find(item => item.tool === "update_task" && item.ok && item.result?.requiresConfirmation);
+    assert.ok(proposal, "The resolved update remains an explicit approval preview.");
+    const planEvent = await db.assistantWorkflowEvent.findFirstOrThrow({ where: { workflowId: workflow.workflow.id,
+      code: "workflow_step_started" }, orderBy: { createdAt: "desc" } });
+    assert.equal(planEvent.detailsJson.planVersion, 1);
+    assert.match(planEvent.detailsJson.planFingerprint, /^[a-f0-9]{64}$/);
+    const outcome = classifyAssistantWorkflowOutcome(response);
+    assert.equal(outcome.state, "AWAITING_APPROVAL");
+    assert.equal(await transitionAssistantWorkflow(user.id, workflow.workflow.id, outcome.state, "integration_preview"), true);
+    assert.equal((await approveChanges(user.id, proposal.result.approvalId)).appliedCount, 1);
+    const approved = await db.task.findUniqueOrThrow({ where: { id: targetTask.id } });
+    assert.equal(approved.tier, "S", "Approval applied the proposed priority to the search-resolved task.");
+    assert.equal((await db.assistantWorkflow.findUniqueOrThrow({ where: { id: workflow.workflow.id } })).status, "COMMITTED");
+
+    const staleTitle = `skar-provider-stale-${randomUUID().slice(0, 8)}`;
+    const staleTask = await createTaskForUser(user.id, { title: staleTitle, type: "BACKLOG", tier: "C", category: "LIFE" });
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
+      { id: "stale-plan", type: "function", function: { name: "execute_workflow_plan", arguments: JSON.stringify({
+        version: 1, objective: "Change stale test task", userConstraints: ["Resolve before updating"], constraints,
+        steps: [
+          { id: "resolve", capabilityId: "tasks.search", input: { query: staleTitle, list: "all", status: "open" }, dependsOn: [] },
+          { id: "update", capabilityId: "tasks.update", input: { taskId: { $result: { stepId: "resolve", path: "tasks.0.id" } }, tier: "S" }, dependsOn: ["resolve"] },
+        ],
+      }) } },
+    ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const staleRequestId = randomUUID();
+    const staleRequest = `Update task ${staleTitle} to priority S`;
+    const staleWorkflow = await beginAssistantWorkflow({ userId: user.id, requestId: staleRequestId,
+      message: staleRequest, history: [], scene: { screen: "overview", timeZone: "UTC", contextDomains: ["tasks"] } });
+    await transitionAssistantWorkflow(user.id, staleWorkflow.workflow.id, "EXECUTING", "integration_provider_started");
+    const staleResponse = await runAssistantTurn(user.id, staleRequest,
+      { screen: "overview", timeZone: "UTC", contextDomains: ["tasks"] }, [],
+      { apiKey: "synthetic-only", model: "synthetic-tool-model" }, undefined, staleRequestId, [], staleWorkflow.workflow.id);
+    const staleAction = staleResponse.toolResults.find(item => item.tool === "update_task");
+    assert.ok(staleAction?.ok && staleAction.result?.requiresConfirmation, JSON.stringify(staleResponse));
+    const staleProposal = staleAction.result;
+    assert.equal(await invalidatePendingApproval(user.id, staleProposal.approvalId).then(result => result.invalidated), true);
+    await assert.rejects(() => approveChanges(user.id, staleProposal.approvalId), /unavailable or expired/i);
+    assert.equal((await db.task.findUniqueOrThrow({ where: { id: staleTask.id } })).tier, "C",
+      "Invalidated approval cannot apply the corrected/superseded proposal.");
+
+    const ambiguousTitle = `skar-provider-ambiguous-${randomUUID().slice(0, 8)}`;
+    const ambiguousTasks = await Promise.all([0, 1].map(() => createTaskForUser(user.id,
+      { title: ambiguousTitle, type: "BACKLOG", tier: "C", category: "LIFE" })));
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
+      { id: "ambiguous-plan", type: "function", function: { name: "execute_workflow_plan", arguments: JSON.stringify({
+        version: 1, objective: "Raise the named task", userConstraints: ["Resolve exact task before update"], constraints,
+        steps: [
+          { id: "resolve", capabilityId: "tasks.search", input: { query: ambiguousTitle, list: "all", status: "open" }, dependsOn: [] },
+          { id: "update", capabilityId: "tasks.update", input: { taskId: { $result: { stepId: "resolve", path: "tasks.0.id" } }, tier: "S" }, dependsOn: ["resolve"] },
+        ],
+      }) } },
+    ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const ambiguous = await runAssistantTurn(user.id, `Raise ${ambiguousTitle} to priority S`,
+      { screen: "overview", timeZone: "UTC" }, [], { apiKey: "synthetic-only", model: "synthetic-tool-model" });
+    assert.match(ambiguous.reply, /more than one matching task/i);
+    assert.deepEqual(ambiguous.toolResults.filter(item => item.tool !== "get_scene").map(item => item.tool), ["search_tasks"]);
+    assert.deepEqual(await db.task.findMany({ where: { id: { in: ambiguousTasks.map(task => task.id) } }, select: { tier: true } }),
+      [{ tier: "C" }, { tier: "C" }], "Ambiguous search results are clarified before mutation.");
+
+    const negatedTitle = `skar-provider-negated-${randomUUID().slice(0, 8)}`;
+    const negatedTask = await createTaskForUser(user.id, { title: negatedTitle, type: "BACKLOG", tier: "C", category: "LIFE" });
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "Understood. I will leave that task unchanged." } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } });
+    const negated = await runAssistantTurn(user.id, `Do not change the priority of ${negatedTitle}; leave it as it is.`,
+      { screen: "overview", timeZone: "UTC" }, [], { apiKey: "synthetic-only", model: "synthetic-tool-model" });
+    assert.deepEqual(negated.toolResults.filter(item => item.tool !== "get_scene"), []);
+    assert.equal((await db.task.findUniqueOrThrow({ where: { id: negatedTask.id } })).tier, "C",
+      "A negated request with no proposed action leaves persisted state unchanged.");
+  } finally { globalThis.fetch = realFetch; }
+
+  const readingTitle = `skar-reading-${randomUUID().slice(0, 6)}`;
+  const backlogTitle = `skar-paper-${randomUUID().slice(0, 6)}`;
+  let compoundProviderRound = 0;
+  globalThis.fetch = async (_url, init) => {
+    compoundProviderRound++;
+    if (compoundProviderRound > 1) return new Response(JSON.stringify({ choices: [{ message: { content: "Both items are in your lists." } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } });
+    const body = JSON.parse(init.body);
+    assert.ok(body.tools.some(tool => tool.function.name === "execute_workflow_plan"));
+    const plan = { version: 1, objective: "Create both requested items", userConstraints: ["A weekday recurring reading habit", "A separate backlog item"],
+      constraints, steps: [
+        { id: "habit", capabilityId: "tasks.create", input: { title: readingTitle, type: "WEEKLY", allocatedDuration: 25, repeatDays: "1,2,3,4,5", tier: "S", category: "HEALTH" }, dependsOn: [] },
+        { id: "backlog", capabilityId: "tasks.create", input: { title: backlogTitle, type: "BACKLOG", tier: "A", category: "DEV" }, dependsOn: [] },
+      ] };
+    return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
+      { id: "compound-plan-1", type: "function", function: { name: "execute_workflow_plan", arguments: JSON.stringify(plan) } },
+    ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const response = await runAssistantTurn(user.id, `Create a 25-minute weekday reading habit called ${readingTitle}, and save ${backlogTitle} in my backlog`,
+      { screen: "overview", timeZone: "UTC", contextDomains: ["tasks"] }, [],
+      { apiKey: "synthetic-only", model: "synthetic-tool-model" }, undefined, randomUUID());
+    assert.equal(response.issue, undefined);
+    assert.equal(await db.task.count({ where: { userId: user.id, title: readingTitle, type: "WEEKLY", repeatDays: "1,2,3,4,5", allocatedDuration: 25 } }), 1);
+    assert.equal(await db.task.count({ where: { userId: user.id, title: backlogTitle, type: "BACKLOG" } }), 1);
+    const habit = await db.task.findFirstOrThrow({ where: { userId: user.id, title: readingTitle } });
+    const backlog = await db.task.findFirstOrThrow({ where: { userId: user.id, title: backlogTitle } });
+    assert.equal(habit.tier, "C"); assert.equal(habit.category, "LIFE");
+    assert.equal(backlog.tier, "C"); assert.equal(backlog.category, "LIFE");
+    assert.equal(response.toolResults.filter(item => ["create_task"].includes(item.tool)).length, 2);
   } finally { globalThis.fetch = realFetch; }
 
   const rejectedTitle = `skar-provider-invalid-${randomUUID().slice(0, 8)}`;
