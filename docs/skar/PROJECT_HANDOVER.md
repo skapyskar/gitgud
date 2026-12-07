@@ -28,6 +28,12 @@ The local startup guide now sources ignored `.env.local` and reuses `NEXTAUTH_SE
 
 The gap list is bounded to eight ranked items in the existing inventory. Only reminder inspection was implemented in this batch; provider reminder mutations, full Focus/audio parity, complete task/habit lifecycle, Fam administration, richer analytics/rewards, broader settings, and sync conflict repair remain partial/deferred.
 
+### Browser acceptance addendum — 2026-12-07
+
+An additional isolated browser run used a detached worktree at `b35fb79`, an isolated migrated database (`gitgud_ui_accept_20261207`), synthetic account/tasks and a provider-boundary fixture. The actual assistant UI and authenticated routes were used. A task priority request produced a search/update proposal; the visible approval control was clicked. Before approval the task remained tier A; afterward the database showed tier S and the lower-priority task remained tier C. The workflow ledger recorded completed search/update steps and an update receipt. This is synthetic-provider browser acceptance for one approval flow, not live intelligence.
+
+The attempted browser request to start Focus on the highest-priority task and pause music did not yield a Focus/music plan in the persisted trace. It instead left an unrelated task-update proposal awaiting approval, with no Focus/audio steps or receipts. It remained unapproved and did not change task state. This is a failed acceptance journey and a concrete routing/provider-fixture mismatch; do not describe it as a successful device handoff. Full sanitized trace and retest instructions are in [BROWSER_CAPABILITY_ACCEPTANCE.md](BROWSER_CAPABILITY_ACCEPTANCE.md). The temporary browser server exited; the existing port-3000 app and database were left untouched. Physical Android and live-model outcomes remain unverified.
+
 ### Verification boundaries
 
 - Reminder chat integration: synthetic provider, authenticated test fixture, disposable PostgreSQL; executed and persisted-state asserted.
