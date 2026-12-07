@@ -32,12 +32,26 @@ async function rejectTimetableConflicts(tx: Prisma.TransactionClient, userId: st
   }
 }
 
-async function completeApprovalStep(tx: Prisma.TransactionClient, workflowId: string | null, receiptId: string) {
-  if (!workflowId) return;
-  const changed = await tx.assistantWorkflowStep.updateMany({ where: { workflowId, receiptId, state: "WAITING_APPROVAL" },
+async function completeApprovalStep(tx: Prisma.TransactionClient, workflowId: string | null, receiptId: string, appliedCount: number) {
+  if (!workflowId) return { resumable: false };
+  const pending = await tx.assistantWorkflowStep.findFirst({ where: { workflowId, receiptId, state: "WAITING_APPROVAL" }, select: { id: true } });
+  if (!pending) return { resumable: false };
+  const started = await tx.assistantWorkflowEvent.findFirst({ where: { workflowId, code: "workflow_step_started",
+    detailsJson: { path: ["stepId"], equals: pending.id } }, select: { detailsJson: true } });
+  const startedDetails = started?.detailsJson as Record<string, unknown> | null;
+  const planStepId = typeof startedDetails?.planStepId === "string" ? startedDetails.planStepId : undefined;
+  const changed = await tx.assistantWorkflowStep.updateMany({ where: { id: pending.id, workflowId, state: "WAITING_APPROVAL" },
     data: { state: "COMPLETED", completedAt: new Date(), errorCode: null } });
-  if (changed.count) await tx.assistantWorkflowEvent.create({ data: { workflowId, state: "COMPLETED",
-    code: "workflow_approval_step_committed", detailsJson: { receiptId } } });
+  if (!changed.count) return { resumable: false };
+  await tx.assistantWorkflowEvent.create({ data: { workflowId, state: "COMPLETED",
+    code: "workflow_approval_step_committed", detailsJson: { receiptId, result: { appliedCount }, ...(planStepId && { planStepId }) } } });
+  if (!planStepId) return { resumable: false };
+  const saved = await tx.assistantWorkflowEvent.findFirst({ where: { workflowId, code: "workflow_plan_validated" }, orderBy: { createdAt: "desc" }, select: { detailsJson: true } });
+  const details = saved?.detailsJson as Record<string, unknown> | null;
+  const plan = details?.plan as { steps?: Array<{ id?: string }> } | undefined;
+  const doneEvents = await tx.assistantWorkflowEvent.findMany({ where: { workflowId, code: { in: ["workflow_step_finished", "workflow_approval_step_committed"] } }, select: { detailsJson: true } });
+  const done = new Set(doneEvents.flatMap(event => { const d = event.detailsJson as Record<string, unknown> | null; return typeof d?.planStepId === "string" ? [d.planStepId] : []; }));
+  return { resumable: Array.isArray(plan?.steps) && plan.steps.some(step => typeof step.id === "string" && !done.has(step.id)) };
 }
 
 async function validateChanges(tx: Prisma.TransactionClient, userId: string, changes: Change[], schedule?: Proposal["schedule"]) {
@@ -157,8 +171,9 @@ export function approveChanges(userId: string, approvalId: string) {
       await tx.assistantActionLog.update({ where: { id: row.id }, data: { toolName: "approved_timetable",
         resultJson: { appliedCount: created.length },
         undoJson: { operation: "DELETE_TIMETABLE", tasks: created.map(({ id, version }) => ({ id, version })) } } });
-      await completeApprovalStep(tx, row.workflowId, row.id);
-      if (row.workflowId) await transitionAssistantWorkflowTx(tx, userId, row.workflowId, "COMMITTED", "approval_committed", { appliedCount: tasks.length });
+      const continuation = await completeApprovalStep(tx, row.workflowId, row.id, tasks.length);
+      if (row.workflowId) await transitionAssistantWorkflowTx(tx, userId, row.workflowId,
+        continuation.resumable ? "AUTHORIZED" : "COMMITTED", continuation.resumable ? "approval_authorized_continuation" : "approval_committed", { appliedCount: tasks.length });
       return { appliedCount: tasks.length };
     }
     const proposal = row.argsJson as unknown as Proposal;
@@ -219,8 +234,9 @@ export function approveChanges(userId: string, approvalId: string) {
       ? { operation: "UPDATE_TASKS", tasks: batchUndo } : undefined;
     await tx.assistantActionLog.update({ where: { id: row.id }, data: { undone: false, toolName: "approved",
       resultJson: { appliedCount: current.length }, ...(undoJson && { undoJson: JSON.parse(JSON.stringify(undoJson)) as Prisma.InputJsonValue }) } });
-    await completeApprovalStep(tx, row.workflowId, row.id);
-    if (row.workflowId) await transitionAssistantWorkflowTx(tx, userId, row.workflowId, "COMMITTED", "approval_committed", { appliedCount: current.length });
+    const continuation = await completeApprovalStep(tx, row.workflowId, row.id, current.length);
+    if (row.workflowId) await transitionAssistantWorkflowTx(tx, userId, row.workflowId,
+      continuation.resumable ? "AUTHORIZED" : "COMMITTED", continuation.resumable ? "approval_authorized_continuation" : "approval_committed", { appliedCount: current.length });
     return { appliedCount: current.length };
   }, undefined, 20_000);
 }

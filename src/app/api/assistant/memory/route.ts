@@ -98,6 +98,8 @@ export async function PUT(req: Request) {
   if (!validated.valid) return json({ error: validated.error }, 400);
   const scope = typeof parsed.body.scope === "string" && ["general", "schedule", "focus", "communication"].includes(parsed.body.scope) ? parsed.body.scope : "general";
   try {
+    const settings = await prisma.assistantSettings.findUnique({ where: { userId }, select: { memoryEnabled: true } });
+    if (!settings?.memoryEnabled) return json({ error: "Skar memory is off, so I did not update the preference." }, 409);
     const result = await prisma.assistantMemory.updateMany({ where: { id: parsed.body.id, userId, kind: "preference" }, data: { content: validated.content, scope } });
     if (!result.count) return json({ error: "That preference no longer exists." }, 404);
     const memory = await prisma.assistantMemory.findFirst({ where: { id: parsed.body.id, userId }, select: { id: true, content: true, scope: true, createdAt: true, updatedAt: true } });

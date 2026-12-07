@@ -18,7 +18,7 @@ import type { AssistantContextDomain } from "./contextPolicy";
 import { capabilityAvailableInContext, normalizeCapabilityArguments, registerAssistantCapabilities, validateCapabilityInput, validateTaskScheduleArguments } from "./capabilityRegistry";
 import { assistantOperationFingerprint } from "./operationReceipt";
 import { expandWeeklyAvailability, type WeeklyAvailabilityProfile } from "./weeklyAvailability";
-import { buildTaskSearchQuery, type TaskSearchFilters } from "./taskSearch";
+import { buildTaskSearchQuery, localCalendarDateStart, type TaskSearchFilters } from "./taskSearch";
 import { normalizeRoutineName, routineCapabilities, routinePreview, validateAssistantRoutine } from "./routinePolicy";
 import { normalizeUsername, validateUsername } from "../username";
 import { bulkMoveSelection, nextLocalDateStart, shiftTimedTaskToDate } from "./bulkTaskMove";
@@ -59,7 +59,7 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
     parameters: { type: "object", required: ["name", "steps"], properties: {
       name: { type: "string", minLength: 2, maxLength: 50 },
       steps: { type: "array", minItems: 1, maxItems: 8, items: {
-        type: "object", required: ["capabilityId", "input"], properties: {
+        type: "object", additionalProperties: false, required: ["capabilityId", "input"], properties: {
           capabilityId: { type: "string", enum: ["context.application.read", "productivity.history.read", "tasks.create", "tasks.priority.resolve", "focus.start", "audio.music.control", "focus.break-reminder"] },
           input: { type: "object", properties: {
             days: { type: "integer", minimum: 1, maximum: 30 },
@@ -425,7 +425,7 @@ export async function executeAssistantTool(
       return { ok: true, result: await proposeTimetable(userId, args.items, { operationId, requestId, workflowId, toolName, arguments: args }) };
     case "get_scene": {
       const domains = new Set(scene.contextDomains ?? []);
-      const today = dayStart();
+      const today = localCalendarDateStart(new Date(scene.activeDate ?? Date.now()), scene.timeZone ?? "UTC");
       const around = new Date(scene.activeDate ?? today);
       const windowStart = Number.isFinite(+around) ? new Date(+around - 86_400_000) : today;
       const windowEnd = new Date(+windowStart + 15 * 86_400_000);
@@ -480,7 +480,7 @@ export async function executeAssistantTool(
       }
       const referenceDate = scene.activeDate && Number.isFinite(Date.parse(scene.activeDate))
         ? new Date(scene.activeDate) : new Date();
-      const query = buildTaskSearchQuery(userId, args as TaskSearchFilters, referenceDate);
+      const query = buildTaskSearchQuery(userId, args as TaskSearchFilters, referenceDate, scene.timeZone ?? "UTC");
       const matches = await prisma.task.findMany({
         where: query.where as Prisma.TaskWhereInput,
         orderBy: query.orderBy as Prisma.TaskOrderByWithRelationInput[],
@@ -531,7 +531,7 @@ export async function executeAssistantTool(
       if (signal?.aborted) return { ok: false, result: { error: "Request cancelled before the task was created" } };
       const created = await executeLoggedMutation(userId, toolName, args, async tx => {
         const task = await createTaskForUser(userId, {
-          ...input, type, ...(type === "DAILY" && !input.scheduledDate && { scheduledDate: dayStart() }),
+          ...input, type, ...(type === "DAILY" && !input.scheduledDate && { scheduledDate: localCalendarDateStart(new Date(scene.activeDate ?? Date.now()), scene.timeZone ?? "UTC") }),
         }, tx);
         return { result: task, undoJson: { operation: "DELETE_TASK", taskId: task.id } };
       }, operationId, requestId, workflowId);

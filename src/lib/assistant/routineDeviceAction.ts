@@ -19,7 +19,7 @@ export function parseRoutineDeviceAction(value: unknown): RoutineDeviceAction | 
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const action = value as Record<string, unknown>;
   if (typeof action.actionId !== "string" || !UUID.test(action.actionId) ||
-      typeof action.operationId !== "string" || !/^routine_[a-zA-Z0-9_-]{8,100}$/.test(action.operationId) ||
+      typeof action.operationId !== "string" || !(/^[a-f0-9]{64}$/i.test(action.operationId) || /^routine_[a-zA-Z0-9_-]{8,100}$/.test(action.operationId)) ||
       !Number.isSafeInteger(action.ordinal) || Number(action.ordinal) < 1 ||
       (action.capabilityId !== "focus.start" && action.capabilityId !== "audio.music.control" && action.capabilityId !== "focus.break-reminder") ||
       !action.input || typeof action.input !== "object" || Array.isArray(action.input)) return null;

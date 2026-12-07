@@ -17,6 +17,7 @@ registerHooks({
 const { assistantWorkflowFingerprint, canTransitionAssistantWorkflow, classifyAssistantWorkflowOutcome } =
   await import("../src/lib/assistant/workflowPolicy.ts");
 const { assistantCancellationOutcome } = await import("../src/lib/assistant/cancellation.ts");
+const { canResumeRoutineRun, routineResumeBlocker } = await import("../src/lib/assistant/routineRecovery.ts");
 const { registerAssistantCapabilities } = await import("../src/lib/assistant/capabilityRegistry.ts");
 const { routineCapabilities } = await import("../src/lib/assistant/routinePolicy.ts");
 const { executeValidatedWorkflowPlan, validateWorkflowPlan, workflowPlanFingerprint } = await import("../src/lib/assistant/workflowPlan.ts");
@@ -62,6 +63,25 @@ test("validated typed plans resolve declared dependencies across server and devi
   assert.equal(outcome.status, "COMPLETED");
   assert.deepEqual(calls.map(call => call.target), ["server", "server", "device"]);
   assert.equal(calls[1].args.taskId, "task-123");
+});
+
+test("resuming a plan skips completed effects and restores their results for dependent steps", async () => {
+  const candidate = { version: 1, constraints: planConstraints, steps: [
+    { id: "search", capabilityId: "tasks.search", dependsOn: [], input: { query: "notes" } },
+    { id: "edit", capabilityId: "tasks.update", dependsOn: ["search"], input: {
+      taskId: { $result: { stepId: "search", path: "tasks.0.id" } }, tier: "S",
+    } },
+  ] };
+  const checked = validateWorkflowPlan(candidate, planCapabilities);
+  assert.equal(checked.valid, true);
+  const calls = [];
+  const resumed = await executeValidatedWorkflowPlan({ plan: checked.plan, completedStepIds: ["search"],
+    initialResults: { search: { tasks: [{ id: "task-from-prior-result", title: "Notes" }] } },
+    execute: async (_step, args) => { calls.push(args); return { ok: true, result: { saved: true } }; },
+  });
+  assert.equal(resumed.status, "COMPLETED");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].taskId, "task-from-prior-result");
 });
 
 test("plan validation rejects cycles, undeclared result references, unavailable capabilities and denied authorization", () => {
@@ -141,11 +161,20 @@ test("workflow transition policy allows review, commit and recovery but rejects 
   assert.equal(canTransitionAssistantWorkflow("CANCEL_REQUESTED", "CANCELLED"), true);
   assert.equal(canTransitionAssistantWorkflow("OUTCOME_UNKNOWN", "CANCEL_REQUESTED"), true);
   assert.equal(canTransitionAssistantWorkflow("AWAITING_APPROVAL", "COMMITTED"), true);
+  assert.equal(canTransitionAssistantWorkflow("AWAITING_APPROVAL", "CANCELLED"), true);
   assert.equal(canTransitionAssistantWorkflow("OUTCOME_UNKNOWN", "AWAITING_APPROVAL"), true);
   assert.equal(canTransitionAssistantWorkflow("PARTIALLY_COMMITTED", "EXECUTING"), true);
   assert.equal(canTransitionAssistantWorkflow("FAILED", "EXECUTING"), true);
   assert.equal(canTransitionAssistantWorkflow("COMPLETED", "EXECUTING"), false);
   assert.equal(canTransitionAssistantWorkflow("made-up", "COMMITTED"), false);
+});
+
+test("routine continuation requires current version and a fully resolved approval step", () => {
+  assert.equal(canResumeRoutineRun("AWAITING_APPROVAL", 3, 3), true);
+  assert.equal(canResumeRoutineRun("AWAITING_APPROVAL", 2, 3), false);
+  assert.equal(canResumeRoutineRun("COMPLETED", 3, 3), false);
+  assert.match(routineResumeBlocker([{ state: "WAITING_APPROVAL", hasReceipt: true }]), /Approve or reject/);
+  assert.equal(routineResumeBlocker([{ state: "COMPLETED", hasReceipt: true }, { state: "FAILED", hasReceipt: false }]), null);
 });
 
 test("workflow outcome distinguishes proposals, commits, partial results and unknown outcomes", () => {
@@ -162,6 +191,8 @@ test("workflow outcome distinguishes proposals, commits, partial results and unk
   assert.deepEqual(partial.summary.approvalIds, ["approve-2"]);
 
   assert.equal(classifyAssistantWorkflowOutcome({ toolResults: [{ tool: "complete_task", ok: true }] }).state, "COMMITTED");
+  assert.equal(classifyAssistantWorkflowOutcome({ toolResults: [{ tool: "focus.start", ok: true,
+    result: { pendingDeviceAction: { actionId: "pending" } } }] }).state, "WAITING_DEVICE");
   assert.equal(classifyAssistantWorkflowOutcome({ issue: "outcome-unknown" }).state, "OUTCOME_UNKNOWN");
   assert.equal(classifyAssistantWorkflowOutcome({ toolResults: [{ tool: "create_task", ok: false }] }).state, "FAILED");
 });

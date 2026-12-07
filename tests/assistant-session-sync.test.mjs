@@ -32,6 +32,20 @@ test("assistant session sync validates and minimizes the stored transcript shape
     "A chat message exceeds its limits.");
 });
 
+test("assistant session sync preserves pending routine drafts, approval cards and resumable run identity", () => {
+  const message = { role: "assistant", text: "Review this routine", workflowId: "workflow-123", workflowStatus: "AWAITING_APPROVAL",
+    approvals: [{ approvalId: "approval-123", changes: [{ kind: "update", title: "Study", input: { tier: "S" } }] }],
+    routineDraft: { name: "Focus block", steps: [{ capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" } }],
+      preview: [{ order: 1, description: "Start Focus", risk: "low", policy: "direct", input: { minutes: 25 } }] },
+    routineRun: { id: "routine-123", name: "Focus block", version: 3, requestId: "request-123", runId: "run-123",
+      status: "PARTIALLY_COMMITTED", preview: [{ order: 1, description: "Start Focus", risk: "low", policy: "direct", input: {} }] } };
+  const result = normalizeAssistantSessions([{ ...session("session-0001", 1), messages: [message] }]);
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.sessions[0].messages[0].approvals, message.approvals);
+  assert.deepEqual(result.sessions[0].messages[0].routineDraft, message.routineDraft);
+  assert.deepEqual(result.sessions[0].messages[0].routineRun, message.routineRun);
+});
+
 test("assistant session sync rejects duplicate IDs, oversized turns and oversized payloads", () => {
   assert.match(normalizeAssistantSessions([session("session-0001", 1), session("session-0001", 2)]).error, /malformed/);
   assert.match(normalizeAssistantSessions([{ ...session("session-0001", 1), messages: Array(201).fill({ role: "user", text: "x" }) }]).error, /limits/);

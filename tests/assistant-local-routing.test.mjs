@@ -21,6 +21,10 @@ const route = (text, options = {}) => localCommandRoute(text, parseLocalCommand(
 
 test("complete single-action commands stay on the offline fast path", () => {
   assert.equal(route("show my backlog").route, "local");
+  for (const text of ["what's in my backlog", "what is in the backlog", "what do I have in my backlog", "show me what's in my backlog"]) {
+    assert.deepEqual(parseLocalCommand(text), { kind: "list", list: "backlog" }, text);
+    assert.equal(route(text).route, "local", text);
+  }
   assert.equal(route("add a task called revise OS to my backlog").route, "local");
   assert.equal(route("create a habit called reading every Monday and Wednesday").route, "local");
 });

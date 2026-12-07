@@ -26,7 +26,11 @@ function canonical(value: unknown): unknown {
 
 /** Stable approval identity for the whole immutable plan, including version, constraints, dependencies, and arguments. */
 export function workflowPlanFingerprint(plan: WorkflowPlan): string {
-  return createHash("sha256").update(JSON.stringify(canonical(plan))).digest("hex");
+  // Validated plans carry an internal capability descriptor on each step; it is
+  // intentionally not part of the persisted/public plan identity.
+  const identity = { version: plan.version, objective: plan.objective, userConstraints: plan.userConstraints,
+    constraints: plan.constraints, steps: plan.steps.map(({ id, capabilityId, input, dependsOn }) => ({ id, capabilityId, input, dependsOn })) };
+  return createHash("sha256").update(JSON.stringify(canonical(identity))).digest("hex");
 }
 
 function reference(value: unknown): WorkflowResultReference | null {
@@ -179,10 +183,17 @@ export async function executeValidatedWorkflowPlan(input: {
     ok: boolean; result: unknown; outcomeUnknown?: boolean; pause?: "WAITING_DEVICE" | "WAITING_APPROVAL";
   }>;
   signal?: AbortSignal;
+  initialResults?: Record<string, unknown>;
+  completedStepIds?: string[];
 }) {
-  const results = new Map<string, unknown>();
+  const results = new Map<string, unknown>(Object.entries(input.initialResults ?? {}));
+  const completedStepIds = new Set(input.completedStepIds ?? []);
   const outcomes: Array<{ stepId: string; capabilityId: string; status: "COMPLETED" | "FAILED" | "OUTCOME_UNKNOWN" | "CANCELLED" | "WAITING_DEVICE" | "WAITING_APPROVAL"; result?: unknown }> = [];
   for (const step of input.plan.steps) {
+    if (completedStepIds.has(step.id)) {
+      outcomes.push({ stepId: step.id, capabilityId: step.capabilityId, status: "COMPLETED", result: results.get(step.id) });
+      continue;
+    }
     if (input.signal?.aborted) { outcomes.push({ stepId: step.id, capabilityId: step.capabilityId, status: "CANCELLED" }); break; }
     try {
       const args = resolveReferences(step.input, results);

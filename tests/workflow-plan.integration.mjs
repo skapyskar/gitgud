@@ -8,12 +8,16 @@ import { PrismaPg } from "@prisma/adapter-pg";
 const url = new URL(process.env.GITGUD_TEST_DATABASE_URL ?? "");
 assert.ok(["127.0.0.1", "localhost"].includes(url.hostname) && url.pathname === "/gitgud_test",
   "Integration test requires the disposable local gitgud_test database.");
-const jiti = createJiti(import.meta.url, { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } });
+const jiti = createJiti(import.meta.url, { alias: {
+  "@": fileURLToPath(new URL("../src", import.meta.url)),
+  "@/lib/api": fileURLToPath(new URL("./fixtures/routine-auth.ts", import.meta.url)),
+} });
 const { PrismaClient } = await jiti.import("../prisma/generated/client.ts");
 const pool = new Pool({ connectionString: url.href });
 const db = new PrismaClient({ adapter: new PrismaPg(pool) });
 globalThis.prisma = db;
 const user = await db.user.create({ data: { email: `${randomUUID()}@example.invalid` } });
+globalThis.routineTestUser = user;
 try {
   const { ASSISTANT_CAPABILITIES, executeAssistantTool } = await jiti.import("../src/lib/assistant/tools.ts");
   const { createTaskForUser } = await jiti.import("../src/lib/services/taskService.ts");
@@ -72,6 +76,9 @@ try {
   const { runAssistantTurn } = await jiti.import("../src/lib/assistant/provider.ts");
   const { beginAssistantWorkflow, transitionAssistantWorkflow, classifyAssistantWorkflowOutcome } = await jiti.import("../src/lib/assistant/workflow.ts");
   const { approveChanges, invalidatePendingApproval } = await jiti.import("../src/lib/assistant/approval.ts");
+  const { resumeApprovedAssistantWorkflow } = await jiti.import("../src/lib/assistant/workflowResume.ts");
+  const { workflowPlanFingerprint, validateWorkflowPlan: validateSavedPlan } = await jiti.import("../src/lib/assistant/workflowPlan.ts");
+  const { POST: postDeviceReceipt } = await jiti.import("../src/app/api/assistant/workflow/device/route.ts");
   const validBatchTitle = `skar-provider-batch-${randomUUID().slice(0, 8)}`;
   const realFetch = globalThis.fetch;
   let fetchIndex = 0;
@@ -95,6 +102,94 @@ try {
       "Production provider dispatch persisted its direct task action through the shared plan executor.");
   } finally { globalThis.fetch = realFetch; }
 
+  const topPriority = await createTaskForUser(user.id, { title: `skar-oneoff-top-${randomUUID().slice(0, 6)}`, type: "BACKLOG", tier: "S" });
+  await createTaskForUser(user.id, { title: `skar-oneoff-lower-${randomUUID().slice(0, 6)}`, type: "BACKLOG", tier: "C" });
+  const oneOffRequestId = randomUUID();
+  const oneOffMessage = "Find my highest-priority task, start a 25-minute Focus session linked to it, then pause music.";
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const planner = body.tools.find(tool => tool.function.name === "execute_workflow_plan");
+    assert.ok(planner.function.parameters.properties.steps.items.properties.capabilityId.enum.includes("tasks.priority.resolve"));
+    assert.ok(planner.function.parameters.properties.steps.items.properties.capabilityId.enum.includes("focus.start"));
+    assert.ok(planner.function.parameters.properties.steps.items.properties.capabilityId.enum.includes("audio.music.control"));
+    const plan = { version: 1, objective: "Focus on the highest-priority task and pause music",
+      userConstraints: ["Use the actual highest-priority task", "Pause music after Focus begins"], constraints,
+      steps: [
+        { id: "resolve", capabilityId: "tasks.priority.resolve", input: {}, dependsOn: [] },
+        { id: "focus", capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none",
+          taskId: { $result: { stepId: "resolve", path: "task.id" } },
+          taskTitle: { $result: { stepId: "resolve", path: "task.title" } } }, dependsOn: ["resolve"] },
+        { id: "pause", capabilityId: "audio.music.control", input: { action: "pause" }, dependsOn: ["focus"] },
+      ] };
+    return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
+      { id: "oneoff-plan", type: "function", function: { name: "execute_workflow_plan", arguments: JSON.stringify(plan) } },
+    ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const workflow = await beginAssistantWorkflow({ userId: user.id, requestId: oneOffRequestId,
+      message: oneOffMessage, history: [], scene: { screen: "assistant", timeZone: "UTC", contextDomains: ["tasks"] } });
+    await transitionAssistantWorkflow(user.id, workflow.workflow.id, "EXECUTING", "integration_oneoff_started");
+    const response = await runAssistantTurn(user.id, oneOffMessage,
+      { screen: "assistant", timeZone: "UTC", contextDomains: ["tasks"] }, [],
+      { apiKey: "synthetic-only", model: "synthetic-tool-model" }, undefined, oneOffRequestId, [], workflow.workflow.id);
+    assert.equal(response.issue, "device-action-pending", JSON.stringify({ reply: response.reply, toolResults: response.toolResults }));
+    assert.deepEqual(response.toolResults.filter(item => item.tool !== "get_scene").map(item => item.tool), ["resolve_priority_task", "start_focus_session"]);
+    const savedPlanEvent = await db.assistantWorkflowEvent.findFirstOrThrow({ where: { workflowId: workflow.workflow.id,
+      code: "workflow_plan_validated" }, orderBy: { createdAt: "desc" } });
+    const savedDetails = savedPlanEvent.detailsJson;
+    const savedValidation = validateSavedPlan(savedDetails.plan, [...ASSISTANT_CAPABILITIES, ...routineCapabilities(ASSISTANT_CAPABILITIES).filter(item => item.target === "device" || item.id === "tasks.priority.resolve")]);
+    assert.equal(savedValidation.valid, true, savedValidation.valid ? undefined : savedValidation.error);
+    assert.equal(workflowPlanFingerprint(savedValidation.plan), savedDetails.fingerprint, JSON.stringify({ stored: savedDetails.fingerprint,
+      calculated: workflowPlanFingerprint(savedValidation.plan), scene: savedDetails.scene }));
+    const pending = response.toolResults.find(item => item.tool === "start_focus_session")?.result?.pendingDeviceAction;
+    assert.equal(pending.input.taskId, topPriority.id, "The linked Focus action uses the actual top-tier task ID.");
+    assert.equal(pending.input.taskTitle, topPriority.title);
+    const outcome = classifyAssistantWorkflowOutcome(response);
+    assert.equal(outcome.state, "WAITING_DEVICE");
+    await transitionAssistantWorkflow(user.id, workflow.workflow.id, outcome.state, "integration_oneoff_waiting_device");
+    const invokeDevice = (body, account = user.id) => postDeviceReceipt(new Request("http://localhost/api/assistant/workflow/device", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-GitGud-Account": account }, body: JSON.stringify(body),
+    }));
+    assert.equal((await invokeDevice({ requestId: oneOffRequestId, claimAction: { actionId: pending.actionId, token: randomUUID() } }, "other-user")).status, 403);
+    let action = pending;
+    let status = "WAITING_DEVICE";
+    const seen = [];
+    while (status === "WAITING_DEVICE" && seen.length < 2) {
+      const token = randomUUID();
+      const claimResponse = await invokeDevice({ requestId: oneOffRequestId, claimAction: { actionId: action.actionId, token } });
+      assert.equal(claimResponse.status, 200, JSON.stringify(await claimResponse.clone().json()));
+      const claim = await claimResponse.json();
+      assert.equal(claim.status, "CLAIMED");
+      const receipt = { actionId: action.actionId, ordinal: action.ordinal, success: true,
+        message: action.capabilityId === "focus.start" ? "Focus session started." : "Paused the music." };
+      const receiptResponse = await invokeDevice({ requestId: oneOffRequestId, deviceReceipt: receipt, claimToken: token });
+      assert.equal(receiptResponse.status, 200);
+      const result = await receiptResponse.json();
+      if (seen.length === 0) {
+        const replay = await invokeDevice({ requestId: oneOffRequestId, deviceReceipt: receipt, claimToken: token });
+        assert.equal(replay.status, 200);
+        assert.equal((await replay.json()).duplicate, true, "An exact device receipt retry is acknowledged without replaying its effect.");
+        const altered = await invokeDevice({ requestId: oneOffRequestId,
+          deviceReceipt: { ...receipt, message: "A different outcome." }, claimToken: token });
+        assert.equal(altered.status, 409, "A conflicting receipt cannot replace the recorded outcome.");
+      }
+      status = result.status;
+      seen.push(action.capabilityId);
+      action = result.pendingAction;
+    }
+    assert.equal(status, "COMMITTED");
+    assert.deepEqual(seen, ["focus.start", "audio.music.control"]);
+    const deviceWorkflow = await db.assistantWorkflow.findUniqueOrThrow({ where: { id: workflow.workflow.id } });
+    assert.equal(deviceWorkflow.status, "COMMITTED");
+    const completedSteps = await db.assistantWorkflowStep.findMany({ where: { workflowId: workflow.workflow.id },
+      orderBy: { ordinal: "asc" }, select: { capabilityId: true, state: true, receiptId: true } });
+    assert.deepEqual(completedSteps.map(step => [step.capabilityId, step.state]), [
+      ["tasks.priority.resolve", "COMPLETED"], ["focus.start", "COMPLETED"], ["audio.music.control", "COMPLETED"],
+    ]);
+    assert.ok(completedSteps.slice(1).every(step => step.receiptId), "Both device steps have durable receipts.");
+    assert.equal(await db.assistantActionLog.count({ where: { userId: user.id, workflowId: workflow.workflow.id, toolName: { startsWith: "assistant_device_" } } }), 2);
+  } finally { globalThis.fetch = realFetch; }
+
   const targetTitle = `skar-provider-resolve-${randomUUID().slice(0, 8)}`;
   const targetTask = await createTaskForUser(user.id, { title: targetTitle, type: "BACKLOG", tier: "C", category: "LIFE" });
   globalThis.fetch = async (_url, init) => {
@@ -105,6 +200,7 @@ try {
       constraints, steps: [
         { id: "resolve", capabilityId: "tasks.search", input: { query: targetTitle, list: "all", status: "open" }, dependsOn: [] },
         { id: "priority", capabilityId: "tasks.update", input: { taskId: { $result: { stepId: "resolve", path: "tasks.0.id" } }, tier: "S" }, dependsOn: ["resolve"] },
+        { id: "followup", capabilityId: "tasks.create", input: { title: `follow-up for ${targetTitle}`, type: "BACKLOG" }, dependsOn: ["priority"] },
       ] };
     return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
       { id: "typed-plan-1", type: "function", function: { name: "execute_workflow_plan", arguments: JSON.stringify(plan) } },
@@ -131,12 +227,23 @@ try {
       code: "workflow_step_started" }, orderBy: { createdAt: "desc" } });
     assert.equal(planEvent.detailsJson.planVersion, 1);
     assert.match(planEvent.detailsJson.planFingerprint, /^[a-f0-9]{64}$/);
+    assert.equal(planEvent.detailsJson.planStepId, "priority");
+    assert.equal(await db.task.count({ where: { userId: user.id, title: { startsWith: `follow-up for ${targetTitle}` } } }), 0,
+      "The dependent action remains pending until the user approves the update.");
     const outcome = classifyAssistantWorkflowOutcome(response);
     assert.equal(outcome.state, "AWAITING_APPROVAL");
     assert.equal(await transitionAssistantWorkflow(user.id, workflow.workflow.id, outcome.state, "integration_preview"), true);
     assert.equal((await approveChanges(user.id, proposal.result.approvalId)).appliedCount, 1);
     const approved = await db.task.findUniqueOrThrow({ where: { id: targetTask.id } });
     assert.equal(approved.tier, "S", "Approval applied the proposed priority to the search-resolved task.");
+    assert.equal((await db.assistantWorkflow.findUniqueOrThrow({ where: { id: workflow.workflow.id } })).status, "AUTHORIZED");
+    const continuation = await resumeApprovedAssistantWorkflow(user.id, workflow.workflow.id);
+    assert.equal(continuation.resumed, true);
+    assert.equal(continuation.status, "COMMITTED");
+    assert.equal(await db.task.count({ where: { userId: user.id, title: `follow-up for ${targetTitle}`, type: "BACKLOG" } }), 1,
+      "The dependent action executes once after approval and uses persisted plan state.");
+    assert.equal((await resumeApprovedAssistantWorkflow(user.id, workflow.workflow.id)).resumed, false,
+      "A duplicate continuation cannot replay completed steps.");
     assert.equal((await db.assistantWorkflow.findUniqueOrThrow({ where: { id: workflow.workflow.id } })).status, "COMMITTED");
 
     const staleTitle = `skar-provider-stale-${randomUUID().slice(0, 8)}`;

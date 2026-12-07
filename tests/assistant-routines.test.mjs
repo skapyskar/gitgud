@@ -17,9 +17,33 @@ registerHooks({
 const { registerAssistantCapabilities } = await import("../src/lib/assistant/capabilityRegistry.ts");
 const { draftAssistantRoutine, isRoutineCommandCollision, normalizeRoutineName, routineCapabilities, routinePreview, selectHighestPriorityTask, validateAssistantRoutine } =
   await import("../src/lib/assistant/routinePolicy.ts");
+const { parseRoutineDraftFollowUp } = await import("../src/lib/assistant/contextPolicy.ts");
 const { canResumeRoutineRun, canRetryRoutineStep, reconcileInterruptedRoutineStep, routineHasCommittedMutation, routineResumeBlocker } =
   await import("../src/lib/assistant/routineRecovery.ts");
 const { parseRoutineDeviceAction, validRoutineDeviceReceipt } = await import("../src/lib/assistant/routineDeviceAction.ts");
+
+test("routine draft follow-ups resolve conversational save, cancel and run without consuming unrelated requests", () => {
+  assert.equal(parseRoutineDraftFollowUp("Yes, save it", "Morning Focus"), "save");
+  assert.equal(parseRoutineDraftFollowUp("keep that routine", "Morning Focus"), "save");
+  assert.equal(parseRoutineDraftFollowUp("discard this draft", "Morning Focus"), "cancel");
+  assert.equal(parseRoutineDraftFollowUp("run it", "Morning Focus"), "run");
+  assert.equal(parseRoutineDraftFollowUp("start Morning Focus routine", "Morning Focus"), "run");
+  assert.equal(parseRoutineDraftFollowUp("show my backlog", "Morning Focus"), null);
+  assert.equal(parseRoutineDraftFollowUp("yes, what is in my backlog", "Morning Focus"), null);
+  assert.equal(parseRoutineDraftFollowUp("save my tasks", "Morning Focus"), null);
+});
+
+test("routine draft provider schema matches the strict stored step contract", () => {
+  const source = readFileSync(new URL("../src/lib/assistant/tools.ts", import.meta.url), "utf8");
+  const start = source.indexOf('name: "draft_routine"');
+  const end = source.indexOf('name: "', start + 6);
+  const draftSchema = source.slice(start, end < 0 ? undefined : end);
+  assert.match(draftSchema, /steps:\s*\{[^]*?items:\s*\{\s*type:\s*"object",\s*additionalProperties:\s*false,\s*required:\s*\["capabilityId",\s*"input"\]/);
+  assert.doesNotMatch(draftSchema, /items:\s*\{[^]*?properties:\s*\{\s*id\s*:/);
+  assert.equal(validateAssistantRoutine({ name: "Strict schema", steps: [
+    { id: "provider-only-id", capabilityId: "tasks.create", input: { title: "Read" } },
+  ] }, capabilities).valid, false);
+});
 
 test("device handoff rejects incomplete actions and malformed receipts", () => {
   const action = { actionId: "a7acb00d-babd-4f14-b529-4eed4f750601", operationId: "routine_abcdefghi_1", ordinal: 1,
@@ -164,9 +188,10 @@ test("conversational routine drafts are validated previews and reject collisions
   ] }, capabilities).error, /cannot run/);
 });
 
-test("routine recovery resumes only the same failed version and blocks uncertain or approved work", () => {
+test("routine recovery resumes the same safe version and blocks uncertain or still-unapproved work", () => {
   assert.equal(canResumeRoutineRun("FAILED", 2, 2), true);
   assert.equal(canResumeRoutineRun("PARTIALLY_COMMITTED", 2, 2), true);
+  assert.equal(canResumeRoutineRun("AWAITING_APPROVAL", 2, 2), true);
   assert.equal(canResumeRoutineRun("RUNNING", 2, 2), false);
   assert.equal(canResumeRoutineRun("FAILED", 1, 2), false);
   assert.equal(canRetryRoutineStep("FAILED", false), true);

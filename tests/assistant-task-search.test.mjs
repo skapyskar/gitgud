@@ -14,7 +14,8 @@ registerHooks({
   },
 });
 
-const { buildTaskSearchQuery } = await import("../src/lib/assistant/taskSearch.ts");
+const { buildTaskSearchQuery, localCalendarDateKey, localCalendarDateStart } = await import("../src/lib/assistant/taskSearch.ts");
+const { normalizeScheduledTaskTitle } = await import("../src/lib/assistant/taskTitleNormalization.ts");
 
 test("task search always scopes by account and bounded list/status filters", () => {
   const query = buildTaskSearchQuery("user-1", {
@@ -32,11 +33,8 @@ test("date filters use half-open local-day ranges and overdue excludes undated t
   const reference = new Date(2026, 11, 5, 16, 30);
   const today = buildTaskSearchQuery("u", { list: "today" }, reference);
   const range = today.where.scheduledDate;
-  assert.equal(range.gte.getFullYear(), 2026);
-  assert.equal(range.gte.getMonth(), 11);
-  assert.equal(range.gte.getDate(), 5);
-  assert.equal(range.gte.getHours(), 0);
-  assert.equal(range.lt.getDate(), 6);
+  assert.equal(range.gte.toISOString(), "2026-12-05T00:00:00.000Z");
+  assert.equal(range.lt.toISOString(), "2026-12-06T00:00:00.000Z");
   assert.equal(today.where.type, "DAILY");
   const overdue = buildTaskSearchQuery("u", { list: "overdue", status: "all" }, reference);
   assert.deepEqual(overdue.where.deadline, { lt: reference });
@@ -63,4 +61,28 @@ test("task search paging is deterministic and bounded", () => {
   assert.equal(second.skip, 7);
   assert.equal(second.take, 8);
   assert.equal(beyondBound.skip, 1000);
+});
+
+
+test("date-only task searches use the account calendar day across UTC midnight", () => {
+  const instant = new Date("2026-12-06T18:45:00.000Z"); // Dec 7 in Asia/Kolkata
+  assert.equal(localCalendarDateKey(instant, "Asia/Kolkata"), "2026-12-07");
+  assert.equal(localCalendarDateStart(instant, "Asia/Kolkata").toISOString(), "2026-12-07T00:00:00.000Z");
+  assert.equal(localCalendarDateStart(instant, "Asia/Kolkata", 1).toISOString(), "2026-12-08T00:00:00.000Z");
+  const today = buildTaskSearchQuery("u", { list: "today" }, instant, "Asia/Kolkata");
+  assert.equal(today.where.scheduledDate.gte.toISOString(), "2026-12-07T00:00:00.000Z");
+  assert.equal(today.where.scheduledDate.lt.toISOString(), "2026-12-08T00:00:00.000Z");
+});
+
+test("task title cleanup removes only suffixes represented by structured scheduling fields", () => {
+  assert.deepEqual(normalizeScheduledTaskTitle("create_task", { title: "Buy folders to my backlog", type: "BACKLOG" }),
+    { title: "Buy folders", type: "BACKLOG" });
+  assert.deepEqual(normalizeScheduledTaskTitle("create_task", { title: "Read notes for today", type: "DAILY", scheduledDate: "2026-12-07" }),
+    { title: "Read notes", type: "DAILY", scheduledDate: "2026-12-07" });
+  assert.deepEqual(normalizeScheduledTaskTitle("create_task", { title: "Read every weekday", type: "WEEKLY", repeatDays: "1,2,3,4,5" }),
+    { title: "Read", type: "WEEKLY", repeatDays: "1,2,3,4,5" });
+  assert.deepEqual(normalizeScheduledTaskTitle("create_task", { title: "Read every weekday", type: "DAILY" }),
+    { title: "Read every weekday", type: "DAILY" });
+  assert.deepEqual(normalizeScheduledTaskTitle("create_task", { title: "Write for today", type: "DAILY" }),
+    { title: "Write for today", type: "DAILY" });
 });

@@ -20,11 +20,26 @@ export interface TaskSearchQuery {
   skip: number;
 }
 
+/** Calendar date key in the user's IANA timezone (not the server timezone). */
+export function localCalendarDateKey(instant: Date, timeZone = "UTC") {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(instant);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+/** Canonical UTC-midnight representation used by date-only task fields. */
+export function localCalendarDateStart(instant: Date, timeZone = "UTC", offsetDays = 0) {
+  const key = localCalendarDateKey(instant, timeZone);
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + offsetDays));
+}
+
 /** Construct a user-scoped, bounded Prisma query for assistant task search. */
 export function buildTaskSearchQuery(
   userId: string,
   filters: TaskSearchFilters,
   referenceDate = new Date(),
+  timeZone = "UTC",
 ): TaskSearchQuery {
   const where: Record<string, unknown> = { userId };
   const clauses: Record<string, unknown>[] = [];
@@ -47,11 +62,8 @@ export function buildTaskSearchQuery(
   else if (list === "backlog") where.type = "BACKLOG";
   else if (list === "today" || list === "tomorrow") {
     where.type = "DAILY";
-    const start = new Date(referenceDate);
-    start.setHours(0, 0, 0, 0);
-    if (list === "tomorrow") start.setDate(start.getDate() + 1);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const start = localCalendarDateStart(referenceDate, timeZone, list === "tomorrow" ? 1 : 0);
+    const end = localCalendarDateStart(referenceDate, timeZone, list === "tomorrow" ? 2 : 1);
     where.scheduledDate = { gte: start, lt: end };
   } else if (list === "overdue") {
     where.deadline = { lt: referenceDate };

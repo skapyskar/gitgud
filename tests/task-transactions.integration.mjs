@@ -157,8 +157,14 @@ try {
     input: { taskId: cancelApprovalTarget.id, title: "Must not apply after cancellation" } }], undefined, undefined,
   { requestId: cancelApprovalRequestId, workflowId: cancelApprovalWorkflow.workflow.id, toolName: "update_task",
     arguments: { taskId: cancelApprovalTarget.id, title: "Must not apply after cancellation" } });
-  assert.equal((await requestAssistantWorkflowCancellation(user.id, cancelApprovalRequestId)).status, "CANCEL_REQUESTED");
-  await assert.rejects(approveWorkflowChanges(user.id, cancelApprovalProposal.approvalId), /cancelled or is no longer awaiting approval/);
+  const cancelApprovalStep = await beginAssistantWorkflowStep({ userId: user.id, workflowId: cancelApprovalWorkflow.workflow.id,
+    operationId: "cancel-approval-step", capabilityId: "tasks.update", arguments: { taskId: cancelApprovalTarget.id },
+    planVersion: 1, planFingerprint: "a".repeat(64), planStepId: "update" });
+  await db.assistantWorkflowStep.update({ where: { id: cancelApprovalStep.id }, data: { state: "WAITING_APPROVAL", receiptId: cancelApprovalProposal.approvalId } });
+  await transitionAssistantWorkflow(user.id, cancelApprovalWorkflow.workflow.id, "AWAITING_APPROVAL", "integration_preview");
+  assert.equal((await requestAssistantWorkflowCancellation(user.id, cancelApprovalRequestId)).status, "CANCELLED");
+  await assert.rejects(approveWorkflowChanges(user.id, cancelApprovalProposal.approvalId), /Approval unavailable or expired/);
+  assert.equal((await db.assistantWorkflowStep.findUniqueOrThrow({ where: { id: cancelApprovalStep.id } })).state, "CANCELLED");
   assert.equal((await db.task.findUniqueOrThrow({ where: { id: cancelApprovalTarget.id } })).title, "Keep original title");
 
   const raceRequestId = randomUUID();

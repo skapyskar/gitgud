@@ -69,6 +69,14 @@ export async function requestAssistantWorkflowCancellation(userId: string, reque
     const workflow = await tx.assistantWorkflow.findUnique({ where: { userId_requestId: { userId, requestId } },
       select: { id: true, status: true } });
     if (!workflow) return { found: false as const, status: null };
+    if (workflow.status === "AWAITING_APPROVAL") {
+      await tx.assistantActionLog.updateMany({ where: { userId, workflowId: workflow.id,
+        toolName: { in: ["pending_approval", "pending_timetable"] }, undone: false }, data: { undone: true } });
+      await tx.assistantWorkflowStep.updateMany({ where: { workflowId: workflow.id, state: "WAITING_APPROVAL" },
+        data: { state: "CANCELLED", errorCode: "user_cancelled", completedAt: new Date() } });
+      const cancelled = await transitionAssistantWorkflowTx(tx, userId, workflow.id, "CANCELLED", "approval_workflow_cancelled_by_user");
+      return { found: true as const, status: cancelled ? "CANCELLED" : workflow.status };
+    }
     const changed = await tx.assistantWorkflow.updateMany({
       where: { id: workflow.id, userId, status: { in: ["EXECUTING", "AUTHORIZED", "QUEUED_LOCALLY", "SYNCING", "OUTCOME_UNKNOWN"] } },
       data: { status: "CANCEL_REQUESTED", completedAt: null },
@@ -91,7 +99,7 @@ export async function transitionAssistantWorkflowByRequest(userId: string, reque
 
 export async function beginAssistantWorkflowStep(input: {
   userId: string; workflowId: string; operationId?: string; capabilityId: string; arguments: Record<string, unknown>;
-  planVersion?: number; planFingerprint?: string;
+  planVersion?: number; planFingerprint?: string; planStepId?: string;
 }) {
   if ((input.planVersion === undefined) !== (input.planFingerprint === undefined) ||
       (input.planVersion !== undefined && input.planVersion !== 1) ||
@@ -111,7 +119,8 @@ export async function beginAssistantWorkflowStep(input: {
     }, select: { id: true, ordinal: true } });
     await tx.assistantWorkflowEvent.create({ data: { workflowId: input.workflowId, state: "EXECUTING",
       code: "workflow_step_started", detailsJson: { stepId: step.id, ordinal: step.ordinal, capabilityId: input.capabilityId,
-        ...(input.planVersion !== undefined && { planVersion: input.planVersion, planFingerprint: input.planFingerprint }) } } });
+        ...(input.planVersion !== undefined && { planVersion: input.planVersion, planFingerprint: input.planFingerprint }),
+        ...(input.planStepId && { planStepId: input.planStepId }) } } });
     return step;
   });
 }
@@ -126,7 +135,7 @@ export async function claimAssistantDeviceStep(workflowId: string, operationId: 
 
 export async function finishAssistantWorkflowStep(input: {
   userId: string; workflowId: string; stepId: string; state: "COMPLETED" | "WAITING_APPROVAL" | "WAITING_DEVICE" | "FAILED" | "OUTCOME_UNKNOWN";
-  receiptId?: string; errorCode?: string;
+  receiptId?: string; errorCode?: string; result?: unknown; planStepId?: string;
 }) {
   return prisma.$transaction(async tx => {
     const workflow = await tx.assistantWorkflow.findFirst({ where: { id: input.workflowId, userId: input.userId }, select: { id: true } });
@@ -139,7 +148,9 @@ export async function finishAssistantWorkflowStep(input: {
       code: input.state === "OUTCOME_UNKNOWN" ? "workflow_step_outcome_unknown" : input.state === "WAITING_DEVICE"
         ? "workflow_step_waiting_device" : input.state === "WAITING_APPROVAL" ? "workflow_step_waiting_approval" : "workflow_step_finished",
       detailsJson: { stepId: input.stepId, ...(input.receiptId ? { receiptId: input.receiptId } : {}),
-        ...(input.errorCode ? { errorCode: input.errorCode } : {}) } } });
+        ...(input.errorCode ? { errorCode: input.errorCode } : {}),
+        ...(input.planStepId ? { planStepId: input.planStepId } : {}),
+        ...(input.result !== undefined ? { result: JSON.parse(JSON.stringify(input.result)) } : {}) } } });
     return true;
   });
 }
@@ -161,4 +172,48 @@ export async function retryFailedAssistantWorkflowStep(input: {
       code: "workflow_failed_step_resumed", detailsJson: { stepId: input.stepId, operationId: input.operationId } } });
     return true;
   });
+}
+
+
+/** Persist the exact validated provider plan and its minimal execution scene for safe continuation. */
+export async function saveAssistantWorkflowPlan(input: { userId: string; workflowId: string; planVersion: number; fingerprint: string; plan: unknown; scene: unknown }) {
+  if (input.planVersion !== 1 || !/^[a-f0-9]{64}$/.test(input.fingerprint)) throw new Error("Invalid workflow plan binding");
+  return prisma.$transaction(async tx => {
+    const workflow = await tx.assistantWorkflow.findFirst({ where: { id: input.workflowId, userId: input.userId }, select: { id: true, status: true } });
+    if (!workflow || !["EXECUTING", "VALIDATING"].includes(workflow.status)) throw new Error("Workflow is not accepting a plan");
+    const previous = await tx.assistantWorkflowEvent.findFirst({ where: { workflowId: input.workflowId, code: "workflow_plan_validated" }, orderBy: { createdAt: "desc" } });
+    if (previous) {
+      const details = previous.detailsJson as Record<string, unknown> | null;
+      if (details?.fingerprint !== input.fingerprint) throw new Error("A different plan is already bound to this workflow");
+      return false;
+    }
+    await tx.assistantWorkflowEvent.create({ data: { workflowId: input.workflowId, state: "VALIDATING", code: "workflow_plan_validated",
+      detailsJson: JSON.parse(JSON.stringify({ planVersion: input.planVersion, fingerprint: input.fingerprint, plan: input.plan, scene: input.scene })) } });
+    return true;
+  });
+}
+
+export async function getSavedAssistantWorkflowPlan(userId: string, workflowId: string) {
+  const [workflow, event, steps, events] = await Promise.all([
+    prisma.assistantWorkflow.findFirst({ where: { id: workflowId, userId }, select: { id: true, status: true, requestId: true } }),
+    prisma.assistantWorkflowEvent.findFirst({ where: { workflowId, code: "workflow_plan_validated" }, orderBy: { createdAt: "desc" }, select: { detailsJson: true } }),
+    prisma.assistantWorkflowStep.findMany({ where: { workflowId }, orderBy: { ordinal: "asc" }, select: { id: true, capabilityId: true, state: true, receiptId: true } }),
+    prisma.assistantWorkflowEvent.findMany({ where: { workflowId, code: { in: ["workflow_step_finished", "workflow_approval_step_committed"] } }, orderBy: { createdAt: "asc" }, select: { detailsJson: true } }),
+  ]);
+  const details = event?.detailsJson as Record<string, unknown> | null;
+  if (!workflow || !details || details.planVersion !== 1 || typeof details.fingerprint !== "string" || !details.plan || !details.scene) return null;
+  const results: Record<string, unknown> = {};
+  for (const entry of events) {
+    const item = entry.detailsJson as Record<string, unknown> | null;
+    if (typeof item?.planStepId === "string" && item.result !== undefined) results[item.planStepId] = item.result;
+  }
+  const completedStepIds = steps.flatMap(step => {
+    if (step.state !== "COMPLETED") return [];
+    const started = prisma.assistantWorkflowEvent.findFirst({ where: { workflowId, code: "workflow_step_started",
+      detailsJson: { path: ["stepId"], equals: step.id } }, select: { detailsJson: true } });
+    return [started];
+  });
+  const startedEvents = await Promise.all(completedStepIds);
+  const completed = startedEvents.flatMap(row => { const d = row?.detailsJson as Record<string, unknown> | null; return typeof d?.planStepId === "string" ? [d.planStepId] : []; });
+  return { workflow, plan: details.plan, scene: details.scene, fingerprint: details.fingerprint, results, completedStepIds: completed };
 }

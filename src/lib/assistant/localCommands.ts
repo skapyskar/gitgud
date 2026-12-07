@@ -236,6 +236,9 @@ export function parseLocalCommand(input: string): LocalCommand | null {
     const key = list[1].toLowerCase();
     return { kind: "list", list: key.includes("tomorrow") ? "tomorrow" : key.startsWith("overdue") ? "overdue" : key === "backlog" ? "backlog" : "all" };
   }
+  if (/^(?:what(?:['’]s| is) (?:in|on) (?:my|the) backlog|what do i have in (?:my|the) backlog|show me (?:what(?:['’]s| is) )?in (?:my|the) backlog)\??$/i.test(command)) {
+    return { kind: "list", list: "backlog" };
+  }
   const habit = command.match(/^(?:add|create|new|make) (?:a )?(?:(daily|weekly) )?habit (?:called |named )?(.+?)(?: (every|on) (.+))?$/i);
   if (habit) {
     const cadence = habit[1]?.toLowerCase();

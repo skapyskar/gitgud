@@ -1,8 +1,9 @@
-export type RecoverableRoutineStatus = "FAILED" | "PARTIALLY_COMMITTED";
+export type RecoverableRoutineStatus = "FAILED" | "PARTIALLY_COMMITTED" | "AWAITING_APPROVAL";
 export type RoutineStepRecoveryState = "RUNNING" | "COMPLETED" | "WAITING_APPROVAL" | "FAILED" | "OUTCOME_UNKNOWN";
 
 export function canResumeRoutineRun(status: string, expectedVersion: number, currentVersion: number) {
-  return (status === "FAILED" || status === "PARTIALLY_COMMITTED") && expectedVersion === currentVersion;
+  return (status === "FAILED" || status === "PARTIALLY_COMMITTED" || status === "AWAITING_APPROVAL") &&
+    expectedVersion === currentVersion;
 }
 
 export function routineResumeBlocker(steps: Array<{ state: string; hasReceipt: boolean }>): string | null {

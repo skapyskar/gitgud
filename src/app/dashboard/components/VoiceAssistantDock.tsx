@@ -8,7 +8,7 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Star, Trash2, Copy, ClipboardPaste, Share2, Mic, MicOff, Send, Sparkles, Volume2, X, Play, Paperclip } from "lucide-react";
 import { assistantCancellationOutcome } from "@/lib/assistant/cancellation";
 import { assistantRequestNeedsTaskState, flushTaskStateBeforeOnlinePlanning, taskSyncBlocksOnlinePlanning } from "@/lib/assistant/effectiveState";
-import { conversationContextDomains, routineDraftHistoryContent } from "@/lib/assistant/contextPolicy";
+import { conversationContextDomains, parseRoutineDraftFollowUp, routineDraftHistoryContent } from "@/lib/assistant/contextPolicy";
 import { isPreferenceManagementMutation, localCommandRoute } from "@/lib/assistant/localRoutingPolicy";
 import { parseAudioCommand } from "@/lib/assistant/audioCommands";
 import { androidWake, isSpeechRecognitionSupported, pauseSpeaking, resumeSpeaking, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
@@ -18,13 +18,13 @@ import { parseHabitReminderWorkflow, type HabitReminderWorkflowDraft } from "@/l
 import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
 import { approveLocalDelete, runLocalTaskCommand, type DeleteProposal, type FollowUpOffer, type TaskChoice } from "./localAssistant";
 import OpenRouterSettings from "./OpenRouterSettings";
-import { runRoutineWithDeviceActions } from "@/lib/assistant/routineDeviceClient";
+import { runAssistantWorkflowWithDeviceActions, runRoutineWithDeviceActions } from "@/lib/assistant/routineDeviceClient";
 import { habitWeekdayLabel, weekdayOrder } from "@/lib/dates";
 import Mascot from "../../components/Mascot";
 import { readClipboard, shareChatMarkdown, writeClipboard } from "@/lib/deviceShare";
 import { jsonObject } from "@/lib/assistant/providerReply";
 import { DEFAULT_FOLLOW_UP_TIMEOUT, FOLLOW_UP_TIMEOUTS, followUpExpiresAt, isFollowUpSessionActive, normalizeFollowUpTimeout } from "@/lib/voice/followUpSession";
-import { explicitPreferenceFromUtterance } from "@/lib/assistant/memoryPolicy";
+import { explicitPreferenceFromUtterance, parsePreferenceCommand } from "@/lib/assistant/memoryPolicy";
 import { unsupportedSensitiveActionReply } from "@/lib/assistant/securityPolicy";
 import { parseReminderRequest } from "@/lib/assistant/reminderPolicy";
 import { cancelDeviceReminder, reminderDeviceId, scheduleDeviceReminder, supportsDeviceReminders } from "@/lib/assistant/reminderDevice";
@@ -43,6 +43,7 @@ interface RoutineDraft {
   steps: Array<{ capabilityId: string; input: Record<string, unknown> }>;
   preview: Array<{ order: number; description: string; risk: string; policy: string; input: Record<string, unknown> }>;
   saved?: boolean;
+  cancelled?: boolean;
 }
 interface RoutineRunProposal {
   id: string; name: string; version: number;
@@ -166,6 +167,9 @@ function syncableSessions(sessions: ChatSession[]): SyncedAssistantSession[] {
       ...(message.workflowId ? { workflowId: message.workflowId } : {}),
       ...(message.workflowStatus ? { workflowStatus: message.workflowStatus } : {}),
       ...(message.outcomeUnknown ? { outcomeUnknown: true } : {}),
+      ...(message.approvals ? { approvals: message.approvals } : {}),
+      ...(message.routineDraft ? { routineDraft: message.routineDraft } : {}),
+      ...(message.routineRun ? { routineRun: message.routineRun } : {}),
     })),
   }));
 }
@@ -238,8 +242,33 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       if (!response.ok || typeof data?.appliedCount !== "number") {
         throw new Error(data?.error || "GitGud could not confirm the approval. Try Approve changes again.");
       }
-      setMessages(prev => [...prev.map(m => ({ ...m, approvals: m.approvals?.map(a => a.approvalId === approvalId ? { ...a, applied: true } : a) })),
-        { role: "assistant", text: `Applied ${data.appliedCount} approved change(s).${messages.some(message => message.bulkMoveSummary && message.approvals?.some(action => action.approvalId === approvalId)) ? " To undo this batch, ask Skar to undo the last action; it will show a separate review before reverting." : ""}` }]);
+      const continuation = jsonObject(data.continuation);
+      const routineContinuation = jsonObject(data.routineContinuation);
+      const continuationStatus = typeof continuation?.status === "string" ? continuation.status : null;
+      const continuationText = routineContinuation ? " The approved routine step is saved. Review and resume the routine card to continue its remaining steps."
+        : continuationStatus === "COMMITTED" ? " The remaining dependent steps also completed."
+        : continuationStatus === "AWAITING_APPROVAL" ? " The next dependent step needs its own review before it can continue."
+          : continuationStatus === "OUTCOME_UNKNOWN" ? " A later action has an uncertain result; check the workflow status before retrying."
+            : continuationStatus === "PARTIALLY_COMMITTED" ? " The workflow stopped after a partial result; review the recorded steps before retrying."
+              : continuation?.resumed === false && continuation?.reason !== "already-claimed-or-not-authorized" ? " The approval was saved, but continuation could not be verified. Check workflow status before retrying." : "";
+      const continuedApprovals = Array.isArray(continuation?.outcomes) ? continuation.outcomes.flatMap(value => {
+        const outcome = jsonObject(value); const result = jsonObject(outcome?.result);
+        return outcome?.status === "WAITING_APPROVAL" && typeof result?.approvalId === "string" && Array.isArray(result.changes)
+          ? [{ approvalId: result.approvalId, changes: result.changes as Approval["changes"] }] : [];
+      }) : [];
+      const sourceWorkflow = messages.find(message => message.approvals?.some(action => action.approvalId === approvalId))?.workflowId;
+      setMessages(prev => [...prev.map(m => {
+        const routineRun = m.routineRun;
+        const approvals = m.approvals?.map(a => a.approvalId === approvalId ? { ...a, applied: true } : a);
+        if (routineContinuation && routineRun && routineRun.requestId === routineContinuation.requestId) {
+          return { ...m, approvals, routineRun: {
+            ...routineRun, status: "PARTIALLY_COMMITTED" as const, runId: String(routineContinuation.runId),
+          } };
+        }
+        return { ...m, approvals };
+      }),
+        { role: "assistant", text: `${continuedApprovals.length ? "The first approval was saved." : `Applied ${data.appliedCount} approved change(s).`}${continuationText}${messages.some(message => message.bulkMoveSummary && message.approvals?.some(action => action.approvalId === approvalId)) ? " To undo this batch, ask Skar to undo the last action; it will show a separate review before reverting." : ""}`,
+          ...(continuedApprovals.length && { approvals: continuedApprovals, workflowId: sourceWorkflow, workflowStatus: "AWAITING_APPROVAL" }) }]);
       await reconcile();
     } catch (error) {
       setMessages(prev => [...prev, { role: "assistant", text: error instanceof Error ? error.message : "Approval failed" }]);
@@ -247,9 +276,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       setApproving(null);
     }
   };
-  const saveRoutineDraft = async (message: Message) => {
+  const saveRoutineDraft = async (message: Message): Promise<boolean> => {
     const draft = message.routineDraft;
-    if (!draft || draft.saved || savingRoutine) return;
+    if (!draft || draft.saved || savingRoutine) return false;
     const draftKey = message.requestId ?? `${draft.name}:${draft.steps.length}`;
     setSavingRoutine(draftKey);
     try {
@@ -260,8 +289,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       if (!response.ok || !data?.routine) throw new Error(typeof data?.error === "string" ? data.error : "Could not save the routine.");
       setMessages(previous => previous.map(item => item === message
         ? { ...item, routineDraft: { ...draft, saved: true }, text: `${item.text}\nSaved routine “${draft.name}”.` } : item));
+      return true;
     } catch (error) {
       setMessages(previous => [...previous, { role: "assistant", text: error instanceof Error ? error.message : "Could not save this routine." }]);
+      return false;
     } finally {
       setSavingRoutine(null);
     }
@@ -520,11 +551,18 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       ? { ...item, routineRun: { ...proposal, requestId, error: undefined } } : item));
     try {
       const data = await runRoutineWithDeviceActions(userId, proposal.id, { confirmed: true, expectedVersion: proposal.version, requestId,
-          ...(proposal.runId && ["FAILED", "PARTIALLY_COMMITTED"].includes(proposal.status ?? "")
+          ...(proposal.runId && ["FAILED", "PARTIALLY_COMMITTED", "AWAITING_APPROVAL"].includes(proposal.status ?? "")
             ? { resumeRunId: proposal.runId, resumeConfirmed: true } : {}) });
       const status = data.status;
+      const pendingApprovals = Array.isArray(data.results) ? data.results.flatMap((value: unknown) => {
+        const row = jsonObject(value); const result = jsonObject(row?.result);
+        return typeof result?.approvalId === "string" && Array.isArray(result.changes)
+          ? [{ approvalId: result.approvalId, changes: result.changes as Approval["changes"] }] : [];
+      }) : [];
       setMessages(previous => previous.map(item => item === message || (item.routineRun?.id === proposal.id && item.routineRun.requestId === requestId)
-        ? { ...item, routineRun: { ...proposal, requestId, runId: typeof data.runId === "string" ? data.runId : proposal.runId, status, error: typeof data.error === "string" ? data.error : undefined } } : item));
+        ? { ...item, workflowId: typeof data.workflowId === "string" ? data.workflowId : item.workflowId,
+          workflowStatus: status, approvals: pendingApprovals.length ? [ ...(item.approvals ?? []), ...pendingApprovals ] : item.approvals,
+          routineRun: { ...proposal, requestId, runId: typeof data.runId === "string" ? data.runId : proposal.runId, status, error: typeof data.error === "string" ? data.error : undefined } } : item));
       if (status === "COMPLETED") await reconcile();
     } catch (error) {
       setMessages(previous => previous.map(item => item === message || (item.routineRun?.id === proposal.id && item.routineRun.requestId === requestId)
@@ -1270,6 +1308,77 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     try {
       const phrase = normalizeUtterance(trimmed);
       const lower = phrase.toLowerCase();
+      const pendingRoutineDraft = [...messages].reverse().find(message => message.role === "assistant" &&
+        message.routineDraft && !message.routineDraft.saved && !message.routineDraft.cancelled);
+      const pendingRoutine = pendingRoutineDraft?.routineDraft;
+      const routineFollowUp = pendingRoutine ? parseRoutineDraftFollowUp(phrase, pendingRoutine.name) : null;
+      if (pendingRoutineDraft && pendingRoutine && routineFollowUp === "save") {
+        const saved = await saveRoutineDraft(pendingRoutineDraft);
+        if (!saved) { busy.current = false; return; }
+        setMessages(previous => [...previous, { role: "assistant", text: `I saved “${pendingRoutine.name}”. You can now ask me to run it; I’ll show a separate run preview.` }]);
+        busy.current = false;
+        speakReply(`I saved ${pendingRoutine.name}.`, spoken, false);
+        return;
+      }
+      if (pendingRoutineDraft && pendingRoutine && routineFollowUp === "cancel") {
+        setMessages(previous => previous.map(item => item === pendingRoutineDraft && item.routineDraft
+          ? { ...item, routineDraft: { ...item.routineDraft, cancelled: true } } : item));
+        setMessages(previous => [...previous, { role: "assistant", text: `I cancelled the unsaved “${pendingRoutine.name}” draft. It was not saved.` }]);
+        busy.current = false;
+        return;
+      }
+      if (pendingRoutineDraft && pendingRoutine && routineFollowUp === "run") {
+        const reply = `“${pendingRoutine.name}” is still an unsaved draft. Save it first, then ask me to run it. I haven’t created a second routine.`;
+        setMessages(previous => [...previous, { role: "assistant", text: reply }]);
+        busy.current = false;
+        speakReply(reply, spoken, false);
+        return;
+      }
+      const preferenceCommand = parsePreferenceCommand(phrase);
+      if (preferenceCommand) {
+        let reply = "I couldn’t load saved preferences. No preferences or tasks were changed.";
+        try {
+          const response = await fetch("/api/assistant/memory", { headers: { "X-GitGud-Account": userId }, cache: "no-store" });
+          const data = jsonObject(await response.json().catch(() => null));
+          if (!response.ok || !Array.isArray(data?.memories)) throw new Error(typeof data?.error === "string" ? data.error : "Preferences are unavailable.");
+          const memories = data.memories.flatMap(value => { const row = jsonObject(value); return row && typeof row.id === "string" &&
+            typeof row.content === "string" && typeof row.scope === "string" ? [{ id: row.id, content: row.content, scope: row.scope }] : []; });
+          if (preferenceCommand.kind === "read") {
+            const terms = preferenceCommand.query?.toLocaleLowerCase().split(/\s+/).filter(word => word.length > 2) ?? [];
+            const matches = preferenceCommand.query ? memories.filter(item => terms.some(term => item.content.toLocaleLowerCase().includes(term))) : memories;
+            reply = matches.length ? `${data.enabled ? "Saved preferences" : "Saved preferences (memory is currently off)"}:\n${matches.map(item => `• ${item.content}`).join("\n")}`
+              : data.enabled ? "I couldn’t find a matching saved preference." : "Skar memory is off, so no preferences are currently available to use.";
+          } else {
+            const target = preferenceCommand.target.toLocaleLowerCase();
+            const refersToPriorPreference = /^(?:that|this|it|that preference|this preference|the preference)$/.test(target);
+            const priorAssistantText = [...messages].reverse().find(item => item.role === "assistant")?.text.toLocaleLowerCase() ?? "";
+            const referenced = refersToPriorPreference ? memories.filter(item => priorAssistantText.includes(item.content.toLocaleLowerCase())) : [];
+            const matches = refersToPriorPreference
+              ? referenced.length === 1 ? referenced : memories.length === 1 ? memories : []
+              : memories.filter(item => item.content.toLocaleLowerCase() === target || item.content.toLocaleLowerCase().includes(target));
+            if (matches.length !== 1) reply = matches.length ? `I found ${matches.length} matching preferences. Tell me the exact saved wording to change or remove.`
+              : refersToPriorPreference ? "I can’t tell which saved preference you mean. Name the preference, and I’ll leave all data unchanged until then."
+                : "I couldn’t find that saved preference. I haven’t changed or deleted anything.";
+            else if (preferenceCommand.kind === "remove") {
+              const removed = await fetch("/api/assistant/memory", { method: "DELETE", headers: { "Content-Type": "application/json", "X-GitGud-Account": userId }, body: JSON.stringify({ id: matches[0].id }) });
+              const result = jsonObject(await removed.json().catch(() => null));
+              reply = removed.ok && result?.deleted === true ? `Removed the saved preference “${matches[0].content}”. No task was changed.`
+                : typeof result?.error === "string" ? result.error : "I couldn’t confirm the preference removal.";
+            } else if (!data.enabled) reply = "Skar memory is off, so I didn’t update the saved preference. Turn memory on in Assistant settings first.";
+            else {
+              const updated = await fetch("/api/assistant/memory", { method: "PUT", headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
+                body: JSON.stringify({ id: matches[0].id, content: preferenceCommand.content, scope: matches[0].scope }) });
+              const result = jsonObject(await updated.json().catch(() => null)); const record = jsonObject(result?.memory);
+              reply = updated.ok && typeof record?.content === "string" ? `Updated that saved preference to “${record.content}”. No task was changed.`
+                : typeof result?.error === "string" ? result.error : "I couldn’t confirm the preference update.";
+            }
+          }
+        } catch (error) { reply = error instanceof Error ? error.message : reply; }
+        setMessages(previous => [...previous, { role: "assistant", text: reply }]);
+        busy.current = false;
+        speakReply(reply, spoken, false);
+        return;
+      }
       if (/^(?:skar[, ]+)?remember(?: that)? i (?:prefer|like|want)\b/i.test(trimmed)) {
         const preference = explicitPreferenceFromUtterance(trimmed);
         let reply = "I couldn’t save that preference. Check that it is under 500 characters and doesn’t include a password, key, token, or payment number.";
@@ -1619,8 +1728,27 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         if (!result.ok && typeof result.result?.error === "string") receipts.push(result.result.error);
       }
       const workflowId = typeof data?.workflowId === "string" ? data.workflowId : undefined;
-      const workflowStatus = typeof data?.workflowStatus === "string" ? data.workflowStatus : typeof data?.status === "string" ? data.status : undefined;
-      setMessages((prev) => [...prev, { role: "assistant", text: [reply, ...new Set(receipts)].join("\n"), approvals, bulkMoveSummary, routineDraft, routineRun, famInvite, famGoal, famGoalVote, famGoalContribution, famChallenge, famChallengeResponse, famChallengeContribution, issue,
+      let workflowStatus = typeof data?.workflowStatus === "string" ? data.workflowStatus : typeof data?.status === "string" ? data.status : undefined;
+      let deviceReceiptText: string | undefined;
+      const pendingDeviceAction = results.flatMap(({ ok, result }) => {
+        const action = jsonObject(result?.pendingDeviceAction);
+        return ok && action ? [action] : [];
+      })[0];
+      if (pendingDeviceAction) {
+        try {
+          const deviceResult = await runAssistantWorkflowWithDeviceActions(userId, requestId, pendingDeviceAction);
+          workflowStatus = typeof deviceResult.status === "string" ? deviceResult.status : workflowStatus;
+          deviceReceiptText = workflowStatus === "COMMITTED" || workflowStatus === "COMPLETED"
+            ? "The requested device actions were confirmed."
+            : workflowStatus === "OUTCOME_UNKNOWN"
+              ? "A device action outcome could not be confirmed. Check workflow status before retrying."
+              : workflowStatus === "WAITING_APPROVAL" ? "A remaining step needs your approval."
+                : "The device action did not finish; review the recorded workflow result before retrying.";
+        } catch {
+          deviceReceiptText = "The device handoff could not be confirmed. Check workflow status before retrying; Skar will not replay an uncertain device action.";
+        }
+      }
+      setMessages((prev) => [...prev, { role: "assistant", text: [reply, ...new Set(receipts), deviceReceiptText].filter(Boolean).join("\n"), approvals, bulkMoveSummary, routineDraft, routineRun, famInvite, famGoal, famGoalVote, famGoalContribution, famChallenge, famChallengeResponse, famChallengeContribution, issue,
         requestId, workflowId, workflowStatus,
         outcomeUnknown: workflowStatus === "OUTCOME_UNKNOWN" || workflowStatus === "PARTIALLY_COMMITTED" || issue === "workflow-exists" }]);
       if (mutations.length) await reconcile();
@@ -1889,7 +2017,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
               </ol>
               {m.routineDraft.saved
                 ? <p className="mt-2 text-emerald-600">Saved. You can manage or run it from Assistant settings.</p>
-                : <button type="button" className="chip r-md mt-3 min-h-10 px-3 font-semibold"
+                : m.routineDraft.cancelled
+                  ? <p className="mt-2 text-ink2">Draft cancelled; it was not saved.</p>
+                  : <button type="button" className="chip r-md mt-3 min-h-10 px-3 font-semibold"
                   disabled={!!savingRoutine} onClick={() => void saveRoutineDraft(m)}>
                   {savingRoutine === (m.requestId ?? `${m.routineDraft.name}:${m.routineDraft.steps.length}`) ? "Saving routine…" : "Save routine"}
                 </button>}

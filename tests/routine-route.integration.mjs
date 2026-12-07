@@ -138,8 +138,18 @@ try {
   const linkedWorkflow = await db.assistantWorkflow.findUniqueOrThrow({ where: { userId_requestId: {
     userId: user.id, requestId: `routine-${linkedFocusPauseRoutine.id.slice(0, 16)}-${linkedBody.requestId}`,
   } } });
+  const routinePlanEvent = await db.assistantWorkflowEvent.findFirstOrThrow({ where: { workflowId: linkedWorkflow.id,
+    code: "workflow_plan_validated" }, orderBy: { createdAt: "desc" } });
+  const routinePlan = routinePlanEvent.detailsJson;
+  assert.equal(routinePlan.scene.source, "saved_routine");
+  assert.equal(routinePlan.scene.routineId, linkedFocusPauseRoutine.id);
+  assert.equal(routinePlan.scene.routineRunId, linkedRun.id);
+  assert.equal(routinePlan.scene.requestId, linkedBody.requestId);
   const linkedSteps = await db.assistantWorkflowStep.findMany({ where: { workflowId: linkedWorkflow.id }, orderBy: { ordinal: "asc" } });
   assert.deepEqual(linkedSteps.map(step => step.state), ["COMPLETED", "COMPLETED", "COMPLETED"]);
+  const linkedStarts = await db.assistantWorkflowEvent.findMany({ where: { workflowId: linkedWorkflow.id, code: "workflow_step_started" },
+    orderBy: { createdAt: "asc" }, select: { detailsJson: true } });
+  assert.deepEqual(linkedStarts.map(event => event.detailsJson.planStepId), ["step-1", "step-2", "step-3"]);
   assert.equal(await db.assistantActionLog.count({ where: { userId: user.id, workflowId: linkedWorkflow.id } }), 3,
     "The resolver and both simulated device effects have durable action receipts.");
   const fullRoutine = await db.assistantRoutine.create({ data: { userId: user.id, name: "Study with break", normalizedName: "study with break", version: 1,

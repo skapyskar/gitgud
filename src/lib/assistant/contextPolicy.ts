@@ -57,6 +57,24 @@ export function routineDraftHistoryContent(content: string, draft?: {
   return `${content}\n<routine_draft_context_untrusted>${serialized}</routine_draft_context_untrusted>`;
 }
 
+/** Recognize only standalone follow-ups whose object is the one pending draft. */
+export function parseRoutineDraftFollowUp(message: string, draftName: string): "save" | "cancel" | "run" | null {
+  const text = message.trim().replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
+  const normalizedName = draftName.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
+  if (!text || !normalizedName) return null;
+  const polite = "(?:(?:yes|yeah|yep|okay|ok|please|go ahead)[, ]+)?";
+  const target = "(?:(?:(?:the|that|this|my)\\s+)?(?:routine|draft)|(?:it|that|this))";
+  if (new RegExp(`^${polite}(?:save|keep|store)\\s+${target}$`, "i").test(text)) return "save";
+  if (new RegExp(`^${polite}(?:cancel|discard|forget)\\s+${target}$`, "i").test(text)) return "cancel";
+  const run = new RegExp(`^(?:run|start)\\s+(?:(?:the|that|this|my)\\s+)?(.+)$`, "i").exec(text);
+  if (run) {
+    const targetText = run[1].trim().replace(/^['\"]|['\"]$/g, "").toLocaleLowerCase("en-US");
+    if (["it", "that", "this", "routine", "draft", "routine draft", "that routine", "this routine"].includes(targetText) ||
+        targetText === normalizedName || targetText === `${normalizedName} routine`) return "run";
+  }
+  return null;
+}
+
 /** Keep conversation history only when it belongs to the current data scope. */
 export function relevantConversationHistory<T extends { content: string }>(
   history: T[],

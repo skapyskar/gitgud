@@ -5,8 +5,9 @@ import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { ASSISTANT_CAPABILITIES, executeAssistantTool } from "@/lib/assistant/tools";
 import { beginAssistantWorkflow, beginAssistantWorkflowStep, claimAssistantDeviceStep, finishAssistantWorkflowStep, retryFailedAssistantWorkflowStep,
-  transitionAssistantWorkflow, transitionAssistantWorkflowTx } from "@/lib/assistant/workflow";
-import { routineCapabilities, routinePreview, selectHighestPriorityTask, validateAssistantRoutine } from "@/lib/assistant/routinePolicy";
+  getSavedAssistantWorkflowPlan, saveAssistantWorkflowPlan, transitionAssistantWorkflow, transitionAssistantWorkflowTx } from "@/lib/assistant/workflow";
+import { routineCapabilities, routinePreview, validateAssistantRoutine } from "@/lib/assistant/routinePolicy";
+import { resolveHighestPriorityTaskForUser } from "@/lib/assistant/priorityTaskResolver";
 import { executeValidatedWorkflowPlan, workflowPlanFingerprint } from "@/lib/assistant/workflowPlan";
 import { assistantOperationFingerprint } from "@/lib/assistant/operationReceipt";
 import { parseRoutineDeviceAction, validRoutineDeviceReceipt } from "@/lib/assistant/routineDeviceAction";
@@ -182,8 +183,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
         }
         const workflowRequestId = `routine-${routine.id.slice(0, 16)}-${requestId}`;
         const workflow = await prisma.assistantWorkflow.findUnique({ where: { userId_requestId: { userId, requestId: workflowRequestId } },
-          select: { id: true } });
+          select: { id: true, status: true } });
         if (!workflow) return json({ error: "The workflow record for this routine run is unavailable." }, 409);
+        if (priorRun.status === "AWAITING_APPROVAL" && workflow.status !== "AUTHORIZED") {
+          return json({ error: "Approve the pending step before resuming this routine." }, 409);
+        }
+        const savedPlan = await getSavedAssistantWorkflowPlan(userId, workflow.id);
+        if (!savedPlan || savedPlan.fingerprint !== workflowPlanFingerprint(validated.plan)) {
+          return json({ error: "The saved routine plan no longer matches this run. Review the routine and start a new run." }, 409);
+        }
         const steps = await prisma.assistantWorkflowStep.findMany({ where: { workflowId: workflow.id },
           orderBy: { ordinal: "asc" }, select: { id: true, state: true, receiptId: true, operationId: true } });
         const stepOperations = steps.flatMap(step => step.operationId ? [step.operationId] : []);
@@ -272,8 +280,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
     activeRunId = run.id;
     activeWorkflowId = started.workflow.id;
     if (!resumeRun) await transitionAssistantWorkflow(userId, started.workflow.id, "EXECUTING", "routine_run_started", {
-      routineId: routine.id, routineVersion: routine.version, stepCount: validated.definition.steps.length,
+      routineId: routine.id, routineVersion: routine.version, routineRunId: run.id, requestId,
+      stepCount: validated.definition.steps.length,
     });
+    if (!resumeRun) await saveAssistantWorkflowPlan({ userId, workflowId: started.workflow.id, planVersion: validated.plan.version,
+      fingerprint: workflowPlanFingerprint(validated.plan), plan: validated.plan,
+      scene: { source: "saved_routine", routineId: routine.id, routineVersion: routine.version, routineRunId: run.id, requestId } });
 
     const results: Array<{ ordinal: number; capabilityId: string; ok: boolean; result: unknown; receiptId?: string }> = [];
     const previousResults = Array.isArray(resumeRun?.resultsJson) ? resumeRun.resultsJson as Array<Record<string, unknown>> : [];
@@ -319,7 +331,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
       } else {
         workflowStep = await beginAssistantWorkflowStep({ userId, workflowId: started.workflow.id, operationId,
           capabilityId: step.capabilityId, arguments: routineStep.input, planVersion: validated.plan.version,
-          planFingerprint: workflowPlanFingerprint(validated.plan) });
+          planFingerprint: workflowPlanFingerprint(validated.plan), planStepId: step.id });
       }
       if (capability.target === "device") {
         const deviceInput = { ...routineStep.input };
@@ -327,7 +339,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
           const resolved = results.find(result => result.capabilityId === "tasks.priority.resolve")?.result as { task?: { id?: unknown; title?: unknown } } | undefined;
           if (typeof resolved?.task?.id !== "string" || typeof resolved.task.title !== "string") {
             const failure = { error: "No unfinished task was available to attach to Focus." };
-            await finishAssistantWorkflowStep({ userId, workflowId: started.workflow.id, stepId: workflowStep.id, state: "FAILED", errorCode: "routine_focus_task_missing" });
+            await finishAssistantWorkflowStep({ userId, workflowId: started.workflow.id, stepId: workflowStep.id, state: "FAILED", errorCode: "routine_focus_task_missing", planStepId: step.id });
             results.push({ ordinal, capabilityId: step.capabilityId, ok: false, result: failure });
             finalState.value = results.length > 1 ? "PARTIALLY_COMMITTED" : "FAILED";
             return { ok: false, result: failure };
@@ -347,7 +359,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
           }, data: { state: "WAITING_DEVICE", completedAt: null } });
           if (!changed.count) throw new Error("Routine device step changed before handoff");
           await tx.assistantWorkflowEvent.create({ data: { workflowId: started.workflow.id, state: "WAITING_DEVICE",
-            code: "workflow_step_waiting_device", detailsJson: { stepId: workflowStep.id } } });
+            code: "workflow_step_waiting_device", detailsJson: { stepId: workflowStep.id, planStepId: step.id } } });
           const updated = await tx.assistantRoutineRun.updateMany({ where: { id: run.id, userId, status: "RUNNING" }, data: {
             status: "WAITING_DEVICE", resultsJson: JSON.parse(JSON.stringify(results)), completedAt: null,
           } });
@@ -359,17 +371,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
         : step.capabilityId === "productivity.history.read" ? ["productivity"]
           : step.capabilityId.startsWith("schedule.") ? ["tasks", "schedule"] : ["tasks"];
       const result: Awaited<ReturnType<typeof executeAssistantTool>> = step.capabilityId === "tasks.priority.resolve"
-        ? await prisma.task.findMany({ where: { userId, isCompleted: false, isSkipped: false,
-          completedFrequency: { lt: prisma.task.fields.frequency }, type: { in: ["DAILY", "BACKLOG"] } },
-          orderBy: [{ tier: "asc" }, { deadline: "asc" }, { scheduledDate: "asc" }, { plannedDate: "asc" }, { id: "asc" }], take: 500,
-          select: { id: true, title: true, description: true, venue: true, type: true, tier: true, category: true,
-            frequency: true, completedFrequency: true, deadline: true, scheduledDate: true, plannedStartTime: true,
-            plannedEndTime: true, deadlineTime: true, allocatedDuration: true, isCompleted: true, isSkipped: true } })
-          .then(async tasks => {
-            const task = selectHighestPriorityTask(tasks);
-            const resolvedAt = new Date().toISOString();
-            const resolved = task ? { task, resolution: "highest_priority_unfinished", resolvedAt, candidatesChecked: tasks.length }
-              : { task: null, resolution: "no_unfinished_tasks", resolvedAt, candidatesChecked: tasks.length };
+        ? await resolveHighestPriorityTaskForUser(userId)
+          .then(async resolved => {
             // Treat this deterministic read like a durable workflow receipt. If the process
             // stops after selecting a task but before saving the run summary, a retry can
             // recover the exact selection instead of silently choosing a different task.
@@ -391,7 +394,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ routine
       const requiresConfirmation = payload.requiresConfirmation === true;
       const state = !result.ok ? "FAILED" : requiresConfirmation ? "WAITING_APPROVAL" : "COMPLETED";
       await finishAssistantWorkflowStep({ userId, workflowId: started.workflow.id, stepId: workflowStep.id,
-        state, ...(result.logId ? { receiptId: result.logId } : {}), ...(!result.ok ? { errorCode: "routine_step_failed" } : {}) });
+        state, ...(result.logId ? { receiptId: result.logId } : {}), result: result.result, planStepId: step.id,
+        ...(!result.ok ? { errorCode: "routine_step_failed" } : {}) });
       results.push({ ordinal, capabilityId: step.capabilityId, ok: result.ok,
         result: result.result, ...(result.logId ? { receiptId: result.logId } : {}), ...(approvalId ? { approvalId } : {}) });
       if (requiresConfirmation) return { ok: true, result: result.result, pause: "WAITING_APPROVAL" as const };

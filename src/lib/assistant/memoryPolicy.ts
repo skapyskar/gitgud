@@ -35,3 +35,22 @@ export function memoryForOnlineContext<T extends { content: string; scope: strin
     (item.scope === "focus" && domains.includes("tasks")))))
     .slice(0, 10);
 }
+
+
+export type PreferenceCommand =
+  | { kind: "read"; query?: string }
+  | { kind: "remove"; target: string }
+  | { kind: "update"; target: string; content: string };
+
+/** Parse only explicit preference-management phrasing; never reinterpret it as a task command. */
+export function parsePreferenceCommand(value: string): PreferenceCommand | null {
+  const text = value.trim().replace(/[.!?]+$/, "").trim();
+  const read = text.match(/^(?:what do you remember(?: about)?|show|list)\s*(?:my\s+)?(?:saved\s+)?preferences?(?:\s+(?:about|for)\s+(.+))?$/i);
+  if (read) return { kind: "read", ...(read[1] && { query: read[1].replace(/^[“"]|[”"]$/g, "").trim() }) };
+  const remove = text.match(/^(?:forget|remove|delete)\s+(?:(?:that|this|my|the)\s+)?(?:saved\s+)?preference\s*(?:called\s*)?(?:[“"](.+?)[”"]|(.+))?$/i);
+  if (remove) { const target = (remove[1] ?? remove[2] ?? "that").trim(); return target ? { kind: "remove", target } : null; }
+  const update = text.match(/^(?:change|update|replace)\s+(?:(?:my|the)\s+)?(?:saved\s+)?preference\s+(?:[“"](.+?)[”"]|(.+?))\s+to\s+(?:[“"](.+?)[”"]|(.+))$/i);
+  if (update) { const target = (update[1] ?? update[2] ?? "").trim(); const content = (update[3] ?? update[4] ?? "").trim();
+    const validated = validateAssistantMemory(content); return target && validated.valid ? { kind: "update", target, content: validated.content } : null; }
+  return null;
+}

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 export const ASSISTANT_WORKFLOW_STATES = [
   "RECEIVED", "VALIDATING", "AWAITING_APPROVAL", "AUTHORIZED", "QUEUED_LOCALLY", "SYNCING",
-  "EXECUTING", "COMMITTED", "COMPLETED", "FAILED", "CONFLICT", "CANCEL_REQUESTED", "CANCELLED",
+  "EXECUTING", "WAITING_DEVICE", "COMMITTED", "COMPLETED", "FAILED", "CONFLICT", "CANCEL_REQUESTED", "CANCELLED",
   "OUTCOME_UNKNOWN", "PARTIALLY_COMMITTED", "COMPENSATED", "UNDO_CONFLICT",
 ] as const;
 export type AssistantWorkflowState = typeof ASSISTANT_WORKFLOW_STATES[number];
@@ -14,7 +14,8 @@ const transitions: Record<AssistantWorkflowState, ReadonlySet<AssistantWorkflowS
   AUTHORIZED: new Set(["QUEUED_LOCALLY", "SYNCING", "EXECUTING", "CANCEL_REQUESTED", "CANCELLED", "FAILED", "CONFLICT", "OUTCOME_UNKNOWN"]),
   QUEUED_LOCALLY: new Set(["SYNCING", "EXECUTING", "CANCEL_REQUESTED", "CANCELLED", "CONFLICT", "FAILED", "OUTCOME_UNKNOWN"]),
   SYNCING: new Set(["COMMITTED", "PARTIALLY_COMMITTED", "CONFLICT", "FAILED", "CANCEL_REQUESTED", "OUTCOME_UNKNOWN"]),
-  EXECUTING: new Set(["AWAITING_APPROVAL", "COMMITTED", "COMPLETED", "PARTIALLY_COMMITTED", "FAILED", "CONFLICT", "CANCEL_REQUESTED", "CANCELLED", "OUTCOME_UNKNOWN"]),
+  EXECUTING: new Set(["WAITING_DEVICE", "AWAITING_APPROVAL", "COMMITTED", "COMPLETED", "PARTIALLY_COMMITTED", "FAILED", "CONFLICT", "CANCEL_REQUESTED", "CANCELLED", "OUTCOME_UNKNOWN"]),
+  WAITING_DEVICE: new Set(["AUTHORIZED", "FAILED", "PARTIALLY_COMMITTED", "CANCEL_REQUESTED", "CANCELLED", "OUTCOME_UNKNOWN"]),
   COMMITTED: new Set(["COMPENSATED", "UNDO_CONFLICT"]),
   COMPLETED: new Set([]),
   FAILED: new Set(["EXECUTING", "OUTCOME_UNKNOWN"]),
@@ -54,12 +55,14 @@ export function classifyAssistantWorkflowOutcome(response: unknown): {
   const committedTools = new Set(["create_task", "complete_task", "approved", "approved_timetable"]);
   let committedMutation = false;
   let outcomeUnknown = false;
+  let waitingForDevice = false;
   for (const item of results) {
     if (!item || typeof item !== "object") continue;
     const result = item as Record<string, unknown>;
     const name = typeof result.tool === "string" ? result.tool : "unknown";
     const payload = result.result && typeof result.result === "object" ? result.result as Record<string, unknown> : {};
     if (payload.outcomeUnknown === true) outcomeUnknown = true;
+    if (payload.pendingDeviceAction && typeof payload.pendingDeviceAction === "object") waitingForDevice = true;
     if (result.ok === true) {
       successfulTools.push(name);
       if (committedTools.has(name)) committedMutation = true;
@@ -70,6 +73,7 @@ export function classifyAssistantWorkflowOutcome(response: unknown): {
   const hasApproval = approvalIds.length > 0;
   let state: AssistantWorkflowState;
   if ((hasApproval || outcomeUnknown) && committedMutation) state = "PARTIALLY_COMMITTED";
+  else if (waitingForDevice) state = "WAITING_DEVICE";
   else if (hasApproval) state = "AWAITING_APPROVAL";
   else if (issue === "cancelled" && !committedMutation) state = "CANCELLED";
   else if (issue === "outcome-unknown" || outcomeUnknown) state = "OUTCOME_UNKNOWN";
