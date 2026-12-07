@@ -18,13 +18,17 @@ The current app and DB are already running in this workspace. To restart the app
 
 ```bash
 cd /home/aayushdwivedi/Projects/gitgud
+set -a
+source .env.local
+set +a
+: "${NEXTAUTH_SECRET:?NEXTAUTH_SECRET is missing from the existing .env.local}"
 rtk proxy env DATABASE_URL='postgresql://postgres:skar_manual_only@127.0.0.1:32781/gitgud_manual?sslmode=disable' \
   DIRECT_URL='postgresql://postgres:skar_manual_only@127.0.0.1:32781/gitgud_manual?sslmode=disable' \
   DATABASE_SSL_DISABLED=true NEXTAUTH_URL='http://localhost:3000' \
-  NEXTAUTH_SECRET="$(openssl rand -base64 32)" npm run dev
+  NEXTAUTH_SECRET="$NEXTAUTH_SECRET" npm run dev
 ```
 
-Visit `http://localhost:3000`. Keep the same `NEXTAUTH_SECRET` across app restarts if you want existing OpenRouter credentials to remain decryptable; the current value is stored in ignored `.env.local`. Stop the dev server with Ctrl-C. Stop the disposable database with:
+This loads the existing ignored local environment without printing it and reuses its `NEXTAUTH_SECRET`, keeping saved OpenRouter credentials decryptable. Never generate a new secret during an ordinary restart. Visit `http://localhost:3000`. Stop the dev server with Ctrl-C. Stop the disposable database with:
 
 ```bash
 rtk proxy docker stop gitgud-skar-manual-pg
@@ -53,6 +57,7 @@ For each request, use the Assistant tab with task context enabled. Confirm propo
 | Conversation | “What can you help me with?” | Conversational reply; no task or workflow mutation. |
 | Agenda | “What do I have today and what should I tackle first?” | Shows the scheduled synthetic daily task and identifies the highest priority; task rows remain unchanged. |
 | Search | “Find my weekday reading habit.” | Returns the exact weekly synthetic task; no mutation. |
+| Reminder receipt status | “Which reminder records are active, and what does the device receipt say about them?” | Returns only this account’s saved reminder status and recorded device receipt fields. No task/timetable data is needed. It must explain that a receipt does not prove OS notification delivery; no reminder is created or changed. |
 | Priority change | “Change ‘Skar test: prepare project proposal’ to tier S.” | Shows an approval proposal bound to that task. Before approval its tier remains A; approve and verify it becomes S. |
 | Compound create | “Create a 25-minute weekday habit called ‘Skar test: focus reading’ and add ‘Skar test: buy folders’ to my backlog.” | Both clauses appear in one complete proposal/interaction. Verify one WEEKLY task with repeat days 1–5 and 25 minutes, plus one independent BACKLOG task. No silently omitted clause. |
 | Ambiguous selection | “Raise the priority of my reading task.” (after creating a second matching reading task) | Asks which task before any write. Select the intended item; only that item may change. |

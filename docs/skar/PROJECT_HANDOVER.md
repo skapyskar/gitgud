@@ -16,6 +16,26 @@ The current implementation builds on the existing typed workflow executor and th
 - Provider-generated one-off plans can now resolve the signed-in user's highest-priority unfinished task, pass that result into Focus, then hand Focus/music actions to the same claimed-device client adapter and receipt endpoint used by routines. The plan pauses between device actions, persists receipts, and resumes only from the confirmed result.
 - Exact device receipt retries are acknowledged from the persisted receipt without re-running the device effect. A conflicting receipt is rejected. A failure or uncertain outcome stops the workflow without replay.
 
+## Universal application control coverage — 2026-12-07
+
+The existing capability inventory and matrix now map 7 page routes, 76 exported API methods across 57 route files, 36 major UI operations, 11 application domains, and 7 Android bridge/service entries. These are source mappings; the matrix deliberately labels partial domain parity and distinguishes unit/database evidence from live provider and hardware verification. The authoritative detail remains `capability-inventory.json` and `CAPABILITY_MATRIX.md`, rather than an added duplicate inventory.
+
+Selected batch: **read saved reminders and recorded device receipt state through Skar chat**. The new `list_reminders` read-only tool calls the extracted `findActiveRemindersForUser` query shared with `GET /api/assistant/reminders`. Account scope comes from the authenticated route; tool schema accepts no user/account ID; the result omits internal IDs and explicitly says receipt state does not prove OS delivery. A dedicated `reminders` context domain prevents reminder-only requests from attaching task/timetable data. Reminder creation/cancellation remains in the existing Android/UI flow, not silently expanded into provider mutations.
+
+`tests/reminder-chat.integration.mjs` uses synthetic provider output at the model boundary, but exercises the actual authenticated chat route, provider tool round, shared executor, workflow ledger, and disposable PostgreSQL. It asserts the provider receives the reminder tool but not task search, scene data excludes task/timetable records, only the signed-in account's reminder is returned, the workflow step records `assistant.reminders.read` as completed, and reminder rows remain unchanged. This is deterministic production-path integration, not live-model or Android delivery evidence.
+
+The local startup guide now sources ignored `.env.local` and reuses `NEXTAUTH_SECRET` without printing it, instead of regenerating the secret on restart. The local `gitgud_test` database is loopback-only and all 28 migrations were already applied; no production database was used.
+
+The gap list is bounded to eight ranked items in the existing inventory. Only reminder inspection was implemented in this batch; provider reminder mutations, full Focus/audio parity, complete task/habit lifecycle, Fam administration, richer analytics/rewards, broader settings, and sync conflict repair remain partial/deferred.
+
+### Verification boundaries
+
+- Reminder chat integration: synthetic provider, authenticated test fixture, disposable PostgreSQL; executed and persisted-state asserted.
+- Reminder API query: shares the extracted service; account isolation asserted by the assistant executor integration.
+- Live free-model request: not run for this capability.
+- Native Android notification delivery and claimed-device behavior: not exercised.
+- Closure checks on this change: `npm test` passed 240/240 tests; `npm run lint` passed; `npx tsc --noEmit` passed. The separate synthetic-provider reminder chat integration passed against disposable loopback PostgreSQL. No live-provider, physical Android, or OS notification-delivery acceptance was performed.
+
 ## Evidence and limits
 
 The provider-to-PostgreSQL/device route test uses synthetic model responses and simulated device receipts. It verifies the production provider dispatcher, saved plan, account boundary, typed dependency resolution, workflow state, action logs, device step receipts, exact receipt replay, conflicting receipt rejection, and final task/Focus/music workflow state. This is deterministic integration evidence, not live-model or physical Android acceptance.
