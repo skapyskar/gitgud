@@ -9,7 +9,7 @@ This is a disposable local environment. It uses PostgreSQL container `gitgud-ska
 - Disposable login: username `skar_manual_test`; password `SkarManualTest!2026`.
 - Seeded records: `Skar test: prepare project proposal` (today, tier A, 45 min), `Skar test: weekday reading` (weekly, Monday-Friday, 25 min), and `Skar test: buy notebook` (backlog).
 - Login and dashboard returned HTTP 200 with a valid session. Dashboard HTML included the Today, Tasks, and Assistant interface.
-- OpenRouter status currently reports disconnected and online AI disabled. No live request has been sent.
+- This guide was originally written with OpenRouter disconnected. At the runtime reliability check on 2026-12-07, the synthetic account showed `openrouter/free` connected and online AI enabled; one read-only backlog chat completed. The free quota was exhausted by a later request, and no more provider calls were made. Recheck Assistant settings before manual use; the account connection is separate from shell environment variables.
 - `.env.local` contains disposable DB credentials and a local `NEXTAUTH_SECRET`; it is ignored by Git. `DATABASE_SSL_DISABLED=true` is accepted only for loopback hosts by the local pool config. Do not use this opt-out for remote DBs.
 
 ## Start / stop
@@ -42,7 +42,7 @@ rtk proxy env DATABASE_URL='postgresql://postgres:skar_manual_only@127.0.0.1:327
 
 ## Configure live OpenRouter
 
-Sign in with the disposable account. In Assistant, open **OpenRouter settings**, use model ID `openrouter/free`, paste your own authorized OpenRouter key into the password field, and save. Enable online AI in the assistant settings. The key is encrypted at rest per account using `NEXTAUTH_SECRET`; it is not exposed in chat or repository files. The server-side `AI_API_KEY` is only a fallback when the account has no personal OpenRouter connection; account settings take precedence. No provider key is currently present in this environment, so the steps below require the user to configure it. Free routing availability and quota can change. Avoid the “Test model capabilities” button unless willing to spend up to four free quota requests; it sends synthetic probes, not app context.
+Sign in with the disposable account. In Assistant, open **OpenRouter settings**, use model ID `openrouter/free`, paste your own authorized OpenRouter key into the password field, and save. Enable online AI in the assistant settings. The key is encrypted at rest per account using `NEXTAUTH_SECRET`; it is not exposed in chat or repository files. The server-side `AI_API_KEY` is only a fallback when the account has no personal OpenRouter connection; account settings take precedence. No provider key is present in shell environment variables. The existing synthetic account has an account-level OpenRouter connection, but its free quota was exhausted during the latest manual check. Free routing availability and quota can change. Avoid the “Test model capabilities” button unless willing to spend up to four free quota requests; it sends synthetic probes, not app context.
 
 ## Acceptance checklist
 
