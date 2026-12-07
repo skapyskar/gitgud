@@ -18,6 +18,12 @@ export function dayKey(d: Date = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Serialize a client-local calendar date without turning it into a UTC instant. */
+export function calendarDateInput(value: unknown): unknown {
+  if (!(value instanceof Date)) return value;
+  return Number.isFinite(value.getTime()) ? dayKey(value) : null;
+}
+
 export function isSameDay(a: Date | string, b: Date | string): boolean {
   return dayKey(new Date(a)) === dayKey(new Date(b));
 }

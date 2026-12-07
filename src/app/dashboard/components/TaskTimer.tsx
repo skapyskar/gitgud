@@ -11,6 +11,7 @@ interface TaskTimerProps {
   hasAllocatedDuration: boolean;
   onClose: () => void;
   onTimerComplete?: () => void;
+  autoStart?: boolean;
 }
 
 export default function TaskTimer({
@@ -19,9 +20,10 @@ export default function TaskTimer({
   hasAllocatedDuration,
   onClose,
   onTimerComplete,
+  autoStart = false,
 }: TaskTimerProps) {
   const [totalSeconds, setTotalSeconds] = useState(initialMinutes * 60);
-  const [running, setRunning] = useState(false);
+  const [running, setRunning] = useState(autoStart);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const completedRef = useRef(false);
@@ -68,7 +70,7 @@ export default function TaskTimer({
   const progress = Math.max(0, Math.min(1, totalSeconds / initialSeconds));
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div role="dialog" aria-label="Focus timer" className="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-4">
       <div className="animate-rise glass r-xl shadow-[0_0_80px_var(--glow)] w-full max-w-md p-6">
         <div className="flex justify-between items-start mb-2">
           <div className="min-w-0">

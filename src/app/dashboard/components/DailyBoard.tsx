@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Timer, ChevronDown, ChevronRight, Repeat, Clock, AlarmClock, X, Plus, Check } from "lucide-react";
 import type { Task } from "../../../../prisma/generated/client";
@@ -46,9 +46,23 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
   const [deleting, setDeleting] = useState<BoardItem | null>(null);
   const [confirmDuration, setConfirmDuration] = useState<{ item: BoardItem; minutes: number } | null>(null);
   const [timerFor, setTimerFor] = useState<BoardItem | null>(null);
+  const [assistantFocus, setAssistantFocus] = useState<{ taskTitle: string; minutes: number } | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
   const [showOverdue, setShowOverdue] = useState(true);
   const tempIdRef = useRef(0);
+
+  useEffect(() => {
+    const startAssistantFocus = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail;
+      if (!detail || timerFor || assistantFocus) return;
+      const minutes = Number(detail.minutes);
+      if (![15, 25, 45].includes(minutes)) return;
+      detail.handled = true;
+      setAssistantFocus({ taskTitle: typeof detail.taskTitle === "string" ? detail.taskTitle : "Focus session", minutes });
+    };
+    window.addEventListener("gitgud:start-focus", startAssistantFocus);
+    return () => window.removeEventListener("gitgud:start-focus", startAssistantFocus);
+  }, [timerFor, assistantFocus]);
 
   // Reset optimistic state when fresh server data arrives (render-time reset).
   const [prevDaily, setPrevDaily] = useState(dailyTasks);
@@ -634,6 +648,10 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
             if (item) void doComplete(item, true);
           }}
         />
+      )}
+      {assistantFocus && (
+        <TaskTimer taskTitle={assistantFocus.taskTitle} initialMinutes={assistantFocus.minutes}
+          hasAllocatedDuration={false} autoStart onClose={() => setAssistantFocus(null)} />
       )}
     </Panel>
   );

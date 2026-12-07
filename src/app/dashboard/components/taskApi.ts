@@ -1,6 +1,6 @@
 "use client";
 
-import { dayKey, dayStart } from "@/lib/dates";
+import { calendarDateInput, dayKey, dayStart } from "@/lib/dates";
 import type { RewardEvent } from "../../components/RewardLayer";
 import { enqueueOfflineMutation, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
 
@@ -23,6 +23,10 @@ async function call<T>(
   operation: Parameters<typeof enqueueOfflineMutation>[1],
   body: Record<string, unknown>, entityId: string, pendingResult: T
 ): Promise<(T & { syncState: "queued" }) | null> {
+  body = { ...body,
+    ...(Object.hasOwn(body, "scheduledDate") && { scheduledDate: calendarDateInput(body.scheduledDate) }),
+    ...(Object.hasOwn(body, "plannedDate") && { plannedDate: calendarDateInput(body.plannedDate) }),
+  };
   const userId = activeOfflineUserId;
   if (!userId) return null;
   const snapshot = await getOfflineSnapshot(userId);
