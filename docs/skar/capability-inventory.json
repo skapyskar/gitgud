@@ -674,7 +674,7 @@
     "physical-device OCR accuracy and full document import/approval/undo end-to-end verification"
   ],
   "applicationAudit": {
-    "reviewedAt": "2026-12-07",
+    "reviewedAt": "2026-12-08",
     "baseline": "6888220 on dev/skar-2.0-checkpoints",
     "status": "source-reviewed-bounded-coverage-matrix",
     "scope": [
@@ -755,7 +755,7 @@
         "authorization": "Explicit user request and claimed device action; routine execution has a separate confirmation.",
         "confirmation": "Explicit local command; saved routine has separate run confirmation. One-off provider plan is persisted and request-bound; every remote device operation is claimed and must return a state snapshot receipt before continuation.",
         "reversibility": "Focus can pause/stop and music can pause; external audio state has no cross-device compensation.",
-        "verification": "Focused adapter tests plus synthetic provider → production planner/executor → authenticated device route → disposable PostgreSQL integration. Receipt snapshots are simulated in that integration; actual browser UI host was unavailable and physical Android was not exercised."
+        "verification": "Request-specific synthetic provider plan asserted before execution; actual authenticated browser chat exercised the production planner/executor and claimed-device route. The browser timer entered running with the resolved highest-priority task and 1500-second duration; browser music became paused; PostgreSQL workflow and both state receipts were asserted. Separate browser chat checks exercised Focus query/pause/resume/adjust/stop and music query/volume/play/next/previous/pause. Synthetic provider; browser effects observed; Android hardware unverified."
       },
       {
         "domain": "reminders and proactive rules",
@@ -2319,16 +2319,16 @@
       {
         "rank": 3,
         "capability": "Query and control Focus timer state through the shared device workflow",
-        "status": "implemented-shared-contract; browser/hardware acceptance pending",
+        "status": "implemented-shared-contract; browser synthetic-plan acceptance passed; Android hardware pending",
         "priorityReason": "High hands-free value; Focus start/control/status and task-link snapshots share typed provider/routine device contracts, local timer handlers, claims and state receipts.",
-        "validation": "Focused command/receipt tests and synthetic-provider disposable-PostgreSQL workflow integration; actual browser host unavailable in this run and Android hardware not tested."
+        "validation": "tests/skar-device-provider-browser-acceptance.mjs exercises the request-specific typed plan through the visible authenticated browser chat, production executor, claimed-device route, actual browser Focus state and durable PostgreSQL receipts. Separate local controls are checked in the same run. Synthetic provider; no Android hardware."
       },
       {
         "rank": 4,
         "capability": "General audio controls (track, ambience, volume and playback state) as typed device capabilities",
-        "status": "partial-shared-subset; browser/hardware acceptance pending",
+        "status": "partial-shared-subset; browser synthetic-plan acceptance passed for music; Android ambience and hardware pending",
         "priorityReason": "Common hands-free use; shared contract covers music playback/status/volume and supported ambience toggles/status while platform adapters remain distinct.",
-        "validation": "Local audio adapter tests plus simulated receipt assertions in disposable-PostgreSQL workflow integration. No browser UI or physical Android run in this environment."
+        "validation": "Music play/pause/next/previous/status/volume and supported ambience state/toggle share bounded contracts where exposed. The browser acceptance verifies actual Web Audio music state plus durable receipt; provider/routine track selection, seek, shuffle/repeat, Android ambience and physical Android remain unverified."
       },
       {
         "rank": 5,
@@ -2520,15 +2520,15 @@
           "TaskTimer.tsx"
         ],
         "assistantCoverage": [
-          "routine focus.start",
-          "local focus commands"
+          "local focus commands",
+          "one-off provider and saved-routine claimed-device controls"
         ],
         "status": "implemented",
         "target": "local-device-and/or-authenticated-server",
         "offlineSupport": "device-local timer",
         "authorizationAndConfirmation": "explicit control or authorized claimed action",
         "reversibilityAndRecovery": "pause/reset available; device state can be uncertain",
-        "evidence": "Browser event handler has manual evidence; Android hardware not tested here."
+        "evidence": "tests/skar-device-provider-browser-acceptance.mjs verifies Focus running/paused/resumed/adjusted/stopped browser state; linked start and state receipt are asserted through authenticated synthetic-provider workflow. Android hardware not tested."
       },
       {
         "domain": "focus",
@@ -2545,7 +2545,7 @@
         "offlineSupport": "device-local timer; provider path resolves server task",
         "authorizationAndConfirmation": "exact task or highest-priority resolver; ambiguous target rejected",
         "reversibilityAndRecovery": "association can be changed by user",
-        "evidence": "Synthetic typed-plan dependency integration; timer UI assertion evidence separate."
+        "evidence": "Browser UI assertion plus disposable PostgreSQL workflow/receipt assertion: tasks.priority.resolve result is linked to focus.start. Synthetic provider; Android hardware not tested."
       },
       {
         "domain": "audio",
@@ -2563,7 +2563,7 @@
         "offlineSupport": "Android MediaSession or web player",
         "authorizationAndConfirmation": "explicit command/control; provider device requires claim/receipt",
         "reversibilityAndRecovery": "pause/resume; playback target can differ by platform",
-        "evidence": "Unit/parser tests and synthetic receipt tests; physical audio not tested."
+        "evidence": "tests/skar-device-provider-browser-acceptance.mjs verifies browser player changes and authenticated workflow receipt for compound pause; local chat checks status/volume/play/next/previous/pause. Synthetic provider; Android hardware not tested."
       },
       {
         "domain": "audio",

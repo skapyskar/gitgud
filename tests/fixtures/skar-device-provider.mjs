@@ -19,8 +19,10 @@ export const SKAR_DEVICE_PLAN = {
   ],
 };
 
-export function createSkarDeviceProviderServer() {
+export function createSkarDeviceProviderServer({ holdPlan = false } = {}) {
   const trace = { fixture: "skar-focus-music-v1", requestMatched: false, requests: 0, proposedPlan: null };
+  let release;
+  const released = new Promise(resolve => { release = resolve; });
   const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/health") {
       res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ ok: true })); return;
@@ -43,12 +45,13 @@ export function createSkarDeviceProviderServer() {
     }
     trace.requestMatched = true;
     trace.proposedPlan = structuredClone(SKAR_DEVICE_PLAN);
+    if (holdPlan) await released;
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{
       id: "fixture-focus-music-plan", type: "function", function: { name: "execute_workflow_plan", arguments: JSON.stringify(SKAR_DEVICE_PLAN) },
     }] }, finish_reason: "tool_calls" }] }));
   });
-  return { server, trace };
+  return { server, trace, releasePlan: () => release() };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

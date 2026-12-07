@@ -41,15 +41,26 @@ test("routines, multi-task requests, compound mutations, and preference manageme
   }
 });
 
+test("a compound habit plus backlog request without recurrence markers reaches the provider", () => {
+  const text = "Create a 25-minute reading habit and add buy a book to my backlog";
+  assert.equal(route(text).route, "online");
+});
+
 test("a new request is not trapped by a pending choice; a genuine answer remains local", () => {
   assert.equal(route("show my backlog", { hasPendingChoices: true }).route, "online");
   assert.equal(route("the second one", { history: ["Which task did you mean?"], hasPendingChoices: true }).route, "local");
   assert.equal(route("cancel", { hasPendingChoices: true }).route, "local");
 });
 
-test("an incomplete single move asks for its date, but a chained move reaches the provider", () => {
+test("incomplete move clarification does not consume unrelated requests or chained actions", () => {
   assert.equal(localCommandRoute("Could you put it off?", null, { onlineEnabled: true, hasIncompleteMoveTarget: true }).route, "local");
+  assert.equal(route("show my backlog", { hasIncompleteMoveTarget: true }).route, "local");
+  assert.equal(parseLocalCommand("show my backlog")?.kind, "list");
   assert.equal(localCommandRoute("move it and create another task", null, { onlineEnabled: true, hasIncompleteMoveTarget: true }).route, "online");
+});
+
+test("context-dependent device controls stay on the conversational route", () => {
+  assert.equal(route("pause it", { history: ["Start a focus timer for 25 minutes"] }).route, "online");
 });
 
 test("online-disabled complex requests clarify while supported commands remain offline", () => {

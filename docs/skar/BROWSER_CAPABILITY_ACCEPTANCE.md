@@ -80,4 +80,20 @@ export GITGUD_TEST_DATABASE_URL="$DATABASE_URL"
 node tests/workflow-plan.integration.mjs
 ```
 
-The integration prints a concise pass line; it does not print provider credentials. The fixture endpoint is started on an ephemeral loopback port by the test and is closed afterward. For a later true browser acceptance, keep the request-specific fixture, actual page audio/timer handlers, claim routes, and disposable database active; record browser timer/player snapshots separately from the server receipt. Do not approve any provider plan containing operations other than the expected resolver, Focus and music steps.
+The integration prints a concise pass line; it does not print provider credentials. The fixture endpoint is started on an ephemeral loopback port by the test and is closed afterward. The later browser acceptance below supersedes the earlier note about needing a browser run; continue to keep browser timer/player snapshots distinct from server receipts and never approve a plan containing operations outside the expected resolver, Focus and music steps.
+
+## Linked Focus/music browser acceptance — 2026-12-08
+
+The earlier failed trace above is retained as historical evidence. Its wrong `tasks.search -> tasks.update` proposal came from the generic synthetic fixture response selected for that run; the proposal remained unapproved and did not mutate task state. It was not evidence of a live model decision or a device-handler failure.
+
+The corrected request-specific fixture and reproducible acceptance runner are `tests/fixtures/skar-device-provider.mjs` and `tests/skar-device-provider-browser-acceptance.mjs`. Run from the repository root with the existing local `.env.local` pointing only to disposable loopback PostgreSQL, and set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed Chromium binary:
+
+```bash
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium node tests/skar-device-provider-browser-acceptance.mjs
+```
+
+The runner creates a synthetic account and highest-priority task, starts a temporary isolated Next app and fixture, logs in through the actual UI, and enters `Find my highest-priority task, start a 25-minute Focus session linked to it, then pause music.` It pauses the fixture after proposal emission and asserts the exact `tasks.priority.resolve -> focus.start -> audio.music.control` plan, zero persisted steps, no task mutation, and no unrelated update before releasing execution. It then observes the actual mounted browser Focus timer in `running` state for 1500 seconds with the resolved task title, and the music player in `paused` state. PostgreSQL assertions verify a committed three-step workflow, all steps completed, two durable device receipts with the observed Focus/task and music state, and no task mutation. The lower-priority decoy task remains unchanged.
+
+The same authenticated chat UI run additionally checks local Focus remaining-time query, pause, resume, duration adjustment and stop, plus music state query, volume, play, next, previous and pause. Missing handler cases verify honest unavailable responses without false success; those are simulated absence checks. The sanitized assertions and plan are preserved in `DEVICE_BROWSER_ACCEPTANCE_TRACE.json`.
+
+**Result: PASS for this synthetic-provider browser acceptance.** The provider output is deterministic synthetic fixture data, while browser Focus/audio effects, authenticated routing, workflow execution and PostgreSQL receipts are observed against the real app code. This is not live-model intelligence evidence, not physical Android evidence, and does not establish Android MediaSession or wake behavior. Music is verified in the browser Web Audio player; Android device state remains separately unverified. No unrelated mutation was approved.
