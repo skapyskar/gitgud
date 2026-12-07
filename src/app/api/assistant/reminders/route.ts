@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/api";
 import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { reminderRequestMatches, reminderTimeAllowed, validReminderCreate } from "@/lib/assistant/reminderPolicy";
+import { findActiveRemindersForUser } from "@/lib/assistant/reminderService";
 
 export const runtime = "nodejs";
 
@@ -30,11 +31,7 @@ export async function GET(req: Request) {
   const userId = await authorize(req);
   if (typeof userId !== "string") return userId;
   try {
-    const reminders = await prisma.reminder.findMany({ where: { userId, status: { in: ["PENDING_DELIVERY", "SCHEDULED", "FAILED"] } },
-      select: { id: true, title: true, scheduledAt: true, timeZone: true, status: true, taskId: true, repeatDays: true,
-        deliveries: { select: { deviceId: true, notificationId: true, notificationIds: true, status: true, scheduledAt: true,
-          lastAction: true, lastActionAt: true, snoozedUntil: true } } },
-      orderBy: { scheduledAt: "asc" }, take: 100 });
+    const reminders = await findActiveRemindersForUser(userId);
     return json({ reminders });
   } catch { return json({ error: "Reminders are temporarily unavailable." }, 503); }
 }

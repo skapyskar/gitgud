@@ -5,6 +5,7 @@ export type { ScheduleSlot } from "./schedule";
 import { proposeChanges, proposeTimetable, replayAssistantOperation } from "./approval";
 import { Prisma } from "../../../prisma/generated/client";
 import { prisma } from "@/lib/db";
+import { findActiveRemindersForUser } from "./reminderService";
 import { dayLogKey, dayStart } from "@/lib/dates";
 import { levelProgress, rankForLevel } from "@/lib/gamification";
 import {
@@ -126,6 +127,11 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
     name: "get_productivity",
     description: "Read XP, completed tasks, and streak history for the last 1 to 30 days.",
     parameters: { type: "object", properties: { days: { type: "integer", minimum: 1, maximum: 30 } }, required: ["days"] },
+  },
+  {
+    name: "list_reminders",
+    description: "Read the signed-in user's active reminder records and recorded device scheduling/action states. A scheduled record or receipt does not prove that Android displayed or delivered a notification. This is read-only.",
+    parameters: { type: "object", properties: {} },
   },
   {
     name: "create_task",
@@ -518,6 +524,29 @@ export async function executeAssistantTool(
       result = { days, activity: logs.map(({ date, ...log }) => ({ date: dayLogKey(date), ...log })),
         xp: logs.reduce((total, log) => total + log.totalXP, 0),
         completedTasks: logs.reduce((total, log) => total + log.tasksDone, 0) };
+      break;
+    }
+
+    case "list_reminders": {
+      const reminders = await findActiveRemindersForUser(userId);
+      result = {
+        reminders: reminders.map(reminder => ({
+          title: reminder.title,
+          scheduledAt: reminder.scheduledAt.toISOString(),
+          timeZone: reminder.timeZone,
+          status: reminder.status,
+          repeatDays: reminder.repeatDays,
+          deviceSchedules: reminder.deliveries.map(delivery => ({
+            status: delivery.status,
+            scheduledAt: delivery.scheduledAt?.toISOString() ?? null,
+            lastAction: delivery.lastAction,
+            lastActionAt: delivery.lastActionAt?.toISOString() ?? null,
+            snoozedUntil: delivery.snoozedUntil?.toISOString() ?? null,
+          })),
+        })),
+        mayBeTruncated: reminders.length === 100,
+        deliveryDisclaimer: "These are saved reminder and device receipt states. They do not verify that the operating system displayed or delivered a notification.",
+      };
       break;
     }
 

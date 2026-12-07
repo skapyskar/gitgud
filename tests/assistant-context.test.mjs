@@ -32,6 +32,11 @@ test("class and timetable requests also include task context for clash checking"
   assert.deepEqual(domains, ["tasks", "schedule"]);
 });
 
+test("reminder requests select a dedicated scope without loading task or timetable data", () => {
+  assert.deepEqual(assistantContextDomains(["What reminders do I have saved?"]), ["reminders"]);
+  assert.deepEqual(assistantContextDomains(["List my reminder receipts"]), ["reminders"]);
+});
+
 test("progress and Fam questions select their own data categories", () => {
   assert.deepEqual(assistantContextDomains(["How much XP did I earn?"]), ["productivity"]);
   assert.deepEqual(assistantContextDomains(["Show my Fam rankings"]), ["fam"]);

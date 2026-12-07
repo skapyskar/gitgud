@@ -111,6 +111,7 @@ export const ASSISTANT_CAPABILITY_METADATA: Record<string, Omit<AssistantCapabil
   get_scene: { id: "context.application.read", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: [], risk: "read", policy: "read", reversible: false },
   search_tasks: { id: "tasks.search", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "read", policy: "read", reversible: false },
   get_productivity: { id: "productivity.history.read", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["productivity"], risk: "read", policy: "read", reversible: false },
+  list_reminders: { id: "assistant.reminders.read", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["reminders"], risk: "read", policy: "read", reversible: false },
   create_task: { id: "tasks.create", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "low", policy: "direct", reversible: true },
   update_task: { id: "tasks.update", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "significant", policy: "approval", reversible: true },
   preview_bulk_move: { id: "tasks.bulk_move.preview", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "significant", policy: "approval", reversible: true },

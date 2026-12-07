@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 registerHooks({
@@ -60,6 +60,19 @@ test("capability registration gives tools stable IDs and explicit policies", () 
   assert.equal(capability.version, 1);
   assert.equal(capability.policy, "direct");
   assert.equal(capability.offline, "unavailable");
+});
+
+test("reminder inspection is read-only, schedule-scoped and has no caller-supplied account ID", () => {
+  const capability = ASSISTANT_CAPABILITY_METADATA.list_reminders;
+  const [registered] = registerAssistantCapabilities([{ name: "list_reminders", description: "List reminders", parameters: { type: "object", properties: {} } }]);
+  assert.equal(capability.id, "assistant.reminders.read");
+  assert.equal(capability.policy, "read");
+  assert.equal(capability.risk, "read");
+  assert.deepEqual(capability.contextDomains, ["reminders"]);
+  assert.deepEqual(capability.requiredPermissions, []);
+  assert.equal(capability.reversible, false);
+  assert.deepEqual(validateCapabilityInput(registered, {}), { valid: true });
+  assert.match(validateCapabilityInput(registered, { userId: "other" }).error, /not allowed/);
 });
 
 test("unregistered or duplicate tools fail registry construction", () => {
@@ -319,6 +332,49 @@ test("machine-readable inventory stays in sync with registry IDs and policies", 
   assert.ok(!habitRepeatDays.limitations.some(value => value.includes("does not skip one occurrence")));
   const habitOccurrence = inventory.localCapabilities.find(capability => capability.id === "habits.occurrence.skip.restore.offline");
   assert.equal(habitOccurrence.status, "implemented");
+});
+
+test("application coverage inventory enumerates every API route method and page route", async () => {
+  const inventory = JSON.parse(await readFile(new URL("../docs/skar/capability-inventory.json", import.meta.url), "utf8"));
+  const collect = async directory => {
+    const entries = await readdir(directory, { withFileTypes: true });
+    const nested = await Promise.all(entries.filter(entry => entry.isDirectory()).map(entry => collect(`${directory}/${entry.name}`)));
+    return [...entries.filter(entry => entry.isFile()).map(entry => `${directory}/${entry.name}`), ...nested.flat()];
+  };
+  const apiRoot = fileURLToPath(new URL("../src/app/api/", import.meta.url));
+  const apiFiles = await collect(apiRoot);
+  const actual = [];
+  for (const file of apiFiles.filter(path => path.endsWith("/route.ts"))) {
+    const source = await readFile(file, "utf8");
+    const route = `/${file.slice(apiRoot.length).replace(/^\/+/, "").replace(/\/route\.ts$/, "")}`
+      .replace(/\[([^\]]+)\]/g, "{$1}");
+    for (const match of source.matchAll(/export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)\s*\(/g)) {
+      actual.push(`${match[1]} ${route}`);
+    }
+  }
+  const documented = inventory.applicationAudit.apiOperations.map(operation => `${operation.method} ${operation.route}`);
+  assert.deepEqual([...documented].sort(), [...actual].sort());
+  assert.equal(new Set(documented).size, documented.length, "API method entries are unique.");
+  assert.equal(inventory.applicationAudit.apiOperationCount, documented.length);
+  assert.equal(inventory.applicationAudit.uiOperationCount, inventory.applicationAudit.uiOperations.length);
+  assert.equal(inventory.applicationAudit.prioritizedGaps.length, 8, "The selected gap list is bounded to eight items.");
+  for (const operation of inventory.applicationAudit.apiOperations) {
+    for (const field of ["domain", "assistantCapabilities", "status", "target", "offline", "authorization", "confirmation", "reversibility", "evidence"]) {
+      assert.ok(Object.hasOwn(operation, field), `${operation.operation} is missing ${field}`);
+    }
+  }
+  for (const operation of inventory.applicationAudit.uiOperations) {
+    for (const field of ["domain", "uiEntryPoint", "assistantCoverage", "status", "target", "offlineSupport",
+      "authorizationAndConfirmation", "reversibilityAndRecovery", "evidence"]) {
+      assert.ok(Object.hasOwn(operation, field), `${operation.operation} is missing ${field}`);
+    }
+  }
+  for (const page of inventory.applicationAudit.pageRoutes) {
+    assert.ok((await readFile(new URL(`../${page.page}`, import.meta.url), "utf8")).length > 0, page.page);
+  }
+  for (const bridge of inventory.applicationAudit.nativeBridges) {
+    assert.ok((await readFile(new URL(`../${bridge.source}`, import.meta.url), "utf8")).length > 0, bridge.source);
+  }
 });
 
 test("task search is exposed only when the selected context includes task data", () => {
