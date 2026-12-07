@@ -64,12 +64,22 @@ try {
   response = await call(DELETE, "DELETE", { id: saved.id });
   assert.deepEqual(await response.json(), { deleted: true });
   assert.equal(await db.assistantMemory.count({ where: { id: saved.id, userId: user.id } }), 0);
+  response = await call(DELETE, "DELETE", { id: saved.id });
+  assert.equal(response.status, 404, "Deletion only claims success when a preference row was actually removed.");
+  assert.equal((await response.json()).deleted, undefined);
 
+  response = await call(POST, "POST", { content: "I like quiet mornings", scope: "focus" });
+  assert.equal(response.status, 201);
+  const retainedMemoryId = (await response.json()).memory.id;
   await call(PATCH, "PATCH", { enabled: false });
+  response = await get();
+  assert.deepEqual((await response.json()).memories, [], "Disabled consent must not expose durable preferences to conversation retrieval.");
+  assert.equal(await db.assistantMemory.count({ where: { id: retainedMemoryId, userId: user.id } }), 1,
+    "Disabling memory suppresses use without silently deleting the user's saved preference.");
   response = await call(POST, "POST", { content: "I prefer a quiet workspace" });
   assert.equal(response.status, 409);
-  assert.equal(await db.assistantMemory.count({ where: { userId: user.id } }), 0,
-    "Turning consent off prevents new durable preferences after removal.");
+  assert.equal(await db.assistantMemory.count({ where: { userId: user.id } }), 1,
+    "Turning consent off prevents new durable preferences while preserving already-saved rows.");
   console.log("Verified conversational preference lookup/update/removal, consent gating, persisted state and account isolation");
 } finally {
   if (otherUser) await db.user.delete({ where: { id: otherUser.id } });

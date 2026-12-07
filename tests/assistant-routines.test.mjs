@@ -17,7 +17,7 @@ registerHooks({
 const { registerAssistantCapabilities } = await import("../src/lib/assistant/capabilityRegistry.ts");
 const { draftAssistantRoutine, isRoutineCommandCollision, normalizeRoutineName, routineCapabilities, routinePreview, selectHighestPriorityTask, validateAssistantRoutine } =
   await import("../src/lib/assistant/routinePolicy.ts");
-const { parseRoutineDraftFollowUp } = await import("../src/lib/assistant/contextPolicy.ts");
+const { parseApprovalFollowUp, parseRoutineDraftFollowUp } = await import("../src/lib/assistant/contextPolicy.ts");
 const { canResumeRoutineRun, canRetryRoutineStep, reconcileInterruptedRoutineStep, routineHasCommittedMutation, routineResumeBlocker } =
   await import("../src/lib/assistant/routineRecovery.ts");
 const { parseRoutineDeviceAction, validRoutineDeviceReceipt } = await import("../src/lib/assistant/routineDeviceAction.ts");
@@ -31,6 +31,14 @@ test("routine draft follow-ups resolve conversational save, cancel and run witho
   assert.equal(parseRoutineDraftFollowUp("show my backlog", "Morning Focus"), null);
   assert.equal(parseRoutineDraftFollowUp("yes, what is in my backlog", "Morning Focus"), null);
   assert.equal(parseRoutineDraftFollowUp("save my tasks", "Morning Focus"), null);
+});
+
+test("approval follow-ups require one current approval and a standalone answer", () => {
+  assert.equal(parseApprovalFollowUp("Yes, please.", true), "approve");
+  assert.equal(parseApprovalFollowUp("cancel it", true), "cancel");
+  assert.equal(parseApprovalFollowUp("yes, what did you change?", true), null);
+  assert.equal(parseApprovalFollowUp("yes", false), null);
+  assert.equal(parseApprovalFollowUp("go ahead", false), null);
 });
 
 test("routine draft provider schema matches the strict stored step contract", () => {

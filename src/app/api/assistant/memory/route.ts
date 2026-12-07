@@ -36,12 +36,14 @@ export async function GET(req: Request) {
   const userId = await authorize(req);
   if (typeof userId !== "string") return userId;
   try {
-    const [settings, memories] = await Promise.all([
-      prisma.assistantSettings.findUnique({ where: { userId }, select: { memoryEnabled: true } }),
-      prisma.assistantMemory.findMany({ where: { userId, kind: "preference", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-        select: { id: true, content: true, scope: true, createdAt: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: ASSISTANT_MEMORY_MAX_ITEMS }),
-    ]);
-    return json({ enabled: settings?.memoryEnabled ?? false, memories });
+    const settings = await prisma.assistantSettings.findUnique({ where: { userId }, select: { memoryEnabled: true } });
+    const enabled = settings?.memoryEnabled ?? false;
+    const memories = enabled ? await prisma.assistantMemory.findMany({
+      where: { userId, kind: "preference", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      select: { id: true, content: true, scope: true, createdAt: true, updatedAt: true },
+      orderBy: { updatedAt: "desc" }, take: ASSISTANT_MEMORY_MAX_ITEMS,
+    }) : [];
+    return json({ enabled, memories });
   } catch {
     return json({ error: "Saved preferences are temporarily unavailable." }, 503);
   }
@@ -117,7 +119,8 @@ export async function DELETE(req: Request) {
   if ("error" in parsed) return parsed.error;
   if (typeof parsed.body.id !== "string" || parsed.body.id.length > 100) return json({ error: "Choose a saved preference to delete." }, 400);
   try {
-    await prisma.assistantMemory.deleteMany({ where: { id: parsed.body.id, userId, kind: "preference" } });
+    const removed = await prisma.assistantMemory.deleteMany({ where: { id: parsed.body.id, userId, kind: "preference" } });
+    if (!removed.count) return json({ error: "That preference no longer exists." }, 404);
     return json({ deleted: true });
   } catch {
     return json({ error: "Could not delete this preference." }, 503);

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/api";
 import { prisma } from "@/lib/db";
-import { CONFIRMED_ASSISTANT_ACTION_TOOLS } from "@/lib/assistant/operationReceipt";
+import { approvedChangeReceipt, CONFIRMED_ASSISTANT_ACTION_TOOLS } from "@/lib/assistant/operationReceipt";
 
 export async function GET(req: NextRequest) {
   const auth = await requireUser().catch(() => null);
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       // Only report receipts whose mutation actually completed.
       where: { userId: auth.user.id, requestId, toolName: { in: [...CONFIRMED_ASSISTANT_ACTION_TOOLS] } },
       orderBy: { createdAt: "asc" },
-      select: { toolName: true, resultJson: true, createdAt: true },
+      select: { toolName: true, argsJson: true, resultJson: true, createdAt: true },
     });
     const actions = logs.map(log => {
       const result = log.resultJson && typeof log.resultJson === "object" && !Array.isArray(log.resultJson)
@@ -31,6 +31,7 @@ export async function GET(req: NextRequest) {
         tool: log.toolName,
         title: typeof result.title === "string" ? result.title : typeof task.title === "string" ? task.title : null,
         taskId: typeof result.id === "string" ? result.id : typeof task.id === "string" ? task.id : null,
+        changes: log.toolName === "approved" ? approvedChangeReceipt(log.argsJson) : [],
         savedAt: log.createdAt.toISOString(),
       };
     });

@@ -75,6 +75,15 @@ export function parseRoutineDraftFollowUp(message: string, draftName: string): "
   return null;
 }
 
+/** Only standalone confirmation/cancellation may target the latest single pending approval card. */
+export function parseApprovalFollowUp(message: string, hasSingleLatestApproval: boolean): "approve" | "cancel" | null {
+  if (!hasSingleLatestApproval) return null;
+  const text = message.trim().toLocaleLowerCase("en-US").replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
+  if (/^(?:yes|yes,? please|yes approve|approve|approve it|confirm|confirm it|go ahead|do it|proceed)$/.test(text)) return "approve";
+  if (/^(?:no|cancel|cancel it|don.t approve|do not approve|reject)$/.test(text)) return "cancel";
+  return null;
+}
+
 /** Keep conversation history only when it belongs to the current data scope. */
 export function relevantConversationHistory<T extends { content: string }>(
   history: T[],

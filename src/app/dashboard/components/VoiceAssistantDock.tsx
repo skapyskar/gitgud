@@ -8,7 +8,7 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Star, Trash2, Copy, ClipboardPaste, Share2, Mic, MicOff, Send, Sparkles, Volume2, X, Play, Paperclip } from "lucide-react";
 import { assistantCancellationOutcome } from "@/lib/assistant/cancellation";
 import { assistantRequestNeedsTaskState, flushTaskStateBeforeOnlinePlanning, taskSyncBlocksOnlinePlanning } from "@/lib/assistant/effectiveState";
-import { conversationContextDomains, parseRoutineDraftFollowUp, routineDraftHistoryContent } from "@/lib/assistant/contextPolicy";
+import { conversationContextDomains, parseApprovalFollowUp, parseRoutineDraftFollowUp, routineDraftHistoryContent } from "@/lib/assistant/contextPolicy";
 import { isPreferenceManagementMutation, localCommandRoute } from "@/lib/assistant/localRoutingPolicy";
 import { parseAudioCommand } from "@/lib/assistant/audioCommands";
 import { androidWake, isSpeechRecognitionSupported, pauseSpeaking, resumeSpeaking, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
@@ -100,7 +100,10 @@ interface Message {
   bulkMoveSummary?: { included: Array<{ id: string; title: string }>; excluded: Array<{ id: string; title: string; reason: string }>; targetDate: string };
 }
 
-interface ActionReceipt { tool: string; title: string | null; taskId: string | null; savedAt: string }
+interface ActionReceipt {
+  tool: string; title: string | null; taskId: string | null; savedAt: string;
+  changes?: Array<{ title: string | null; kind: string | null; fields: Array<{ field: string; value: unknown }> }>;
+}
 
 function reminderDaysLabel(value: string | null | undefined) {
   if (!value) return null;
@@ -125,6 +128,16 @@ async function fetchActionReceipt(userId: string, requestId: string): Promise<Ac
         title: typeof action.title === "string" ? action.title : null,
         taskId: typeof action.taskId === "string" ? action.taskId : null,
         savedAt: action.savedAt,
+        changes: Array.isArray(action.changes) ? action.changes.flatMap(value => {
+          const change = jsonObject(value);
+          return change && Array.isArray(change.fields) ? [{ title: typeof change.title === "string" ? change.title : null,
+            kind: typeof change.kind === "string" ? change.kind : null,
+            fields: change.fields.flatMap(fieldValue => {
+              const field = jsonObject(fieldValue);
+              return field && typeof field.field === "string" && Object.hasOwn(field, "value")
+                ? [{ field: field.field, value: field.value }] : [];
+            }) }] : [];
+        }) : [],
       }] : [];
     });
   } catch { return null; }
@@ -257,6 +270,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           ? [{ approvalId: result.approvalId, changes: result.changes as Approval["changes"] }] : [];
       }) : [];
       const sourceWorkflow = messages.find(message => message.approvals?.some(action => action.approvalId === approvalId))?.workflowId;
+      const sourceRequestId = messages.find(message => message.approvals?.some(action => action.approvalId === approvalId))?.requestId;
       setMessages(prev => [...prev.map(m => {
         const routineRun = m.routineRun;
         const approvals = m.approvals?.map(a => a.approvalId === approvalId ? { ...a, applied: true } : a);
@@ -268,6 +282,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         return { ...m, approvals };
       }),
         { role: "assistant", text: `${continuedApprovals.length ? "The first approval was saved." : `Applied ${data.appliedCount} approved change(s).`}${continuationText}${messages.some(message => message.bulkMoveSummary && message.approvals?.some(action => action.approvalId === approvalId)) ? " To undo this batch, ask Skar to undo the last action; it will show a separate review before reverting." : ""}`,
+          ...(sourceRequestId && { requestId: sourceRequestId }),
           ...(continuedApprovals.length && { approvals: continuedApprovals, workflowId: sourceWorkflow, workflowStatus: "AWAITING_APPROVAL" }) }]);
       await reconcile();
     } catch (error) {
@@ -1232,6 +1247,34 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     const requestId = crypto.randomUUID();
     let requestSent = false;
     const promptMessage: Message = { role: "user", text: importedDocument ? `${trimmed}\n[Timetable document: ${importedDocument.name}]` : trimmed, requestId };
+    const latestAssistant = [...messages].reverse().find(message => message.role === "assistant");
+    const latestPendingApprovals = (latestAssistant?.approvals ?? []).filter(action => !action.applied && !action.stale);
+    const approvalFollowUp = parseApprovalFollowUp(trimmed, Boolean(latestAssistant && latestPendingApprovals.length === 1));
+    if (latestAssistant && latestPendingApprovals.length === 1 && approvalFollowUp) {
+      busy.current = true;
+      setVoiceState("thinking");
+      setMessages(previous => [...previous, promptMessage]);
+      setInput("");
+      const approvalId = latestPendingApprovals[0].approvalId;
+      if (approvalFollowUp === "approve") {
+        await approve(approvalId);
+      } else {
+        try {
+          const response = await fetch("/api/assistant/approve/cancel", { method: "POST",
+            headers: { "Content-Type": "application/json", "X-GitGud-Account": userId }, body: JSON.stringify({ approvalId }) });
+          const result = jsonObject(await response.json().catch(() => null));
+          if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : "I couldn’t confirm cancellation.");
+          setMessages(previous => previous.map(message => message === latestAssistant ? { ...message,
+            approvals: message.approvals?.map(action => action.approvalId === approvalId ? { ...action, stale: true } : action) } : message));
+          setMessages(previous => [...previous, { role: "assistant", text: "Cancelled that pending approval. No proposed changes were applied." }]);
+        } catch (error) {
+          setMessages(previous => [...previous, { role: "assistant", text: error instanceof Error ? error.message : "I couldn’t confirm cancellation." }]);
+        }
+      }
+      busy.current = false;
+      setVoiceState("idle");
+      return;
+    }
     // A new prompt may correct or replace an unapproved plan. Expire all pending previews
     // before the next request so an older plan cannot still be approved afterward.
     const staleApprovals = messages.flatMap(message =>
@@ -1391,7 +1434,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
               headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
               body: JSON.stringify({ content: preference, scope }) });
             const result = jsonObject(await response.json().catch(() => null));
-            reply = response.ok ? "Saved. I’ll use that preference in relevant requests when Skar memory is enabled." : response.status === 409 ?
+            const savedMemory = jsonObject(result?.memory);
+            reply = response.ok && typeof savedMemory?.id === "string" && savedMemory.content === preference
+              ? `Saved that preference: “${savedMemory.content}”. I’ll use it in relevant requests when Skar memory is enabled.` : response.status === 409 ?
               "Skar memory is off, so I didn’t save that preference. I can still use it during this conversation; it won’t be carried into future chats." :
               typeof result?.error === "string" ? result.error : "Could not save that preference.";
           } catch { reply = "Could not reach GitGud to save that preference."; }
@@ -1407,7 +1452,12 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         return;
       }
       const asksPreviousOutcome = /^(?:did that happen|did it happen|did you do that|was that saved|did it save|did it go through)$/.test(lower);
-      const uncertainRequest = asksPreviousOutcome ? [...messages].reverse().find(message => message.outcomeUnknown && message.requestId) : undefined;
+      const asksWhatChanged = /^(?:what exactly did you change|what did you change|what exactly changed|what changes did you make)$/.test(lower);
+      const targetOperation = (asksPreviousOutcome || asksWhatChanged)
+        ? [...messages].reverse().find(message => message.role === "assistant" && message.requestId &&
+          (asksWhatChanged ? message.approvals?.some(action => action.applied) || ["COMMITTED", "COMPLETED", "PARTIALLY_COMMITTED"].includes(message.workflowStatus ?? "")
+            : message.outcomeUnknown)) : undefined;
+      const uncertainRequest = targetOperation;
       if (uncertainRequest?.requestId) {
         const [actions, workflow] = await Promise.all([
           fetchActionReceipt(userId, uncertainRequest.requestId), fetchAssistantWorkflow(userId, uncertainRequest.requestId),
@@ -1419,7 +1469,21 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         }) : [];
         if (recoveredApprovals.length) setMessages(previous => previous.map(item => item === uncertainRequest ? { ...item, approvals: recoveredApprovals,
           workflowId: typeof workflow?.workflowId === "string" ? workflow.workflowId : item.workflowId, workflowStatus: "AWAITING_APPROVAL" } : item));
-        const reply = recoveredApprovals.length
+        const changedDetails = actions?.flatMap(action => (action.changes ?? []).flatMap(change => {
+          const fields = change.fields.map(field => {
+            const label = field.field.replace(/[A-Z]/g, letter => ` ${letter.toLowerCase()}`);
+            const value = typeof field.value === "string" ? field.value : String(field.value);
+            return `${label}: ${value}`;
+          });
+          return fields.length ? [`${change.title ? `“${change.title}”` : "Task"} — ${fields.join(", ")}`] : [];
+        })) ?? [];
+        const reply = asksWhatChanged
+          ? changedDetails.length ? `I verified these saved changes: ${changedDetails.join("; ")}.` : recoveredApprovals.length
+            ? "That request is still awaiting approval; no change has been committed yet."
+            : workflow?.status === "OUTCOME_UNKNOWN" || workflow?.status === "PARTIALLY_COMMITTED"
+              ? "I can’t confirm every change yet. The workflow has a partial or uncertain outcome; check its status before retrying."
+              : "I couldn’t find a confirmed change for that request, so I won’t guess what changed."
+          : recoveredApprovals.length
           ? "I found the saved preview. Review it here and approve it if you still want those changes."
           : actions?.length
           ? `Yes. I verified ${actions.map(action => action.title ? `“${action.title}”` : action.tool.replaceAll("_", " ")).join(" and ")} was saved.`
@@ -1614,7 +1678,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       const data = jsonObject(await res.json().catch(() => null));
       const reply = typeof data?.reply === "string" ? data.reply : typeof data?.error === "string" ? data.error
         : res.ok ? "GitGud received an empty or unreadable response. Try again." : `GitGud couldn’t finish the request (HTTP ${res.status}).`;
-      const issue = typeof data?.issue === "string" ? data.issue :
+      let issue = typeof data?.issue === "string" ? data.issue :
         !res.ok || typeof data?.reply !== "string" ? `http-${res.status}` : undefined;
       const results = (Array.isArray(data?.toolResults) ? data.toolResults : []).flatMap(value => {
         const record = jsonObject(value);
@@ -1738,6 +1802,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
         try {
           const deviceResult = await runAssistantWorkflowWithDeviceActions(userId, requestId, pendingDeviceAction);
           workflowStatus = typeof deviceResult.status === "string" ? deviceResult.status : workflowStatus;
+          if (workflowStatus === "COMMITTED" || workflowStatus === "COMPLETED") issue = undefined;
           deviceReceiptText = workflowStatus === "COMMITTED" || workflowStatus === "COMPLETED"
             ? "The requested device actions were confirmed."
             : workflowStatus === "OUTCOME_UNKNOWN"
