@@ -25,13 +25,13 @@ This records the Android-first voice lifecycle work and its acceptance boundary.
 - Browser wake depends on Web Speech availability and the page being available; it does not provide cross-app Android wake.
 - Background wake is an Android opt-in requiring assistant-role selection, microphone permission, notification permission and an eligible OS version. OEM battery policy and foreground-service restrictions can still stop or limit it. The service is visible and not guaranteed after background restriction, interruption or reboot.
 - This implementation rejects wake handoff while the device is locked. It does not claim stealth recording or permission bypass.
-- Six Android JVM unit tests pass and the debug APK builds with a temporary checksum-verified JDK 21. No Android device is attached, so native speech, actual audio focus, Bluetooth/headset interruption, screen-off and locked-device behavior remain unverified.
+- Nine Android JVM unit tests pass and the loopback-only physical-test APK builds with a temporary checksum-verified JDK 21. A realme RMX5108 running Android 16 is now connected, but physical voice checks are pending explicit authorization to install the isolated `com.gitgud.app.physicaltest` package. Its readiness, permission/assistant state and per-journey blockers are in `ANDROID_PHYSICAL_ACCEPTANCE.md`.
 
 ## Acceptance evidence and physical retest
 
 The browser acceptance trace at `docs/skar/DEVICE_BROWSER_ACCEPTANCE_TRACE.json` enters through a synthetic Web Speech transcript, reaches the authenticated chat endpoint unchanged, asserts the expected three-step typed plan before execution, and verifies actual browser Focus state, paused music, workflow steps and durable device receipts. The provider response is a request-specific synthetic fixture. This is not live-model or Android evidence.
 
-Physical retest checklist:
+Physical retest checklist (run only after authorizing/installing the isolated test package):
 
 1. Enable wake listening while GitGud is foregrounded and select GitGud as the Android assistant if prompted.
 2. With the phone unlocked, say “Skar, [command]” in one breath and verify the transcript and resulting action.

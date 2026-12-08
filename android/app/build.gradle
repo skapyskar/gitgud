@@ -30,6 +30,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (project.hasProperty('gitgudPhysicalAcceptance')) {
+                applicationIdSuffix ".physicaltest"
+                versionNameSuffix "-physical-test"
+            }
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

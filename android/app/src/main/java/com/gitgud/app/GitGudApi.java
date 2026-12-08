@@ -2,6 +2,7 @@ package com.gitgud.app;
 
 import android.content.Intent;
 import android.net.Uri;
+import android.content.pm.ApplicationInfo;
 import android.webkit.CookieManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -11,11 +12,11 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import javax.net.ssl.HttpsURLConnection;
 
 @CapacitorPlugin(name = "GitGudApi")
 public class GitGudApi extends Plugin {
@@ -49,18 +50,19 @@ public class GitGudApi extends Plugin {
 
     @PluginMethod
     public void request(PluginCall call) {
-        HttpsURLConnection connection = null;
+        HttpURLConnection connection = null;
         try {
             URI origin = URI.create(getConfig().getString("origin", ""));
             String path = call.getString("path", "");
             URI target = origin.resolve(path).normalize();
-            if (!"https".equals(origin.getScheme()) || origin.getHost() == null ||
+            boolean debuggable = (getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            if (!GitGudApiOriginPolicy.isAllowed(origin, debuggable) ||
                 !origin.getAuthority().equals(target.getAuthority()) || !path.startsWith("/api/") ||
                 !target.getPath().startsWith("/api/") || !origin.getScheme().equals(target.getScheme())) {
                 call.reject("Invalid GitGud API destination");
                 return;
             }
-            connection = (HttpsURLConnection) target.toURL().openConnection();
+            connection = (HttpURLConnection) target.toURL().openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(45000);
