@@ -25,7 +25,7 @@ This records the Android-first voice lifecycle work and its acceptance boundary.
 - Browser wake depends on Web Speech availability and the page being available; it does not provide cross-app Android wake.
 - Background wake is an Android opt-in requiring assistant-role selection, microphone permission, notification permission and an eligible OS version. OEM battery policy and foreground-service restrictions can still stop or limit it. The service is visible and not guaranteed after background restriction, interruption or reboot.
 - This implementation rejects wake handoff while the device is locked. It does not claim stealth recording or permission bypass.
-- Nine Android JVM unit tests pass and the loopback-only physical-test APK builds with a temporary checksum-verified JDK 21. A realme RMX5108 running Android 16 is now connected, but physical voice checks are pending explicit authorization to install the isolated `com.gitgud.app.physicaltest` package. Its readiness, permission/assistant state and per-journey blockers are in `ANDROID_PHYSICAL_ACCEPTANCE.md`.
+- Nine Android JVM unit tests pass and the loopback-only physical-test APK builds with a temporary checksum-verified JDK 21. On a realme RMX5108 running Android 16, the separately installed test package authenticated to the isolated backend and loaded Today with synthetic tasks; a typed offline backlog query returned five cached items. Physical voice checks await the user's choice on Android's microphone permission dialog, notification permission, and selecting GitGud as assistant; no speech, wake, TTS, audio or approval measurements have been collected yet. See `ANDROID_PHYSICAL_ACCEPTANCE.md` for the per-journey ledger.
 
 ## Acceptance evidence and physical retest
 
