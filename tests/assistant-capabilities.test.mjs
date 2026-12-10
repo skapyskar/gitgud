@@ -75,6 +75,25 @@ test("reminder inspection is read-only, schedule-scoped and has no caller-suppli
   assert.match(validateCapabilityInput(registered, { userId: "other" }).error, /not allowed/);
 });
 
+test("reminder creation is scoped, offset-timed, and does not claim delivery or undo support", () => {
+  const capability = ASSISTANT_CAPABILITY_METADATA.create_reminder;
+  const [registered] = registerAssistantCapabilities([{ name: "create_reminder", description: "Save a reminder", parameters: {
+    type: "object", required: ["title", "scheduledAt"], properties: {
+      title: { type: "string", minLength: 1, maxLength: 200 },
+      scheduledAt: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$" },
+      timeZone: { type: "string", maxLength: 100 }, taskId: { type: "string", maxLength: 100 },
+      repeatDays: { type: "string", pattern: "^[0-6](?:,[0-6]){0,6}$" },
+    },
+  } }]);
+  assert.equal(capability.id, "assistant.reminders.create");
+  assert.equal(capability.policy, "direct");
+  assert.equal(capability.reversible, false);
+  assert.deepEqual(capability.contextDomains, ["reminders"]);
+  assert.deepEqual(validateCapabilityInput(registered, { title: "Take medicine", scheduledAt: "2026-12-11T09:00:00+05:30" }), { valid: true });
+  assert.match(validateCapabilityInput(registered, { title: "Take medicine", scheduledAt: "2026-12-11T09:00:00" }).error, /invalid format/);
+  assert.match(validateCapabilityInput(registered, { title: "Take medicine", scheduledAt: "2026-12-11T09:00:00Z", userId: "other" }).error, /not allowed/);
+});
+
 test("habit occurrence capability is date-specific, version-checked, account-scoped and explicitly restorable", () => {
   const capability = ASSISTANT_CAPABILITY_METADATA.set_habit_occurrence;
   const [registered] = registerAssistantCapabilities([{ name: "set_habit_occurrence", description: "Skip or restore one occurrence", parameters: {

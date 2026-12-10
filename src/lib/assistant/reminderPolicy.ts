@@ -11,6 +11,15 @@ function parseWeekdays(value: string): number[] {
 
 const MAX_FUTURE_MS = 366 * 24 * 60 * 60 * 1000;
 
+export function validOffsetDateTime(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/);
+  if (!match || !Number.isFinite(Date.parse(value))) return false;
+  const [year, month, day] = match.slice(1).map(Number);
+  const calendarDate = new Date(Date.UTC(year, month - 1, day));
+  return calendarDate.getUTCFullYear() === year && calendarDate.getUTCMonth() === month - 1 && calendarDate.getUTCDate() === day;
+}
+
 function parseClock(value: string): { hour: number; minute: number } | null {
   const match = value.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
   if (!match) return null;
@@ -101,7 +110,7 @@ export function validReminderCreate(value: unknown): value is { clientRequestId:
   const input = value as Record<string, unknown>;
   if (typeof input.clientRequestId !== "string" || !/^[A-Za-z0-9_-]{12,80}$/.test(input.clientRequestId)) return false;
   if (typeof input.title !== "string" || input.title.trim().length < 1 || input.title.trim().length > 200) return false;
-  if (typeof input.scheduledAt !== "string" || !Number.isFinite(Date.parse(input.scheduledAt))) return false;
+  if (!validOffsetDateTime(input.scheduledAt)) return false;
   if (typeof input.timeZone !== "string" || input.timeZone.length > 100) return false;
   if (input.taskId !== undefined && (typeof input.taskId !== "string" || input.taskId.length > 100)) return false;
   if (input.repeatDays !== undefined && (typeof input.repeatDays !== "string" || !/^[0-6](?:,[0-6]){0,6}$/.test(input.repeatDays) ||

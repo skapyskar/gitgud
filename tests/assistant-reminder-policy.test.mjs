@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { parseReminderRequest, validReminderCreate, reminderTimeAllowed, reminderRequestMatches, validReminderInteraction } = await import("../src/lib/assistant/reminderPolicy.ts");
+const { parseReminderRequest, validReminderCreate, validOffsetDateTime, reminderTimeAllowed, reminderRequestMatches, validReminderInteraction } = await import("../src/lib/assistant/reminderPolicy.ts");
 
 const now = new Date(2026, 11, 5, 10, 0, 0);
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -78,6 +78,19 @@ test("server reminder input and delivery horizon are bounded", () => {
   assert.equal(validReminderCreate({ clientRequestId: "123456789012", title: "Read", scheduledAt: now.toISOString(), timeZone: zone, repeatDays: "3,1" }), false);
   assert.equal(reminderTimeAllowed(new Date(now.getTime() + 60_000).toISOString(), now.getTime()), true);
   assert.equal(reminderTimeAllowed(new Date(now.getTime() - 60_000).toISOString(), now.getTime()), false);
+});
+
+test("reminder provider timestamps must carry an explicit offset before persistence", () => {
+  const withOffset = "2026-12-06T14:30:00+05:30";
+  const withoutOffset = "2026-12-06T14:30:00";
+  assert.equal(/^(?:\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2}))$/.test(withOffset), true);
+  assert.equal(/^(?:\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2}))$/.test(withoutOffset), false);
+  assert.equal(validOffsetDateTime(withOffset), true);
+  assert.equal(validOffsetDateTime(withoutOffset), false);
+  assert.equal(validOffsetDateTime("2026-13-40T14:30:00Z"), false);
+  assert.equal(validOffsetDateTime("2026-02-30T14:30:00Z"), false);
+  assert.equal(validReminderCreate({ clientRequestId: "123456789012", title: "Read", scheduledAt: withOffset, timeZone: zone }), true);
+  assert.equal(validReminderCreate({ clientRequestId: "123456789012", title: "Read", scheduledAt: withoutOffset, timeZone: zone }), false);
 });
 
 test("reminder request IDs replay only identical payloads", () => {

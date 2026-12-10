@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "Source and integration review updated 2026-12-10 for shared provider/routine music seek, shuffle, repeat and opt-in Android cached morning briefings; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
+  "generatedFrom": "Source and integration review updated 2026-12-10 for shared provider/routine music seek, shuffle, repeat, provider habit occurrence updates, provider reminder creation and opt-in Android cached morning briefings; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
   "status": "partial-inventory",
   "workflowRuntime": {
     "status": "partial",
@@ -151,6 +151,24 @@
         "returns at most 100 active or failed reminder records",
         "reads server records and recorded device receipts only; it does not verify operating-system notification delivery",
         "does not create, edit, cancel, or reschedule reminders"
+      ],
+      "requiredContextDomains": [
+        "reminders"
+      ]
+    },
+    {
+      "id": "assistant.reminders.create",
+      "tool": "create_reminder",
+      "domain": "reminders",
+      "mode": "online",
+      "risk": "low",
+      "policy": "direct",
+      "status": "implemented",
+      "limitations": [
+        "requires an explicit future ISO timestamp with UTC offset; account timezone defaults from current app context",
+        "writes a durable account-scoped reminder record with an idempotent request receipt",
+        "saved or pending device reconciliation does not confirm notification scheduling or OS delivery",
+        "cancellation stays bound to a recorded device schedule and the existing device-local handler"
       ],
       "requiredContextDomains": [
         "reminders"

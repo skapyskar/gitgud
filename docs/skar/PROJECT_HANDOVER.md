@@ -1,5 +1,12 @@
 # Skar 2.0 project handover
 
+## Accelerated implementation — provider reminder creation — 2026-12-10
+
+- Added `create_reminder` to the existing provider capability registry. It reuses `createReminderForUser`, now shared with the authenticated reminder POST route, and preserves account ownership, future-time horizon, timezone validity, optional task ownership and idempotent `clientRequestId` replay.
+- The provider must supply an ISO timestamp with explicit UTC offset. Account timezone defaults from the active app context. The result says when a reminder is saved pending device reconciliation and explicitly does not assert OS scheduling or delivery. Cancellation stays with the existing device-bound handler; server-only cancellation could leave a notification active on a phone.
+- Updated the canonical inventory and matrix. Focused capability and reminder-policy tests passed 34/34; focused ESLint, `tsc --noEmit`, JSON parsing and `git diff --check` passed. The authenticated synthetic-provider/PostgreSQL scenario was extended to assert persisted reminder state and no fabricated delivery, but it could not be run because `GITGUD_TEST_DATABASE_URL` is unavailable. No provider request or physical-device test was made.
+- The reminder API now shares validation/persistence with the provider service. Existing API input already requires valid explicit timestamps through `Date.parse`; it now also requires an explicit ISO offset to avoid server-local interpretation.
+
 ## Accelerated implementation — habit occurrence lifecycle — 2026-12-10
 
 - Exposed `set_habit_occurrence` through the existing provider tool registry. The request requires a task-scoped conversation, exact weekly-habit task ID, current template version, explicit calendar date and skip/restore boolean. The executor reuses `setHabitOccurrenceSkippedForUser` inside the account-scoped task transaction and records a request/idempotency receipt.

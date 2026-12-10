@@ -5,7 +5,8 @@ export type { ScheduleSlot } from "./schedule";
 import { proposeChanges, proposeTimetable, replayAssistantOperation } from "./approval";
 import { Prisma } from "../../../prisma/generated/client";
 import { prisma } from "@/lib/db";
-import { findActiveRemindersForUser } from "./reminderService";
+import { createReminderForUser, findActiveRemindersForUser } from "./reminderService";
+import { validOffsetDateTime } from "./reminderPolicy";
 import { dayLogKey, dayStart } from "@/lib/dates";
 import { getMembership, famDailyTotals, famMemberContribution, famHabitDistribution } from "@/lib/fam";
 import { levelProgress, rankForLevel } from "@/lib/gamification";
@@ -138,6 +139,17 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
     name: "list_reminders",
     description: "Read the signed-in user's active reminder records and recorded device scheduling/action states. A scheduled record or receipt does not prove that Android displayed or delivered a notification. This is read-only.",
     parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "create_reminder",
+    description: "Save an explicitly timed reminder for the signed-in account. scheduledAt must be an ISO date-time with an explicit UTC offset. Use the selected account timezone when known; repeatDays is a sorted Sunday-zero list such as 1,3,5. The server saves the reminder for device reconciliation; this does not prove that Android or another OS scheduled or displayed it. Cancellation remains tied to a recorded device schedule and its device-local handler.",
+    parameters: { type: "object", required: ["title", "scheduledAt"], properties: {
+      title: { type: "string", minLength: 1, maxLength: 200 },
+      scheduledAt: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$" },
+      timeZone: { type: "string", maxLength: 100, description: "IANA account timezone; defaults to the current account/device timezone supplied by the app." },
+      taskId: { type: "string", maxLength: 100 },
+      repeatDays: { type: "string", pattern: "^[0-6](?:,[0-6]){0,6}$" },
+    } },
   },
   {
     name: "create_task",
@@ -570,6 +582,29 @@ export async function executeAssistantTool(
         mayBeTruncated: reminders.length === 100,
         deliveryDisclaimer: "These are saved reminder and device receipt states. They do not verify that the operating system displayed or delivered a notification.",
       };
+      break;
+    }
+
+    case "create_reminder": {
+      if (!scene.contextDomains?.includes("reminders")) return { ok: false, result: { error: "Reminder creation is unavailable for this request context." } };
+      if (signal?.aborted) return { ok: false, result: { error: "Request cancelled before the reminder was saved." } };
+      const scheduledAt = typeof args.scheduledAt === "string" ? args.scheduledAt : "";
+      if (!validOffsetDateTime(scheduledAt)) {
+        return { ok: false, result: { error: "Choose an exact reminder time with a timezone offset." } };
+      }
+      const timeZone = typeof args.timeZone === "string" ? args.timeZone : scene.timeZone ?? "UTC";
+      const requestFingerprint = assistantOperationFingerprint(toolName, { ...args, operationId: operationId ?? requestId ?? "single-turn" });
+      const clientRequestId = requestFingerprint.slice(0, 64);
+      try {
+        const saved = await createReminderForUser(userId, { ...args, scheduledAt, timeZone, clientRequestId });
+        const reminder = saved.reminder;
+        result = { saved: true, reused: saved.reused, title: reminder.title, scheduledAt: reminder.scheduledAt.toISOString(),
+          timeZone: reminder.timeZone, repeatDays: reminder.repeatDays,
+          scheduleState: reminder.status === "SCHEDULED" ? "scheduled-recorded" : "saved-pending-device-reconciliation",
+          deliveryDisclaimer: "Saved reminder state does not confirm operating-system scheduling or delivery." };
+      } catch (error) {
+        return { ok: false, result: { error: error instanceof Error ? error.message : "Could not save the reminder." } };
+      }
       break;
     }
 

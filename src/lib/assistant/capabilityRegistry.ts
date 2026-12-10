@@ -35,6 +35,10 @@ const CAPABILITY_EXECUTION_CONTRACTS: Record<string, Pick<AssistantCapability, "
       id: { type: "string" }, title: { type: "string" }, isSkipped: { type: "boolean" }, version: { type: "integer" },
     } },
   } } },
+  "assistant.reminders.create": { recovery: "receipt-reconcile", outputSchema: { type: "object", properties: {
+    saved: { type: "boolean" }, reused: { type: "boolean" }, title: { type: "string" },
+    scheduledAt: { type: "string" }, timeZone: { type: "string" }, scheduleState: { type: "string" },
+  } } },
   "tasks.update": { recovery: "receipt-reconcile", outputSchema: { type: "object", properties: {
     requiresConfirmation: { type: "boolean" }, approvalId: { type: "string" },
   } } },
@@ -118,6 +122,7 @@ export const ASSISTANT_CAPABILITY_METADATA: Record<string, Omit<AssistantCapabil
   search_tasks: { id: "tasks.search", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "read", policy: "read", reversible: false },
   get_productivity: { id: "productivity.history.read", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["productivity"], risk: "read", policy: "read", reversible: false },
   list_reminders: { id: "assistant.reminders.read", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["reminders"], risk: "read", policy: "read", reversible: false },
+  create_reminder: { id: "assistant.reminders.create", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["reminders"], risk: "low", policy: "direct", reversible: false },
   create_task: { id: "tasks.create", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "low", policy: "direct", reversible: true },
   update_task: { id: "tasks.update", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "significant", policy: "approval", reversible: true },
   preview_bulk_move: { id: "tasks.bulk_move.preview", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "significant", policy: "approval", reversible: true },

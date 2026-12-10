@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api";
-import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { reminderRequestMatches, reminderTimeAllowed, validReminderCreate } from "@/lib/assistant/reminderPolicy";
-import { findActiveRemindersForUser } from "@/lib/assistant/reminderService";
+import { ReminderCreateError, createReminderForUser, findActiveRemindersForUser } from "@/lib/assistant/reminderService";
 
 export const runtime = "nodejs";
 
@@ -41,31 +39,11 @@ export async function POST(req: Request) {
   if (typeof userId !== "string") return userId;
   if (!checkRateLimit(`assistant-reminders:${userId}`, 30, 60_000).allowed) return json({ error: "Too many reminder requests. Try again shortly." }, 429);
   const input = await body(req);
-  if (!validReminderCreate(input)) return json({ error: "Enter a title, future time, timezone, and request ID." }, 400);
-  if (!reminderTimeAllowed(input.scheduledAt)) return json({ error: "Choose a reminder time within the next year." }, 400);
-  try { new Intl.DateTimeFormat("en", { timeZone: input.timeZone }).format(new Date(input.scheduledAt)); }
-  catch { return json({ error: "Choose a valid timezone." }, 400); }
   try {
-    if (input.taskId) {
-      const task = await prisma.task.findFirst({ where: { id: input.taskId, userId }, select: { id: true } });
-      if (!task) return json({ error: "That task is not available in this account." }, 404);
-    }
-    const existing = await prisma.reminder.findUnique({
-      where: { userId_clientRequestId: { userId, clientRequestId: input.clientRequestId } },
-      select: { id: true, title: true, scheduledAt: true, timeZone: true, taskId: true, status: true, repeatDays: true },
-    });
-    if (existing) {
-      if (!reminderRequestMatches(existing, input)) return json({ error: "This reminder request ID was already used for different details." }, 409);
-      return json({ reminder: existing, reused: true });
-    }
-    const reminder = await prisma.reminder.upsert({
-      where: { userId_clientRequestId: { userId, clientRequestId: input.clientRequestId } },
-      create: { userId, clientRequestId: input.clientRequestId, title: input.title.trim(), scheduledAt: new Date(input.scheduledAt),
-        timeZone: input.timeZone, taskId: input.taskId, repeatDays: input.repeatDays },
-      update: {},
-      select: { id: true, title: true, scheduledAt: true, timeZone: true, taskId: true, status: true, repeatDays: true },
-    });
-    if (!reminderRequestMatches(reminder, input)) return json({ error: "This reminder request ID was already used for different details." }, 409);
-    return json({ reminder }, 201);
-  } catch { return json({ error: "Could not save this reminder." }, 503); }
+    const created = await createReminderForUser(userId, input);
+    return json(created, created.reused ? 200 : 201);
+  } catch (error) {
+    if (error instanceof ReminderCreateError) return json({ error: error.message }, error.status);
+    return json({ error: "Could not save this reminder." }, 503);
+  }
 }

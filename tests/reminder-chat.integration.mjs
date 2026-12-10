@@ -34,6 +34,8 @@ try {
 
   const ownTitle = `Skar synthetic reminder ${randomUUID().slice(0, 8)}`;
   const privateTitle = `Other account secret reminder ${randomUUID().slice(0, 8)}`;
+  const createdTitle = `Skar provider reminder ${randomUUID().slice(0, 8)}`;
+  const createdAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
   const scheduledAt = new Date(Date.now() + 60 * 60 * 1000);
   await db.reminder.create({ data: { userId: user.id, clientRequestId: randomUUID(), title: ownTitle,
     scheduledAt, timeZone: "Asia/Kolkata", status: "SCHEDULED", repeatDays: "1,2,3,4,5",
@@ -65,14 +67,34 @@ try {
         { id: "synthetic-reminders", type: "function", function: { name: "list_reminders", arguments: "{}" } },
       ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
-    assert.equal(providerCalls, 2, "The provider receives the actual tool result before its final response.");
+    if (providerCalls === 2) {
+      const toolResult = body.messages.findLast(message => message.role === "tool");
+      assert.ok(toolResult);
+      assert.match(toolResult.content, new RegExp(ownTitle));
+      assert.doesNotMatch(toolResult.content, new RegExp(privateTitle));
+      assert.match(toolResult.content, /operating system.*displayed or delivered/i);
+      return new Response(JSON.stringify({ choices: [{ message: { content:
+        `You have one saved reminder, “${ownTitle}”. Its saved schedule is not proof of OS delivery.` } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (providerCalls === 3) {
+      const createTool = body.tools.find(item => item.function.name === "create_reminder");
+      assert.ok(createTool, "Reminder creation appears only in the reminder-scoped provider contract.");
+      assert.equal(body.tools.some(item => item.function.name === "search_tasks"), false);
+      return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [
+        { id: "synthetic-reminder-create", type: "function", function: { name: "create_reminder", arguments: JSON.stringify({
+          title: createdTitle, scheduledAt: createdAt, timeZone: "Asia/Kolkata",
+        }) } },
+      ] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    assert.equal(providerCalls, 4, "The provider receives the create receipt before its final response.");
     const toolResult = body.messages.findLast(message => message.role === "tool");
     assert.ok(toolResult);
-    assert.match(toolResult.content, new RegExp(ownTitle));
-    assert.doesNotMatch(toolResult.content, new RegExp(privateTitle));
-    assert.match(toolResult.content, /operating system.*displayed or delivered/i);
+    assert.match(toolResult.content, new RegExp(createdTitle));
+    assert.match(toolResult.content, /saved-pending-device-reconciliation/);
+    assert.match(toolResult.content, /does not confirm operating-system scheduling or delivery/i);
     return new Response(JSON.stringify({ choices: [{ message: { content:
-      `You have one saved reminder, “${ownTitle}”. Its saved schedule is not proof of OS delivery.` } }] }),
+      `The reminder “${createdTitle}” is saved and will reconcile with the device. Its saved state does not confirm OS delivery.` } }] }),
     { status: 200, headers: { "Content-Type": "application/json" } });
   };
 
@@ -111,7 +133,29 @@ try {
     "The read path leaves the reminder state unchanged.");
   assert.equal(await db.reminder.count({ where: { userId: otherUser.id, title: privateTitle } }), 1,
     "The read path neither exposes nor mutates another account's reminder.");
-  console.log("Verified synthetic-provider reminder read through authenticated chat route, shared executor and disposable PostgreSQL; no reminder rows changed.");
+
+  const createRequestId = randomUUID().replaceAll("-", "");
+  const createResponse = await POST(new Request("http://localhost/api/assistant/chat", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-GitGud-Account": user.id },
+    body: JSON.stringify({ requestId: createRequestId, message: `Save a reminder named ${createdTitle} for ${createdAt}`, history: [],
+      scene: { screen: "assistant", timeZone: "Asia/Kolkata" } }),
+  }));
+  const createdPayload = await createResponse.json();
+  assert.equal(createResponse.status, 200, JSON.stringify(createdPayload));
+  assert.equal(createdPayload.workflowStatus, "COMPLETED", JSON.stringify(createdPayload));
+  assert.equal(createdPayload.reply.includes(createdTitle), true);
+  const createResult = createdPayload.toolResults.find(item => item.tool === "create_reminder");
+  assert.equal(createResult?.ok, true);
+  assert.equal(createResult.result.saved, true);
+  assert.equal(createResult.result.scheduleState, "saved-pending-device-reconciliation");
+  assert.match(createResult.result.deliveryDisclaimer, /does not confirm/i);
+  const persisted = await db.reminder.findFirstOrThrow({ where: { userId: user.id, title: createdTitle },
+    select: { scheduledAt: true, timeZone: true, status: true, deliveries: { select: { id: true } } } });
+  assert.equal(persisted.scheduledAt.toISOString(), createdAt);
+  assert.equal(persisted.timeZone, "Asia/Kolkata");
+  assert.equal(persisted.status, "PENDING_DELIVERY");
+  assert.equal(persisted.deliveries.length, 0, "Persistence does not imply a device schedule exists.");
+  console.log("Verified synthetic-provider reminder read and create through authenticated chat, shared service and disposable PostgreSQL; device scheduling remains pending.");
 } finally {
   globalThis.fetch = originalFetch;
   if (originalProvider === undefined) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = originalProvider;
