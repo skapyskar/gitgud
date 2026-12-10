@@ -282,6 +282,28 @@
       ]
     },
     {
+      "id": "fam.analytics.read",
+      "tool": "get_fam_analytics",
+      "domain": "fam",
+      "mode": "online",
+      "risk": "read",
+      "policy": "read",
+      "status": "implemented",
+      "target": "server",
+      "offline": "unavailable",
+      "authorization": "Uses the authenticated account's exact Fam membership or current selected Fam; membership is rechecked before analytics reads.",
+      "reversible": false,
+      "verification": "Shared executor and schema/context checks; persisted database/chat acceptance not yet run for this capability.",
+      "limitations": [
+        "Requires an exact Fam name or a selected Fam in the current screen context.",
+        "Returns 7-day and 30-day momentum, member XP contribution labels, and completed-task category counts; does not spend rewards.",
+        "Unavailable offline because the Fam analytics projection is server-backed."
+      ],
+      "requiredContextDomains": [
+        "fam"
+      ]
+    },
+    {
       "id": "fam.invites.propose",
       "tool": "propose_fam_invite",
       "domain": "fam",
@@ -880,7 +902,7 @@
           "src/lib/assistant/tools.ts:get_productivity"
         ],
         "assistant": [
-          "productivity.history.read; offline productivity.summary.offline reads cached XP/rank/coins/streak; no assistant reward spending or Fam analytics operation"
+          "productivity.history.read; offline productivity.summary.offline reads cached XP/rank/coins/streak; fam.analytics.read reads selected-member Fam analytics; no assistant reward spending operation"
         ],
         "status": "partial",
         "target": "server-read; reward state changes via task lifecycle/UI",

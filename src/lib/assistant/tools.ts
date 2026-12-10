@@ -7,6 +7,7 @@ import { Prisma } from "../../../prisma/generated/client";
 import { prisma } from "@/lib/db";
 import { findActiveRemindersForUser } from "./reminderService";
 import { dayLogKey, dayStart } from "@/lib/dates";
+import { getMembership, famDailyTotals, famMemberContribution, famHabitDistribution } from "@/lib/fam";
 import { levelProgress, rankForLevel } from "@/lib/gamification";
 import {
   completeTaskForUser,
@@ -264,6 +265,13 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
     name: "get_fam_info",
     description: "Get user's Fam memberships, roles, and XP.",
     parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "get_fam_analytics",
+    description: "Read the existing 7-day and 30-day momentum, member XP contributions, and completed-task category breakdown for one of the user's Fams. Supply its exact name unless the current screen already identifies the selected Fam. This is read-only.",
+    parameters: { type: "object", properties: {
+      famName: { type: "string", minLength: 1, maxLength: 80 },
+    } },
   },
   {
     name: "propose_fam_invite",
@@ -786,6 +794,46 @@ export async function executeAssistantTool(
           otherProgress: challenge.challengerId === userId ? challenge.opponentProgress : challenge.challengerProgress,
         })),
       })) };
+      break;
+    }
+
+    case "get_fam_analytics": {
+      const requestedName = typeof args.famName === "string" ? args.famName.trim() : "";
+      const memberships = await prisma.famMembership.findMany({
+        where: { userId },
+        select: { famId: true, fam: { select: { name: true } } },
+        orderBy: { fam: { name: "asc" } },
+      });
+      const selected = requestedName
+        ? memberships.filter(item => item.fam.name.trim().toLocaleLowerCase() === requestedName.toLocaleLowerCase())
+        : memberships.filter(item => item.famId === scene.selectedFamId);
+
+      if (selected.length !== 1) {
+        result = selected.length > 1
+          ? { needsClarification: true, message: "More than one Fam has that name. Ask the user to select the Fam from their memberships." }
+          : requestedName
+            ? { error: "No Fam with that exact name is available in the user's memberships." }
+            : { needsClarification: true, famOptions: memberships.map(item => item.fam.name), message: "Ask which Fam the user means." };
+        break;
+      }
+
+      const { famId } = selected[0];
+      // Recheck membership at the read boundary, matching the authenticated Fam analytics route.
+      if (!await getMembership(userId, famId)) {
+        result = { error: "Fam membership is no longer available." };
+        break;
+      }
+      const [weekly, monthly, contributions, habitDistribution] = await Promise.all([
+        famDailyTotals(famId, 7), famDailyTotals(famId, 30),
+        famMemberContribution(famId, 30), famHabitDistribution(famId),
+      ]);
+      result = {
+        famName: selected[0].fam.name,
+        weeklyMomentum: weekly.dailyTotals,
+        monthlyMomentum: monthly.dailyTotals,
+        memberContribution: contributions.map(({ label, total }) => ({ label, total })),
+        habitDistribution,
+      };
       break;
     }
 

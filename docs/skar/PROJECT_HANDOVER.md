@@ -1,5 +1,12 @@
 # Skar 2.0 project handover
 
+## Accelerated implementation — phase 2 slice, 2026-12-10
+
+- Added `fam.analytics.read` / `get_fam_analytics` to the shared capability registry and online tool set. It reuses `getMembership`, `famDailyTotals`, `famMemberContribution`, and `famHabitDistribution`, which are also used by the existing membership-protected Fam analytics route.
+- Fam selection is account-scoped: the request must provide an exact membership name, or the active screen must identify a selected Fam. Missing/ambiguous selection asks for clarification; non-membership returns no analytics. The result omits member/user IDs and is read-only. No reward spending was added.
+- Updated the capability matrix and machine-readable inventory. Focused schema/context tests pass; disposable PostgreSQL executor assertions were added for selected-Fam and exact-name reads, result lengths, category aggregation, ID omission, and cross-account denial, but could not be run because `GITGUD_TEST_DATABASE_URL` is unavailable in this shell.
+- Verification boundary: no database execution, browser chat journey, or physical-device test was performed for this slice. Physical acceptance remains deferred. Task/habit UI parity, reminder lifecycle commands, reward reads/spending, navigation/settings breadth, and other high-value gaps remain open for later bounded slices.
+
 ## Accelerated remaining implementation — working slice, 2026-12-10
 
 - Corrected `VOICE_READINESS.md`: ordinary non-empty speech is not confidence-gated; spoken approvals still require confidence and the existing approval route.

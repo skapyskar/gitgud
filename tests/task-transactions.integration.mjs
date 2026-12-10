@@ -649,8 +649,27 @@ try {
   assert.equal((await executeAssistantTool(user.id, "create_task", { title: "Invalid habit", type: "WEEKLY" }, scene)).ok, false);
   const productivity = await executeAssistantTool(user.id, "get_productivity", { days: 7 }, scene);
   assert.ok(productivity.ok && productivity.result.activity.length);
+  const analyticsFam = await db.fam.create({ data: { name: "Analytics fixture", ownerId: user.id,
+    memberships: { create: { userId: user.id } } } });
+  await db.task.create({ data: { userId: user.id, title: "Completed analytics fixture", plannedDate: new Date(),
+    isCompleted: true, completedAt: new Date(), category: "ACADEMICS" } });
+  const analyticsScene = { screen: "fam", selectedFamId: analyticsFam.id, contextDomains: ["fam"] };
+  const analytics = await executeAssistantTool(user.id, "get_fam_analytics", {}, analyticsScene);
+  assert.equal(analytics.ok, true, JSON.stringify(analytics.result));
+  assert.equal(analytics.result.famName, "Analytics fixture");
+  assert.equal(analytics.result.weeklyMomentum.length, 7);
+  assert.equal(analytics.result.monthlyMomentum.length, 30);
+  assert.equal(analytics.result.habitDistribution.find(row => row.category === "ACADEMICS")?.count, 1);
+  assert.ok(!JSON.stringify(analytics.result).includes(user.id));
+  const nameScopedAnalytics = await executeAssistantTool(user.id, "get_fam_analytics", { famName: "analytics fixture" },
+    { screen: "assistant", contextDomains: ["fam"] });
+  assert.equal(nameScopedAnalytics.ok, true);
   const observer = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
   try {
+    const otherFamAnalytics = await executeAssistantTool(observer.id, "get_fam_analytics", { famName: "Analytics fixture" },
+      { screen: "assistant", contextDomains: ["fam"] });
+    assert.equal(otherFamAnalytics.ok, true);
+    assert.match(otherFamAnalytics.result.error, /No Fam with that exact name/);
     const otherProductivity = await executeAssistantTool(observer.id, "get_productivity", { days: 7 }, scene);
     assert.equal(otherProductivity.result.xp, 0);
     const otherScene = await executeAssistantTool(observer.id, "get_scene", {}, { ...scene, contextDomains: ["tasks"], selectedTaskId: quest.result.id });

@@ -382,10 +382,19 @@ test("task search is exposed only when the selected context includes task data",
     { name: "get_scene", description: "Scene", parameters: { type: "object", properties: {} } },
     { name: "search_tasks", description: "Search", parameters: { type: "object", properties: {} } },
     { name: "get_fam_info", description: "Fam", parameters: { type: "object", properties: {} } },
+    { name: "get_fam_analytics", description: "Fam analytics", parameters: { type: "object", properties: {
+      famName: { type: "string", minLength: 1, maxLength: 80 },
+    } } },
   ]);
   assert.deepEqual(toolsForContext(capabilities, []).map(tool => tool.name), []);
-  assert.deepEqual(toolsForContext(capabilities, ["fam"]).map(tool => tool.name), ["get_scene", "get_fam_info"]);
+  assert.deepEqual(toolsForContext(capabilities, ["fam"]).map(tool => tool.name), ["get_scene", "get_fam_info", "get_fam_analytics"]);
   assert.deepEqual(toolsForContext(capabilities, ["tasks"]).map(tool => tool.name), ["get_scene", "search_tasks"]);
+  const analytics = capabilities.find(capability => capability.tool.name === "get_fam_analytics");
+  assert.equal(analytics.id, "fam.analytics.read");
+  assert.equal(analytics.policy, "read");
+  assert.deepEqual(validateCapabilityInput(analytics, { famName: "Study Crew" }), { valid: true });
+  assert.equal(validateCapabilityInput(analytics, { famName: "" }).valid, false);
+  assert.equal(capabilityAvailableInContext(analytics, ["tasks"]), false);
 });
 
 test("capability context requirements are enforced from registry metadata", () => {
@@ -393,6 +402,7 @@ test("capability context requirements are enforced from registry metadata", () =
     { name: "get_productivity", description: "Stats", parameters: { type: "object", properties: {} } },
     { name: "create_task", description: "Create", parameters: { type: "object", properties: {} } },
     { name: "get_fam_info", description: "Fam", parameters: { type: "object", properties: {} } },
+    { name: "get_fam_analytics", description: "Fam analytics", parameters: { type: "object", properties: {} } },
     { name: "plan_schedule", description: "Schedule", parameters: { type: "object", properties: {} } },
   ]);
   const byName = new Map(capabilities.map(capability => [capability.tool.name, capability]));
@@ -400,6 +410,7 @@ test("capability context requirements are enforced from registry metadata", () =
   assert.equal(capabilityAvailableInContext(byName.get("get_productivity"), ["productivity"]), true);
   assert.equal(capabilityAvailableInContext(byName.get("create_task"), ["fam"]), false);
   assert.equal(capabilityAvailableInContext(byName.get("get_fam_info"), ["fam"]), true);
+  assert.equal(capabilityAvailableInContext(byName.get("get_fam_analytics"), ["fam"]), true);
   assert.equal(capabilityAvailableInContext(byName.get("plan_schedule"), ["schedule", "tasks"]), true);
   assert.deepEqual(toolsForContext(capabilities, ["productivity"]).map(tool => tool.name), ["get_productivity"]);
 });
