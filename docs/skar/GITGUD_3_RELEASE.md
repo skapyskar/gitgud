@@ -8,13 +8,13 @@
 - The latest test APK signing certificate is Android debug signing. It is not evidence of compatibility with the user's production signing key.
 - GitHub's latest production-named release is `GitGud Android 1.2.4` at tag `android-preview-3d3e6dc`, targeting the `main` base commit; its published asset metadata gives SHA-256 `cc2bf1daa144b357a367c437e74b3502100c0fbd0857fc8243806d72d85cbf5b`. Its release notes warn that 1.2.3 used a different signing certificate and required uninstall before 1.2.4, while 1.2.2 could update in place. This is a strong reason to verify the intended installed baseline, not assume signer continuity. Attempted read-only local inspection of the public APK asset was incomplete/malformed, so no manifest or signer claim is made from that download.
 
-## Production state: not verified or changed
+## Production state: read-only discovery; no changes
 
-- Repository documentation and CI identify Vercel as the intended web host and use `https://gitgud-hq.vercel.app` for Android CI packaging. The Vercel project/environment and current deployment status were not accessible, so the live backend/origin is not independently confirmed.
-- `.env.example` describes a Supabase pooled runtime DB and direct migration DB. This is template guidance, not proof of the live database provider/project/instance or migration status.
-- The only local `.env.local` is documented as disposable `gitgud_manual`; credentials were not printed or reused for production. Production database is not connected or inspected.
-- No production migration history, live schema compatibility, pending migration list, or backup was verified. The Skar branch adds 12 migrations dated 2026-12-05/06. They must be reviewed against the actual production migration table and a verified restorable backup before approval.
-- No production deployment, migration, health check, data access, or Android signing operation has occurred.
+- Vercel CLI authenticated as the project owner. Project `gitgud` is linked to `skapyskar/gitgud`, uses Next.js and production branch `main`. The latest READY production deployment is `https://gitgud-hq.vercel.app`, sourced from `main` commit `3d3e6dc08c7740a47bb96548ff124cb5fcd545c7`. The Skar release branch is not deployed.
+- `GET https://gitgud-hq.vercel.app/api/auth/providers` returned HTTP 200 and listed GitHub, Google and credentials providers. Vercel production environment has the expected auth and database variable names. No auth secrets were displayed.
+- The Vercel CLI refuses to inject hidden `DATABASE_URL` and `DIRECT_URL` values into local commands (“Secret values cannot be pulled”). This was checked without a repository `.env.local`; no local test value was mistaken for production. Consequently the database origin/name/provider instance and production `_prisma_migrations` history remain unidentified. No production DB connection has been made.
+- Static review of the 12 new Skar migrations found additive table/type/column/index/foreign-key operations and no destructive table drops, truncation, row deletion or data-rewrite statements. This is not evidence of live schema compatibility or successful migration application.
+- No production backup or isolated restore has been performed because a verified production database connection is unavailable. No production deployment, migration, mutation or data access has occurred.
 
 ## APK status
 
@@ -29,15 +29,15 @@ When production values and the authorized signing route are available, build fro
 | Gate | Evidence | State |
 |---|---|---|
 | Source consolidation | Local fast-forward worktree, `main` ancestor, no merge conflicts | Prepared, not pushed |
-| Production target | Vercel documented; CI uses `https://gitgud-hq.vercel.app`; no connected Vercel control plane/deploy workflow | Partially identified; live status blocked |
-| Production DB | No authorized connection or migration history inspection | Blocked |
+| Production target | Vercel project, linked repository, production branch, current READY origin and commit inspected read-only | Verified; release branch not deployed |
+| Production DB | Vercel hides DB secret values from CLI; no connection or migration-history inspection | Blocked: private DB access required |
 | Backup/recovery | No production backup or restore verification | Blocked |
-| Migration compatibility | 12 additive Skar migrations exist; live status unknown | Blocked |
+| Migration compatibility | Static review of 12 migrations only; live migration table/catalog unavailable | Partially reviewed; not approved |
 | Android package/version/signer | APK manifest, package, version and certificate checked; signer matches published 1.2.4 APK | Verified for that published baseline; phone's installed signer not inspected |
 | Stable production API origin | APK embeds the Vercel origin used by CI; live deployment not independently checked | Packaged; runtime health unverified |
 | Regression baseline | Skar checkpoint: 304 tests passed; lint 0 errors/1 warning; TypeScript passed | Verified at source checkpoint |
 
-**Do not approve migration/deployment yet.** To prepare one meaningful go/no-go approval, provide access to the existing deployment control plane and production database backup/migration status, and identify the authorized production signing source (keystore or managed store; do not send key material in chat). Then inspect/verify these values without exposing secrets and present the final backup, migration, target, and rollback summary for one approval. Approval alone cannot substitute for a verified backup or signing compatibility.
+**NO-GO: do not migrate or deploy yet.** Deployment identity and current target are confirmed, but live DB identity/history and a restorable backup are not. I need a private read-only PostgreSQL connection URL (preferably the existing direct/migration URL with read-only privileges for inspection; a separate authorized backup-capable URL is needed for `pg_dump`) so I can inspect migration history and create/restore-test a protected backup. Do not paste it into chat. Once database verification is complete, I will present the requested single go/no-go summary before any migration or deployment.
 
 ## Preserved data and rollback
 
