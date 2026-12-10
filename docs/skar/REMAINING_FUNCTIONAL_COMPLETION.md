@@ -61,3 +61,17 @@ At phase 1, the worktree also contained pre-existing edits to `android/app/build
 - `npx tsc --noEmit`: passed.
 - `git diff --check`: passed for the reviewed phase files.
 - No physical Android, live-provider, production database, APK installation, push, or deployment checks were performed.
+
+## Consolidated acceptance checklist
+
+Physical and live-model acceptance are intentionally deferred. When that work resumes, verify:
+
+- Offline: paraphrase a simple task query; create two clearly specified tasks together; confirm a negated or partially understood compound request clarifies without writing.
+- Dialogue: refer to a recently created task by title and ordinal; correct its priority; ask what Skar changed and compare the answer with the latest receipt and persisted task.
+- Reminder: cancel one uniquely named reminder from its owning device; try an ambiguous title and a reminder owned by another device and confirm neither is cancelled.
+- Music: search for a named track, select the exact canonical match through a dependent plan, and confirm actual playback state/receipt; verify no match stops dependent execution.
+- Scheduling: preview a week with deadlines, estimates, recurring classes, and availability; inspect conflicts and optional linked Focus suggestions; confirm no timer starts during preview; approve and verify applied task windows.
+- Proactive: enable the daily briefing and verify due-today versus overdue counts across the account-local midnight boundary; verify no briefing while opted out and check quiet hours/deduplication after notification delivery support is present.
+- Voice: foreground wake-to-command, follow-up, low-confidence approval rejection, rejection/correction, touch interruption, and audio-focus interruption. Acoustic barge-in remains unsupported pending single-owner echo-cancelled capture and physical validation.
+- Sync/performance: confirm initial/reconnect/visible/explicit sync is immediate and passive dashboard polling is no more frequent than once per minute; verify offline outbox recovery and duplicate idempotency.
+- Evidence boundary: record real Android OS/audio effects and live-provider results separately from simulated device receipts and deterministic tests; never infer persisted outcomes from a proposal alone.
