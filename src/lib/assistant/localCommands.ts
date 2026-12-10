@@ -208,6 +208,15 @@ export function isReminderListRequest(input: string) {
   return /^(?:(?:show|list|view|check|what are|what is|what's)\s+)?(?:my\s+)?(?:scheduled\s+)?reminders\s*\??$/i.test(normalizeUtterance(input));
 }
 
+/** Resolve a reminder cancellation only when the user names the reminder or explicitly asks to choose one. */
+export function parseReminderCancellation(input: string): { title: string | null } | null {
+  const phrase = normalizeUtterance(input).replace(/[?!.]+$/, "").trim();
+  const match = phrase.match(/^(?:cancel|remove|delete) (?:my )?(?:saved )?reminder(?: for| called| named)?(?:\s+(.+))?$/i);
+  if (!match) return null;
+  const title = match[1]?.trim().replace(/^['“]|['”]$/g, "") ?? null;
+  return { title: title && !/^(?:please|it|that)$/i.test(title) ? title : null };
+}
+
 export function parseLocalCommand(input: string): LocalCommand | null {
   const command = normalizeUtterance(input);
   const clauses = command.split(/\s*(?:;|\bthen\b|\band also\b|\balso\b|\bplus\b|\band\s+(?=(?:add|create|make|new|put|drop|save|move|complete|finish|rename|delete|remove|set|change|skip|restore)\b))\s*/i)

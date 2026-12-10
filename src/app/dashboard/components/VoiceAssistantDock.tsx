@@ -16,7 +16,7 @@ import { parseAudioCommand } from "@/lib/assistant/audioCommands";
 import { parseFocusCommand } from "@/lib/assistant/focusCommands";
 import { parseFocusAudioCommand } from "@/lib/assistant/compoundCommands";
 import { androidWake, finishCurrentListening, isSpeechRecognitionSupported, pauseSpeaking, resumeSpeaking, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
-import { isContinueSpeakingRequest, isReminderListRequest, isReminderRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, taskReference, type LocalCommand, type NavigationDestination, type TaskCommand } from "@/lib/assistant/localCommands";
+import { isContinueSpeakingRequest, isReminderListRequest, isReminderRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseReminderCancellation, parseThemeCommand, taskReference, type LocalCommand, type NavigationDestination, type TaskCommand } from "@/lib/assistant/localCommands";
 import { parseAssistantRuleCommand } from "@/lib/assistant/ruleCommands";
 import { parseHabitReminderWorkflow, type HabitReminderWorkflowDraft } from "@/lib/assistant/habitReminderWorkflow";
 import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
@@ -1193,6 +1193,70 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
     }
   }
 
+  async function cancelReminderFromRequest(title: string | null, spoken: boolean) {
+    let localCancelled = false;
+    try {
+      const response = await fetch("/api/assistant/reminders", { headers: { "X-GitGud-Account": userId }, cache: "no-store" });
+      const data = jsonObject(await response.json().catch(() => null));
+      if (!response.ok || !Array.isArray(data?.reminders)) throw new Error("I couldn’t load your reminders, so nothing was cancelled.");
+      const deviceId = supportsDeviceReminders() ? reminderDeviceId() : undefined;
+      const reminders = data.reminders.flatMap(value => {
+        const item = jsonObject(value);
+        if (!item || typeof item.id !== "string" || typeof item.title !== "string" || typeof item.scheduledAt !== "string") return [];
+        const deliveries = Array.isArray(item.deliveries) ? item.deliveries : [];
+        const delivery = deviceId ? deliveries.map(jsonObject).find(entry => entry?.deviceId === deviceId && entry.status === "scheduled") : undefined;
+        return [{ id: item.id, title: item.title, scheduledAt: item.scheduledAt,
+          repeatDays: typeof item.repeatDays === "string" ? item.repeatDays : null,
+          status: typeof item.status === "string" ? item.status : "PENDING_DELIVERY",
+          deviceId: delivery?.deviceId as string | undefined,
+          notificationId: typeof delivery?.notificationId === "number" ? delivery.notificationId : undefined,
+          notificationIds: Array.isArray(delivery?.notificationIds) ? delivery.notificationIds.filter((id): id is number => typeof id === "number") : undefined,
+          lastAction: typeof delivery?.lastAction === "string" ? delivery.lastAction : null,
+          snoozedUntil: typeof delivery?.snoozedUntil === "string" ? delivery.snoozedUntil : null }];
+      });
+      const normalizedTitle = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      const candidates = title ? reminders.filter(item => normalizedTitle(item.title) === normalizedTitle(title)) : [];
+      if (!title) {
+        const text = reminders.length ? `Which reminder should I cancel? ${reminders.map(item => `“${item.title}”`).join(", ")}.` : "You have no active reminders to cancel.";
+        setMessages(previous => [...previous, { role: "assistant", text, reminderList: reminders }]);
+        speakReply(text, spoken, false);
+        return;
+      }
+      if (candidates.length !== 1) {
+        const text = candidates.length > 1 ? "More than one reminder has that title. Open your reminder list and choose the exact one." :
+          `I couldn’t find one active reminder named “${title}”. Nothing was cancelled.`;
+        setMessages(previous => [...previous, { role: "assistant", text, reminderList: reminders }]);
+        speakReply(text, spoken, false);
+        return;
+      }
+      const item = candidates[0];
+      if (!item.deviceId || !item.notificationIds?.length) {
+        const text = supportsDeviceReminders() ? `“${item.title}” is not scheduled on this device, so I left it unchanged.`
+          : "Reminder cancellation needs the Android device that owns its notification. Nothing was changed.";
+        setMessages(previous => [...previous, { role: "assistant", text, reminderList: reminders }]);
+        speakReply(text, spoken, false);
+        return;
+      }
+      const cancelled = await Promise.all(item.notificationIds.map(cancelDeviceReminder));
+      if (cancelled.some(ok => !ok)) throw new Error("I couldn’t confirm cancellation on this device. The saved reminder is unchanged.");
+      localCancelled = true;
+      const deleteResponse = await fetch(`/api/assistant/reminders/${encodeURIComponent(item.id)}`, {
+        method: "DELETE", headers: { "Content-Type": "application/json", "X-GitGud-Account": userId },
+        body: JSON.stringify({ deviceId: item.deviceId }),
+      });
+      const outcome = jsonObject(await deleteResponse.json().catch(() => null));
+      if (!deleteResponse.ok) throw new Error(typeof outcome?.error === "string" ? outcome.error : "The local notification was cancelled, but saved reminder state could not be updated.");
+      const text = outcome?.localOnly === true ? `Cancelled “${item.title}” on this device; it may still be scheduled on another device.` : `Cancelled “${item.title}” on this device.`;
+      setMessages(previous => [...previous, { role: "assistant", text, reminderList: reminders.map(row => row.id === item.id ? { ...row, cancelled: true, otherDevicesScheduled: outcome?.localOnly === true } : row) }]);
+      speakReply(text, spoken, false);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "I couldn’t confirm reminder cancellation.";
+      const text = localCancelled ? `The notification was cancelled on this device, but I couldn’t update the saved reminder: ${detail}` : detail;
+      setMessages(previous => [...previous, { role: "assistant", text }]);
+      speakReply(text, spoken, false);
+    }
+  }
+
   async function cancelListedReminder(message: Message, item: NonNullable<Message["reminderList"]>[number]) {
     if (!item.deviceId || !item.notificationId || item.cancelled) return;
     const ids = item.notificationIds?.length ? item.notificationIds : [item.notificationId];
@@ -1549,6 +1613,11 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       }
       if (isReminderListRequest(phrase)) {
         await listRemindersFromChat(spoken);
+        return;
+      }
+      const cancelReminder = parseReminderCancellation(phrase);
+      if (cancelReminder) {
+        await cancelReminderFromRequest(cancelReminder.title, spoken);
         return;
       }
       if (isReminderRequest(phrase)) {

@@ -12,12 +12,16 @@ Focused verification at this checkpoint: local language, local routing, and offl
 
 | Phase | Status | Boundary / next action |
 |---|---|---|
-| 2. Conversational reasoning | Pending | Improve references to recent created tasks and pending clarification; bind reminder cancellation to an exact unique reminder result and reuse device-local cancellation. |
+| 2. Conversational reasoning | Implemented, checkpoint pending | Conversational reminder cancellation now requires an exact unique active reminder title; missing titles list choices, unknown/ambiguous items do not mutate, and only the owning Android device's notification IDs can be canceled. The existing account-scoped route updates server delivery state after local cancellation. Parser tests and typecheck/lint pass; Android notification effects remain hardware-dependent. Natural follow-up task references continue to use the existing selected-task/versioned-choice state. |
 | 3. Capability completion | Pending | Exact track search/selection via current shared device workflow, task/habit gaps, safe settings/navigation/analytics/sync coverage. Keep unsupported operations explicit. |
 | 4. Intelligent scheduling | Pending | Build actionable preview from existing planner, commitments and preferences; preserve user approval before material schedule changes. |
 | 5. Proactive assistance | Pending | Add opt-in local deadline/overdue/commitment/Focus suggestions using current rule/notification infrastructure, quiet hours and dedupe. |
 | 6. Advanced voice | Investigated, implementation pending | Acoustic barge-in is not safe to enable by default without one microphone owner plus echo cancellation and hardware validation. Improve only feasible capture/session behavior; otherwise retain disabled/deferred state. |
 | 7. Optimization | Pending | Reduce measurable redundant provider/context work without weakening safety. Avoid speculative caching or unmeasured battery claims. |
+
+## Phase 2 verification
+
+Focused reminder disclosure tests passed (2 tests); `npx tsc --noEmit` and `npm run lint -- --quiet` passed. The cancellation code has not been exercised against a physical notification in this goal.
 
 ## Evidence and repository preservation
 

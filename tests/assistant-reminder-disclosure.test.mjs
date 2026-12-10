@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { isReminderRequest, parseLocalCommand } = await import("../src/lib/assistant/localCommands.ts");
+const { isReminderRequest, parseLocalCommand, parseReminderCancellation } = await import("../src/lib/assistant/localCommands.ts");
 
 test("a reminder request is not silently converted into a task", () => {
   assert.equal(parseLocalCommand("remind me to submit the assignment at 5 pm"), null);
@@ -22,4 +22,12 @@ test("a reminder request is not silently converted into a task", () => {
   assert.equal(isReminderRequest("Skar, please remind me when class ends"), true);
   assert.equal(isReminderRequest("Set a reminder for tomorrow"), true);
   assert.equal(isReminderRequest("Explain how reminders work"), false);
+});
+
+test("reminder cancellation requires its domain noun and preserves missing titles for clarification", () => {
+  assert.deepEqual(parseReminderCancellation("cancel my reminder for Dentist"), { title: "Dentist" });
+  assert.deepEqual(parseReminderCancellation("remove reminder called Take medicine"), { title: "Take medicine" });
+  assert.deepEqual(parseReminderCancellation("cancel reminder"), { title: null });
+  assert.equal(parseReminderCancellation("delete my task Dentist"), null);
+  assert.equal(parseReminderCancellation("cancel task reminder workflow"), null);
 });
