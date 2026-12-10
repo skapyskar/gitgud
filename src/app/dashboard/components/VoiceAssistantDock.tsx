@@ -16,7 +16,7 @@ import { parseAudioCommand } from "@/lib/assistant/audioCommands";
 import { parseFocusCommand } from "@/lib/assistant/focusCommands";
 import { parseFocusAudioCommand } from "@/lib/assistant/compoundCommands";
 import { androidWake, finishCurrentListening, isSpeechRecognitionSupported, pauseSpeaking, resumeSpeaking, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
-import { isContinueSpeakingRequest, isReminderListRequest, isReminderRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseReminderCancellation, parseThemeCommand, taskReference, type LocalCommand, type NavigationDestination, type TaskCommand } from "@/lib/assistant/localCommands";
+import { interpretLocalRequest, isContinueSpeakingRequest, isReminderListRequest, isReminderRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseReminderCancellation, parseThemeCommand, taskReference, type LocalCommand, type NavigationDestination, type TaskCommand } from "@/lib/assistant/localCommands";
 import { parseAssistantRuleCommand } from "@/lib/assistant/ruleCommands";
 import { parseHabitReminderWorkflow, type HabitReminderWorkflowDraft } from "@/lib/assistant/habitReminderWorkflow";
 import { ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_MESSAGE_MAX_LENGTH } from "@/lib/assistant/chatLimits";
@@ -1642,8 +1642,12 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       const parsedFocusAudioControl = parseFocusAudioCommand(phrase);
       const parsedFocusControl = !parsedFocusAudioControl ? parseFocusCommand(phrase) : null;
       const parsedAudioControl = !parsedFocusAudioControl && !parsedFocusControl ? parseAudioCommand(phrase) : null;
+      const localInterpretation = interpretLocalRequest(trimmed);
+      const interpretedCommand: LocalCommand | null = localInterpretation.intent === "unresolved" ? null :
+        localInterpretation.actions.length === 1 ? localInterpretation.actions[0] :
+        localInterpretation.actions.length > 1 ? { kind: "compound", actions: localInterpretation.actions as Extract<LocalCommand, { kind: "compound" }>["actions"] } : null;
       let command: LocalCommand | null = timetableRequest || themeSelection || ruleCommand || parsedFocusAudioControl || parsedFocusControl || parsedAudioControl ? null :
-        candidate && context.request ? context.request : parseLocalCommand(trimmed);
+        candidate && context.request ? context.request : interpretedCommand ?? parseLocalCommand(trimmed);
       if (!command && affirmative && !context.choices && context.offer) command = context.offer.command;
       const day = lower.match(/^(?:(?:and|what about|how about|for) )?(today|tomorrow)$/)?.[1] as "today" | "tomorrow" | undefined;
       if (!command && day) {

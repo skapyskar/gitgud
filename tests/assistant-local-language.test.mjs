@@ -67,6 +67,29 @@ test("offline structured interpretation accepts bounded mixed create and metadat
   assert.equal(parseLocalCommand("add Read chapter 7 to my backlog and delete Compiler revision"), null);
 });
 
+test("offline interpretation preserves clause-level intent, entities, constraints, and fail-closed negation", () => {
+  const compound = interpretLocalRequest("Actually, add two tasks called Read chapter 8 and Review notes to my backlog");
+  assert.equal(compound.intent, "compound");
+  assert.deepEqual(compound.actions, [
+    { kind: "create", title: "Read chapter 8", list: "backlog" },
+    { kind: "create", title: "Review notes", list: "backlog" },
+  ]);
+  assert.equal(compound.clauses.length, 2);
+  assert.equal(compound.clauses.every(clause => clause.executable), true);
+  assert.deepEqual(compound.clauses.map(clause => clause.entities), [["Read chapter 8"], ["Review notes"]]);
+  assert.ok(compound.clauses.every(clause => clause.action?.kind === "create"));
+  assert.deepEqual(parseLocalCommand("add two tasks called Read chapter 8 and Review notes"), { kind: "compound", actions: [
+    { kind: "create", title: "Read chapter 8", list: "today" },
+    { kind: "create", title: "Review notes", list: "today" },
+  ] });
+  const negated = interpretLocalRequest("add Read chapter 8 to my backlog and do not create Review notes");
+  assert.equal(negated.intent, "unresolved");
+  assert.deepEqual(negated.actions, []);
+  assert.equal(negated.clauses.every(clause => !clause.executable), true);
+  assert.ok(negated.unresolvedClauses.length >= 1);
+  assert.equal(interpretLocalRequest("do something unusual offline").intent, "unresolved");
+});
+
 test("compound metadata resolution requires every unique target and rejects conflicts before queueing", () => {
   const tasks = [
     { id: "a", title: "Compiler revision", version: 2 },

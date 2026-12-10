@@ -25,6 +25,7 @@ export type LocalInterpretation = {
   unresolvedClauses: string[];
   entities: string[];
   constraints: string[];
+  clauses: Array<{ text: string; action: LocalCommand | null; entities: string[]; constraints: string[]; executable: boolean }>;
 };
 
 export type LocalTaskMetadataChange = { taskId: string; expectedVersion: number; title?: string; tier?: "S" | "A" | "B" | "C" };
@@ -60,24 +61,50 @@ export function resolveLocalTaskMetadataUpdates(
 /** Parse a bounded compound request only when every clause independently maps to a supported command. */
 export function interpretLocalRequest(input: string): LocalInterpretation {
   const normalized = normalizeUtterance(input);
-  const clauses = normalized.split(/\s*(?:;|\bthen\b|\band also\b|\balso\b|\bplus\b|\band\s+(?=(?:add|create|make|new|put|drop|save|move|complete|finish|rename|delete|remove|set|change|skip|restore)\b))\s*/i)
-    .map(part => part.trim()).filter(Boolean);
-  const actions = clauses.map(parseLocalCommand);
-  const unresolvedClauses = clauses.filter((_, index) => !actions[index]);
-  const resolved = actions.filter((item): item is LocalCommand => item !== null);
+  const pieces = splitLocalClauses(normalized).flatMap(text => {
+    const multiple = parseCoordinatedTaskCreation(text);
+    return multiple ? multiple.map(action => ({ text: action.title, action })) : [{ text, action: parseLocalCommand(text) }];
+  });
+  const resolved = pieces.flatMap(item => item.action ? [item.action] : []);
   const allCreates = resolved.length > 0 && resolved.every(item => item.kind === "create");
   const allMetadataUpdates = resolved.length > 0 && resolved.every(item => item.kind === "rename" || item.kind === "prioritize");
   const taskCreateAndMetadataUpdates = resolved.length > 0 &&
     resolved.every(item => item.kind === "create" || item.kind === "rename" || item.kind === "prioritize") &&
     resolved.some(item => item.kind === "create") && resolved.some(item => item.kind === "rename" || item.kind === "prioritize");
-  const supported = resolved.length === clauses.length && resolved.length > 0 && clauses.length <= 4 &&
-    (allCreates || allMetadataUpdates || taskCreateAndMetadataUpdates) && !/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(normalized);
-  const constraints = normalized.match(/\b(?:today|tomorrow|backlog|daily|weekly|every\s+[a-z, ]+)\b/gi) ?? [];
+  const supported = resolved.length === pieces.length && resolved.length > 0 && pieces.length <= 4 &&
+    (allCreates || allMetadataUpdates || taskCreateAndMetadataUpdates) && !hasNegationOrException(normalized);
+  const clauseEntities = (action: LocalCommand | null) => action ? action.kind === "create" ? [action.title] : "target" in action ? [action.target] : [] : [];
+  const clauseConstraints = (text: string) => text.match(/\b(?:today|tomorrow|backlog|daily|weekly|every\s+[a-z, ]+)\b/gi) ?? [];
+  const clauses = pieces.map(item => ({ text: item.text, action: item.action, entities: clauseEntities(item.action),
+    constraints: clauseConstraints(item.text), executable: supported }));
+  const unresolvedClauses = pieces.filter((_, index) => !pieces[index].action).map(item => item.text);
+  const constraints = clauses.flatMap(item => item.constraints);
   const entities = resolved.flatMap(item => item.kind === "create" ? [item.title] : "target" in item ? [item.target] : []);
-  if (supported) return { intent: resolved.length > 1 ? "compound" : "single", actions: resolved, unresolvedClauses: [], entities, constraints };
-  if (clauses.length > 1) return { intent: "unresolved", actions: [], unresolvedClauses: clauses, entities, constraints };
-  return { intent: unresolvedClauses.length || clauses.length > 1 ? "unresolved" : "single",
-    actions: unresolvedClauses.length ? [] : resolved, unresolvedClauses, entities, constraints };
+  if (supported) return { intent: resolved.length > 1 ? "compound" : "single", actions: resolved, unresolvedClauses: [], entities, constraints, clauses };
+  const unresolved = resolved.length === 0 || pieces.length > 1 || unresolvedClauses.length > 0 || hasNegationOrException(normalized);
+  if (unresolved) return { intent: "unresolved", actions: [], unresolvedClauses: pieces.map(item => item.text), entities, constraints, clauses };
+  return { intent: "single", actions: resolved, unresolvedClauses: [], entities, constraints, clauses };
+}
+
+function splitLocalClauses(value: string) {
+  return value.split(/\s*(?:;|\bthen\b|\band also\b|\balso\b|\bplus\b|\band\s+(?=(?:add|create|make|new|put|drop|save|move|complete|finish|rename|delete|remove|set|change|skip|restore)\b))\s*/i)
+    .map(part => part.trim()).filter(Boolean);
+}
+
+function hasNegationOrException(value: string) {
+  return /\b(?:don't|do not|never|without|except|unless|but)\b/i.test(value) ||
+    /\bnot\s+(?:add|create|make|move|complete|finish|delete|remove|rename|set|change|skip|restore|save|schedule|start|pause|resume|stop)\b/i.test(value);
+}
+
+function parseCoordinatedTaskCreation(value: string): Array<Extract<LocalCommand, { kind: "create" }>> | null {
+  const match = value.match(/^(?:add|create|make|new)\s+(two|three|four|2|3|4)\s+(?:new\s+)?(?:tasks?|quests?)\s*(?:(?:called|named)\s+|[:,]\s*)?(.+?)(?:\s+(?:to|in|into)\s+(?:my\s+)?(backlog|brain dump|today|tomorrow))?$/i);
+  if (!match) return null;
+  const count = Number(({ two: 2, three: 3, four: 4 } as Record<string, number>)[match[1].toLowerCase()] ?? match[1]);
+  const titles = match[2].split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).map(unquote).filter(Boolean);
+  if (titles.length !== count || titles.some(title => title.length > 200 || /^(?:and|or|then|not)$/i.test(title))) return null;
+  const destination = match[3]?.toLowerCase();
+  const list = destination === "backlog" || destination === "brain dump" ? "backlog" : destination === "tomorrow" ? "tomorrow" : "today";
+  return titles.map(title => ({ kind: "create", title, list }));
 }
 
 export const COMMAND_HELP = [
@@ -145,6 +172,7 @@ function parseWeekdaySelection(input: string): string | null {
 
 export function normalizeUtterance(input: string) {
   return input.trim().replace(/^(?:(?:hey git\s*(?:gud|good)|(?:hey\s+)?skar)[,!]?\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?/i, "")
+    .replace(/^(?:(?:actually|correction|what i meant was|i meant)\s*[:,]?\s*)/i, "")
     .replace(/[.!?]+$/, "").replace(/,?\s+please$/i, "").trim();
 }
 
@@ -256,11 +284,16 @@ export function parseReminderCancellation(input: string): { title: string | null
 
 export function parseLocalCommand(input: string): LocalCommand | null {
   const command = normalizeUtterance(input);
-  const clauses = command.split(/\s*(?:;|\bthen\b|\band also\b|\balso\b|\bplus\b|\band\s+(?=(?:add|create|make|new|put|drop|save|move|complete|finish|rename|delete|remove|set|change|skip|restore)\b))\s*/i)
-    .map(part => part.trim()).filter(Boolean);
+  const coordinated = parseCoordinatedTaskCreation(command);
+  if (coordinated) return { kind: "compound", actions: coordinated };
+  if (/^(?:add|create|make|new)\s+(?:two|three|four|\d+)\s+(?:new\s+)?(?:tasks?|quests?)\b/i.test(command)) return null;
+  const clauses = splitLocalClauses(command);
   if (clauses.length > 1) {
-    if (/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(command)) return null;
-    const actions = clauses.map(parseLocalCommand);
+    if (hasNegationOrException(command)) return null;
+    const actions = clauses.flatMap(part => {
+      const action = parseLocalCommand(part);
+      return action?.kind === "compound" ? action.actions : [action];
+    });
     const allCreates = actions.every((item): item is Extract<LocalCommand, { kind: "create" }> => item?.kind === "create");
     const allMetadataUpdates = actions.every((item): item is Extract<LocalCommand, { kind: "rename" | "prioritize" }> =>
       item?.kind === "rename" || item?.kind === "prioritize");
@@ -278,7 +311,7 @@ export function parseLocalCommand(input: string): LocalCommand | null {
     /^(?:delete|remove|complete|finish|rename|change|set|move|archive|clear|empty)\b/i.test(command)) return null;
   // Fast paths must understand the whole utterance. Leave negation, exceptions,
   // and chained actions to clarification/online intent handling.
-  if (/\b(?:do not|don't|never|without)\b/i.test(command) ||
+  if (hasNegationOrException(command) ||
     /\b(?:and then|then|but|except|unless)\s+(?:add|create|move|reschedule|push|shift|complete|finish|delete|remove|rename|set|make|start|pause|resume|stop|save|drop|put|plan|search|find|assign|learn|study|revise)\b/i.test(command) ||
     /\b(?:to|in|on) (?:my|the) (?:list|tasks)\b/i.test(command) ||
     /\b(?:routine|workflow|saved?\s+preferences?|preferences?|assistant\s+memory|skar\s+memory)\b/i.test(command) ||
