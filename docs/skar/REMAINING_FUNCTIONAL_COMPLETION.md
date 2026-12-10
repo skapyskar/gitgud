@@ -12,8 +12,8 @@ Focused verification at this checkpoint: local language, local routing, and offl
 
 | Phase | Status | Boundary / next action |
 |---|---|---|
-| 2. Conversational reasoning | Implemented, checkpoint pending | Conversational reminder cancellation now requires an exact unique active reminder title; missing titles list choices, unknown/ambiguous items do not mutate, and only the owning Android device's notification IDs can be canceled. The existing account-scoped route updates server delivery state after local cancellation. Parser tests and typecheck/lint pass; Android notification effects remain hardware-dependent. Natural follow-up task references continue to use the existing selected-task/versioned-choice state. |
-| 3. Capability completion | Pending | Exact track search/selection via current shared device workflow, task/habit gaps, safe settings/navigation/analytics/sync coverage. Keep unsupported operations explicit. |
+| 2. Conversational reasoning | Implemented, checkpointed as `2b2cfb9` | Conversational reminder cancellation now requires an exact unique active reminder title; missing titles list choices, unknown/ambiguous items do not mutate, and only the owning Android device's notification IDs can be canceled. The existing account-scoped route updates server delivery state after local cancellation. Parser tests and typecheck/lint pass; Android notification effects remain hardware-dependent. Natural follow-up task references continue to use the existing selected-task/versioned-choice state. |
+| 3. Capability completion | In progress | Provider/routine playlist search returns canonical bundled tracks; typed plans can pass an exact title result into selection, and the claimed device adapter verifies the selected asset receipt. Remaining task/habit lifecycle, settings/navigation/analytics/sync gaps are still open. |
 | 4. Intelligent scheduling | Pending | Build actionable preview from existing planner, commitments and preferences; preserve user approval before material schedule changes. |
 | 5. Proactive assistance | Pending | Add opt-in local deadline/overdue/commitment/Focus suggestions using current rule/notification infrastructure, quiet hours and dedupe. |
 | 6. Advanced voice | Investigated, implementation pending | Acoustic barge-in is not safe to enable by default without one microphone owner plus echo cancellation and hardware validation. Improve only feasible capture/session behavior; otherwise retain disabled/deferred state. |
@@ -22,6 +22,12 @@ Focused verification at this checkpoint: local language, local routing, and offl
 ## Phase 2 verification
 
 Focused reminder disclosure tests passed (2 tests); `npx tsc --noEmit` and `npm run lint -- --quiet` passed. The cancellation code has not been exercised against a physical notification in this goal.
+
+## Phase 3 checkpoint — shared playlist search and selection
+
+The shared `audio.music.control` device contract now accepts bounded playlist search and exact canonical track selection in provider/routine plans. Search executes against the bundled playlist and returns title/artist/index values only. Typed workflow result references can supply a search result title to a dependent selection step. The unresolved reference is accepted by validation only when it is explicitly declared as a workflow result reference; device handoff revalidates the resolved title against the bundled catalog. Successful selection receipts must report the matching asset and playing state. The local deterministic player continues to use the same audio command and mounted player handler.
+
+Focused verification: audio, routine/device-contract and typed workflow tests passed (42 tests); `npx tsc --noEmit` passed. This proves contract/plan behavior with simulated execution, not live provider selection or physical audio playback. Checkpoint: pending local commit.
 
 ## Evidence and repository preservation
 

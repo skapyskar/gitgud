@@ -68,7 +68,16 @@ test("shuffle and repeat commands have explicit, predictable modes", () => {
 });
 
 test("a named library track resolves to a deterministic index", () => {
-  assert.deepEqual(parseAudioCommand("play Hiding In The Blue"), { kind: "music", action: "select", trackIndex: 0 });
+  assert.deepEqual(parseAudioCommand("play Hiding In The Blue"), { kind: "music", action: "select", trackIndex: 0, trackName: "Hiding In The Blue" });
+});
+
+test("playlist search returns canonical names and exact selection does not use fuzzy mutation", async () => {
+  assert.deepEqual(parseAudioCommand("search songs for vision"), { kind: "music", action: "search", query: "vision" });
+  const search = await dispatchAudioCommandVerified({ kind: "music", action: "search", query: "vision" });
+  assert.equal(search.success, true);
+  assert.ok(search.state.matches.some(track => track.name === "Vision pt. II"));
+  assert.equal(parseAudioCommand("play a random song"), null);
+  assert.equal(parseAudioCommand("play missing track"), null);
 });
 
 test("ambience commands address one independent channel and are idempotent intents", () => {

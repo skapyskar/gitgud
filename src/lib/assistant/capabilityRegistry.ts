@@ -233,10 +233,15 @@ function validateValue(schema: Record<string, unknown>, value: unknown, path: st
   return null;
 }
 
-export function validateCapabilityInput(capability: AssistantCapability | undefined, input: unknown): { valid: true } | { valid: false; error: string } {
+export function validateCapabilityInput(capability: AssistantCapability | undefined, input: unknown,
+  options: { allowDeferredMusicTrack?: boolean } = {}): { valid: true } | { valid: false; error: string } {
   if (!capability) return { valid: false, error: "Unknown assistant capability" };
   const error = validateValue(capability.tool.parameters as unknown as Record<string, unknown>, input, "arguments");
-  if (!error && capability.id === "audio.music.control" && !isValidRoutineAudioInput(input)) {
+  const deferredMusicTrack = options.allowDeferredMusicTrack && !!input && typeof input === "object" &&
+    !Array.isArray(input) && (input as Record<string, unknown>).channel === "music" &&
+    (input as Record<string, unknown>).action === "select" &&
+    (input as Record<string, unknown>).trackName === "validated-result-reference";
+  if (!error && capability.id === "audio.music.control" && !deferredMusicTrack && !isValidRoutineAudioInput(input)) {
     return { valid: false, error: "device control arguments do not match the selected channel" };
   }
   return error ? { valid: false, error } : { valid: true };

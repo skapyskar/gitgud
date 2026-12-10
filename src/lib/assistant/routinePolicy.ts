@@ -29,12 +29,18 @@ const DEVICE_ROUTINE_CAPABILITIES: AssistantCapability[] = [
   { id: "audio.music.control", version: 1, target: "device", offline: "unavailable", requiredPermissions: [], contextDomains: [],
     risk: "low", policy: "direct", reversible: true,
     recovery: "device-receipt", outputSchema: { type: "object", required: ["accepted", "state"], properties: {
-      accepted: { type: "boolean" }, action: { type: "string" }, state: { type: "object" },
+      accepted: { type: "boolean" }, action: { type: "string" }, state: { type: "object", properties: {
+        query: { type: "string" }, matches: { type: "array", items: { type: "object", properties: {
+          index: { type: "integer" }, name: { type: "string" }, artist: { type: "string" },
+        } } }, playing: { type: "boolean" }, asset: { type: "string" }, volume: { type: "number" },
+        currentTime: { type: "number" }, shuffle: { type: "boolean" }, repeatMode: { type: "string" },
+      } },
     } },
-    tool: { name: "control_music", description: "Control or query the current device's Focus timer, music, or supported ambience after explicit request/confirmation.", parameters: {
+    tool: { name: "control_music", description: "Control or query this device's Focus timer, music, or supported ambience. Search the bundled playlist first, then select only an exact canonical track title returned by search. Device actions require the applicable workflow confirmation.", parameters: {
       type: "object", required: ["channel", "action"], properties: {
         channel: { type: "string", enum: ["focus", "music", "ambience"] },
-        action: { type: "string", enum: ["status", "pause", "resume", "stop", "adjust", "play", "next", "previous", "volume", "volumeAdjust", "seek", "shuffle", "repeat", "ambience_on", "ambience_off"] },
+        action: { type: "string", enum: ["status", "search", "select", "pause", "resume", "stop", "adjust", "play", "next", "previous", "volume", "volumeAdjust", "seek", "shuffle", "repeat", "ambience_on", "ambience_off"] },
+        query: { type: "string", minLength: 1, maxLength: 80 }, trackName: { type: "string", minLength: 1, maxLength: 120 },
         seconds: { type: "integer", minimum: -10800, maximum: 10800 },
         value: { type: "integer", minimum: -100, maximum: 86400 },
         enabled: { type: "boolean" }, mode: { type: "string", enum: ["off", "one", "all"] },
@@ -178,7 +184,9 @@ export function validateAssistantRoutine(value: unknown, capabilities: Assistant
         ? (action === "status" || action === "pause" || action === "resume" || action === "stop" ||
           (action === "adjust" && Number.isSafeInteger(seconds) && Number(seconds) !== 0)) && value === undefined && key === undefined && enabled === undefined && mode === undefined
         : channel === "music"
-          ? (action === "status" || action === "play" || action === "pause" || action === "next" || action === "previous" ||
+      ? (action === "status" || action === "play" || action === "pause" || action === "next" || action === "previous" ||
+            (action === "search" && typeof canonicalInput.query === "string") ||
+            (action === "select" && typeof canonicalInput.trackName === "string") ||
             (action === "volume" && Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 100) ||
             (action === "volumeAdjust" && Number.isSafeInteger(value) && Number(value) !== 0 && Math.abs(Number(value)) <= 100) ||
             (action === "seek" && Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 86400) ||

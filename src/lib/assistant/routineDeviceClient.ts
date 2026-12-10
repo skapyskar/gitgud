@@ -1,4 +1,4 @@
-import { dispatchAudioCommandVerified, type AudioCommand } from "./audioCommands";
+import { dispatchAudioCommandVerified, resolveMusicTrack, searchMusicTracks, type AudioCommand } from "./audioCommands";
 import { dispatchFocusCommand } from "./focusCommands";
 import { parseRoutineDeviceAction, validRoutineDeviceReceipt, type RoutineDeviceReceipt } from "./routineDeviceAction";
 
@@ -115,6 +115,13 @@ async function executeDeviceAction(userId: string, action: NonNullable<ReturnTyp
         success = result.success; message = result.message; state = result.state as unknown as Record<string, unknown> | undefined;
         appliedSeconds = result.appliedSeconds; previousDurationSeconds = result.previousDurationSeconds;
       } else {
+        if (channel === "music" && operation === "search") {
+          const matches = searchMusicTracks(String(action.input.query));
+          success = true; message = matches.length ? `Found ${matches.length} matching tracks.` : "No matching tracks were found.";
+          state = { query: action.input.query, matches };
+        } else {
+        const selected = channel === "music" && operation === "select" && typeof action.input.trackName === "string"
+          ? resolveMusicTrack(action.input.trackName) : null;
         const command: AudioCommand = channel === "ambience"
           ? operation === "status" ? { kind: "ambience", action: "status" }
             : { kind: "ambience", key: action.input.key as "rain" | "fire" | "wind" | "ocean", enabled: operation === "ambience_on" }
@@ -123,9 +130,11 @@ async function executeDeviceAction(userId: string, action: NonNullable<ReturnTyp
               : operation === "seek" ? { kind: "music", action: "seek", value: Number(action.input.value) }
                 : operation === "shuffle" ? { kind: "music", action: "shuffle", enabled: Boolean(action.input.enabled) }
                   : operation === "repeat" ? { kind: "music", action: "repeat", mode: action.input.mode as "off" | "one" | "all" }
-              : { kind: "music", action: operation as "play" | "pause" | "next" | "previous" };
+                  : operation === "select" && selected ? { kind: "music", action: "select", trackIndex: selected.index, trackName: selected.name }
+                    : { kind: "music", action: operation as "play" | "pause" | "next" | "previous" };
         const result = await dispatchAudioCommandVerified(command);
         success = result.success; message = result.message; state = result.state;
+        }
       }
     }
   } catch { message = "The device action outcome could not be confirmed."; }

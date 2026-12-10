@@ -3,7 +3,8 @@ import { normalizeUtterance } from "./localCommands";
 
 export type AmbienceKey = keyof typeof library.ambience;
 export type AudioCommand =
-  | { kind: "music"; action: "play" | "pause" | "next" | "previous" | "select" | "status" | "volume" | "seek"; trackIndex?: number; value?: number }
+  | { kind: "music"; action: "play" | "pause" | "next" | "previous" | "select" | "status" | "volume" | "seek"; trackIndex?: number; trackName?: string; value?: number }
+  | { kind: "music"; action: "search"; query: string }
   | { kind: "music"; action: "shuffle"; enabled: boolean }
   | { kind: "music"; action: "repeat"; mode: "off" | "one" | "all" }
   | { kind: "music"; action: "volumeAdjust" | "seekAdjust"; value: number }
@@ -24,13 +25,29 @@ function keyForAmbience(value: string): AmbienceKey | null {
   return matches.length === 1 ? matches[0][0] : null;
 }
 
-function trackIndexFor(value: string): number | null {
-  const normalized = value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const matches = library.tracks.flatMap((track, index) => {
-    const name = track.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    return name === normalized ? [index] : [];
-  });
+function normalizeTrackText(value: string) { return value.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim(); }
+
+export function resolveMusicTrack(value: string) {
+  const normalized = normalizeTrackText(value);
+  const matches = library.tracks.flatMap((track, index) => normalizeTrackText(track.name) === normalized
+    ? [{ index, name: track.name, artist: track.artist, src: track.src }] : []);
   return matches.length === 1 ? matches[0] : null;
+}
+
+export function searchMusicTracks(query: string, limit = 8) {
+  const terms = normalizeTrackText(query).split(/\s+/).filter(Boolean);
+  if (!terms.length || terms.length > 12) return [];
+  const ranked = library.tracks.map((track, index) => {
+    const name = normalizeTrackText(track.name);
+    const artist = normalizeTrackText(track.artist);
+    const score = terms.reduce((value, term) => value + (name.includes(term) ? 2 : artist.includes(term) ? 1 : 0), 0);
+    return { index, name: track.name, artist: track.artist, score };
+  }).filter(track => track.score > 0).sort((a,b) => b.score-a.score || a.index-b.index).slice(0, Math.max(1, Math.min(8, limit)));
+  return ranked.map(({ index, name, artist }) => ({ index, name, artist }));
+}
+
+function trackIndexFor(value: string): number | null {
+  return resolveMusicTrack(value)?.index ?? null;
 }
 
 /** Parse only complete, unambiguous single-channel audio controls. */
@@ -43,6 +60,8 @@ export function parseAudioCommand(input: string): AudioCommand | null {
   if (/^(?:pause|stop)(?: the)? music$/.test(phrase)) return { kind: "music", action: "pause" };
   if (/^(?:what(?:'s| is) (?:the )?)?(?:music )?(?:playback )?status$/.test(phrase) || /^(?:is|what is) (?:the )?music playing\??$/.test(phrase)) return { kind: "music", action: "status" };
   if (/^(?:what is|what's|show)(?: the)? ambience status$/.test(phrase)) return { kind: "ambience", action: "status" };
+  const search = phrase.match(/^(?:search|find|look for) (?:the )?(?:music|playlist|tracks?|songs?) (?:for )?(.+)$/);
+  if (search) return { kind: "music", action: "search", query: search[1].trim() };
   const volume = phrase.match(/^(?:set )?(?:the )?(?:music )?volume (?:to )?(\d{1,3})(?: percent)?$/);
   if (volume) {
     const value = Number(volume[1]);
@@ -74,7 +93,7 @@ export function parseAudioCommand(input: string): AudioCommand | null {
   const namedTrack = phrase.match(/^play (?:the )?(?:track|song )?(.+)$/);
   if (namedTrack && !/^(?:music|ambience|audio|sounds?)$/.test(namedTrack[1])) {
     const trackIndex = trackIndexFor(namedTrack[1]);
-    if (trackIndex !== null) return { kind: "music", action: "select", trackIndex };
+    if (trackIndex !== null) return { kind: "music", action: "select", trackIndex, trackName: library.tracks[trackIndex].name };
   }
 
   const ambience = phrase.match(/^(?:turn|switch) (on|off) (?:the )?(.+)$/) ??
@@ -103,6 +122,11 @@ export async function dispatchAudioCommand(command: AudioCommand): Promise<strin
 
 /** Execute through the mounted platform player and capture its state after the action. */
 export async function dispatchAudioCommandVerified(command: AudioCommand): Promise<VerifiedAudioCommandResult> {
+  if (command.kind === "music" && command.action === "search") {
+    const matches = searchMusicTracks(command.query);
+    return { success: true, message: matches.length ? `Found ${matches.length} matching tracks.` : "No matching tracks were found.",
+      state: { matches, query: command.query } };
+  }
   if (typeof window === "undefined") return { success: false, message: "Audio controls are unavailable here." };
   const detail: AudioCommandEventDetail = { command, handled: false };
   window.dispatchEvent(new CustomEvent<AudioCommandEventDetail>("gitgud:audio-command", { detail }));
@@ -119,7 +143,9 @@ export async function dispatchAudioCommandVerified(command: AudioCommand): Promi
       : command.action === "volume" ? typeof state?.volume === "number" && state.volume === command.value
       : command.action === "volumeAdjust" ? typeof before?.volume === "number" && typeof state?.volume === "number" &&
         state.volume === Math.max(0, Math.min(100, Number(before.volume) + command.value))
-      : command.action === "next" || command.action === "previous" || command.action === "select" ? state?.playing === true && typeof state.asset === "string" && state.asset.length > 0
+      : command.action === "next" || command.action === "previous" ? state?.playing === true && typeof state.asset === "string" && state.asset.length > 0
+      : command.action === "select" ? state?.playing === true && typeof state.asset === "string" &&
+        (!!command.trackName ? state.asset.endsWith(resolveMusicTrack(command.trackName)?.src ?? "\0") : state.asset.length > 0)
       : command.action === "shuffle" ? state?.shuffle === command.enabled
       : command.action === "repeat" ? state?.repeatMode === command.mode
       : command.action === "seek" ? typeof state?.currentTime === "number" && Math.abs(state.currentTime - Number(command.value)) <= 1

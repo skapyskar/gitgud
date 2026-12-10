@@ -710,10 +710,10 @@
       "status": "partial",
       "limitations": [
         "offline local music play/pause, exact track selection, next/previous, absolute and relative volume/seek, status, shuffle/repeat; named ambience on/off/status",
-        "provider/routine shared device subset: music play/pause/next/previous/status/volume/seek/shuffle/repeat; ambience on/off/status; Focus start/control/status/adjust",
-        "exact track selection remains unavailable in provider/routine plans; Android ambience is not supported by the native MediaSession adapter",
+        "provider/routine shared device subset: music playlist search and dependency-based exact canonical selection, play/pause/next/previous/status/volume/seek/shuffle/repeat; ambience on/off/status; Focus start/control/status/adjust",
+        "provider selection requires an exact canonical title and verifies the selected asset in the device receipt; Android ambience is not supported by the native MediaSession adapter",
         "shuffle selects random next tracks without a persisted shuffled queue/history",
-        "actual playback state must be read from the mounted platform adapter; local browser UI commands were exercised in headless Chromium, but provider-to-browser execution and cross-device playback state are not verified"
+        "actual playback state must be read from the mounted platform adapter; playlist search/exact selection have focused contract and typed-plan tests, but physical playback and provider-to-browser selection are not verified"
       ]
     },
     {
@@ -782,7 +782,7 @@
     "server/web push for proactive rules and device-delivery confirmation",
     "episodic/procedural memory and cross-device action-state recovery",
     "local/native workflow receipts, universal retry handling, and workflow cancellation",
-    "complete local/online/device parity for all controls (exact music track selection is not in shared plans; Android ambience is unsupported)",
+    "complete local/online/device parity for all controls (Android ambience is unsupported and physical playlist selection remains unverified)",
     "physical-device OCR accuracy and full document import/approval/undo end-to-end verification"
   ],
   "applicationAudit": {

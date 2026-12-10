@@ -21,6 +21,7 @@ const { parseApprovalFollowUp, parseRoutineDraftFollowUp } = await import("../sr
 const { canResumeRoutineRun, canRetryRoutineStep, reconcileInterruptedRoutineStep, routineHasCommittedMutation, routineResumeBlocker } =
   await import("../src/lib/assistant/routineRecovery.ts");
 const { parseRoutineDeviceAction, validRoutineDeviceReceipt, validRoutineDeviceReceiptForAction } = await import("../src/lib/assistant/routineDeviceAction.ts");
+const { executeValidatedWorkflowPlan } = await import("../src/lib/assistant/workflowPlan.ts");
 
 test("routine draft follow-ups resolve conversational save, cancel and run without consuming unrelated requests", () => {
   assert.equal(parseRoutineDraftFollowUp("Yes, save it", "Morning Focus"), "save");
@@ -82,6 +83,48 @@ test("successful device receipts must match the requested Focus or audio state",
   assert.equal(validRoutineDeviceReceiptForAction(adjust, adjusted), true);
   assert.equal(validRoutineDeviceReceiptForAction(adjust, { ...adjusted, state: { ...adjusted.state, durationSeconds: 1500 } }), false);
   assert.equal(validRoutineDeviceReceiptForAction(adjust, { ...adjusted, appliedSeconds: -60 }), false);
+});
+
+test("shared music workflow validates playlist search and exact track selection receipts", () => {
+  const base = { actionId: "a7acb00d-babd-4f14-b529-4eed4f750601", operationId: "routine_abcdefghi_1", ordinal: 1,
+    capabilityId: "audio.music.control" };
+  const search = parseRoutineDeviceAction({ ...base, input: { channel: "music", action: "search", query: "vision" } });
+  assert.ok(search);
+  assert.equal(validRoutineDeviceReceiptForAction(search, { actionId: search.actionId, ordinal: 1, success: true,
+    message: "Found matches", state: { query: "vision", matches: [{ index: 1, name: "Vision pt. II", artist: "Artist" }] } }), true);
+  const select = parseRoutineDeviceAction({ ...base, input: { channel: "music", action: "select", trackName: "Hiding In The Blue" } });
+  assert.ok(select);
+  assert.equal(parseRoutineDeviceAction({ ...base, input: { channel: "music", action: "select", trackName: "almost the blue" } }), null);
+  assert.equal(validRoutineDeviceReceiptForAction(select, { actionId: select.actionId, ordinal: 1, success: true,
+    message: "Playing", state: { playing: true, asset: "/audio/music/01-hiding-in-the-blue.m4a" } }), true);
+  assert.equal(validRoutineDeviceReceiptForAction(select, { actionId: select.actionId, ordinal: 1, success: true,
+    message: "Playing", state: { playing: true, asset: "/audio/music/02-vision-pt-ii.m4a" } }), false);
+});
+
+test("typed workflow can resolve a searched canonical track before exact device selection", async () => {
+  const audio = routineCapabilities(capabilities).find(capability => capability.id === "audio.music.control");
+  const proposal = { version: 1, objective: "Find and play a matching song", constraints: { maxSteps: 8, validateAllBeforeExecution: true }, steps: [
+    { id: "find", capabilityId: "audio.music.control", input: { channel: "music", action: "search", query: "vision" }, dependsOn: [] },
+    { id: "play", capabilityId: "audio.music.control", input: { channel: "music", action: "select", trackName: { $result: { stepId: "find", path: "state.matches.0.name" } } }, dependsOn: ["find"] },
+  ] };
+  const { validateWorkflowPlan } = await import("../src/lib/assistant/workflowPlan.ts");
+  const validated = validateWorkflowPlan(proposal, [audio]);
+  assert.equal(validated.valid, true, validated.valid ? "" : validated.error);
+  const calls = [];
+  const result = await executeValidatedWorkflowPlan({ plan: validated.plan, execute: async (_step, args) => {
+    calls.push(args);
+    return calls.length === 1
+      ? { ok: true, result: { accepted: true, state: { query: "vision", matches: [{ index: 1, name: "Vision pt. II", artist: "Artist" }] } } }
+      : { ok: true, result: { accepted: true, state: { playing: true, asset: "/audio/music/02-vision-pt-ii.m4a" } } };
+  } });
+  assert.equal(result.status, "COMPLETED");
+  assert.deepEqual(calls[1], { channel: "music", action: "select", trackName: "Vision pt. II" });
+  const bad = await executeValidatedWorkflowPlan({ plan: validated.plan, execute: async (_step, args) => {
+    return args.action === "search"
+      ? { ok: true, result: { accepted: true, state: { query: "vision", matches: [] } } }
+      : { ok: true, result: { accepted: true } };
+  } });
+  assert.equal(bad.status, "FAILED", "an unavailable search result cannot proceed to a device mutation");
 });
 
 test("device capability contract accepts shared Focus and audio operations and rejects cross-channel arguments", () => {

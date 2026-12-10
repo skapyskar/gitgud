@@ -135,7 +135,9 @@ export function validateWorkflowPlan(value: unknown, capabilities: AssistantCapa
           checkedInput[key] = placeholder(schemaFor(capability, key));
         }
       }
-      const validation = validateCapabilityInput(capability, checkedInput);
+      const hasDeferredMusicTrack = capability.id === "audio.music.control" && input.channel === "music" &&
+        input.action === "select" && Boolean(reference(input.trackName));
+      const validation = validateCapabilityInput(capability, checkedInput, { allowDeferredMusicTrack: hasDeferredMusicTrack });
       if (!validation.valid) return { valid: false, error: `Step ${rawStep.id}: ${validation.error}` };
       if (!authorize(capability, input)) return { valid: false, error: `Step ${rawStep.id} is not authorized in this context.` };
       ordered.push({ id: rawStep.id as string, capabilityId: rawStep.capabilityId, input, dependsOn: rawStep.dependsOn as string[], capability });

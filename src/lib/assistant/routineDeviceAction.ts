@@ -1,3 +1,5 @@
+import { resolveMusicTrack } from "./audioCommands";
+
 export type RoutineDeviceCapabilityId = "focus.start" | "audio.music.control" | "focus.break-reminder";
 export type RoutineDeviceAction = {
   actionId: string;
@@ -35,6 +37,10 @@ export function isValidRoutineAudioInput(value: unknown): boolean {
   }
   if (channel === "music") {
     const baseKeys = legacy ? ["action"] : ["channel", "action"];
+    if (operation === "search") return hasOnly([...baseKeys, "query"]) && typeof input.query === "string" &&
+      input.query.trim().length >= 1 && input.query.length <= 80;
+    if (operation === "select") return hasOnly([...baseKeys, "trackName"]) && typeof input.trackName === "string" &&
+      !!resolveMusicTrack(input.trackName);
     if (["status", "play", "pause", "next", "previous"].includes(String(operation))) return hasOnly(baseKeys);
     if (operation === "volume") return hasOnly([...baseKeys, "value"]) && Number.isSafeInteger(input.value) && Number(input.value) >= 0 && Number(input.value) <= 100;
     if (operation === "volumeAdjust") return hasOnly([...baseKeys, "value"]) && Number.isSafeInteger(input.value) && Number(input.value) !== 0 && Math.abs(Number(input.value)) <= 100;
@@ -120,8 +126,17 @@ export function validRoutineDeviceReceiptForAction(action: RoutineDeviceAction, 
     if (operation === "status") return ["rain", "fire", "wind", "ocean"].every(name => typeof state[name] === "boolean");
     return typeof key === "string" && state[key] === (operation === "ambience_on");
   }
-  if (channel !== "music" || typeof state.playing !== "boolean") return false;
+  if (channel !== "music") return false;
+  if (operation === "search") return state.query === action.input.query && Array.isArray(state.matches) && state.matches.length <= 8 &&
+    state.matches.every(match => !!match && typeof match === "object" && !Array.isArray(match) &&
+      Number.isSafeInteger((match as Record<string, unknown>).index) && typeof (match as Record<string, unknown>).name === "string" &&
+      typeof (match as Record<string, unknown>).artist === "string");
+  if (typeof state.playing !== "boolean") return false;
   if (operation === "status") return true;
+  if (operation === "select") {
+    const track = typeof action.input.trackName === "string" ? resolveMusicTrack(action.input.trackName) : null;
+    return !!track && state.playing === true && typeof state.asset === "string" && state.asset.endsWith(track.src);
+  }
   if (operation === "pause") return state.playing === false;
   if (operation === "play" || operation === "next" || operation === "previous") return state.playing === true && typeof state.asset === "string" && state.asset.length > 0;
   if (operation === "volume") return number(state.volume) && state.volume === value;
