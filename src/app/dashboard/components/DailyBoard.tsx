@@ -642,6 +642,7 @@ export default function DailyBoard({ dailyTasks, weeklyTemplates }: DailyBoardPr
 
       {timerFor && (
         <TaskTimer
+          taskId={timerFor.task.id}
           taskTitle={timerFor.task.title}
           initialMinutes={timerFor.task.allocatedDuration || 25}
           hasAllocatedDuration={!!timerFor.task.allocatedDuration}
