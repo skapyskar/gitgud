@@ -14,6 +14,8 @@ import { reminderDeviceId, snoozeDeviceReminder } from "../src/lib/assistant/rem
 import { cancelStaleRuleNotifications, deliverRuleNotices, supportsAssistantRuleNotifications, synchronizeScheduledRule } from "../src/lib/assistant/ruleDevice";
 import { renderAssistantRuleBody } from "../src/lib/assistant/dailyBriefing";
 import { readDeadlineAlertSettings, reconcileTaskDeadlineAlerts, type DeadlineTask } from "../src/lib/assistant/taskDeadlineNotifications";
+import { cancelOtherAccountContextSuggestions, deliverContextualSuggestion } from "../src/lib/assistant/contextualAssistanceDevice";
+import type { ContextTask } from "../src/lib/assistant/contextualAssistance";
 
 installMobileTransport();
 type Dashboard = ComponentProps<typeof MobileDashboard>;
@@ -38,22 +40,25 @@ function MobileApp() {
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!account || !dashboard || !navigator.onLine) return;
+    if (!account || !dashboard) return;
     let active = true;
     let inFlight = false;
     let rerun = false;
     const runSync = async () => {
       try {
-        const response = await fetch("/api/assistant/rules", { headers: { "X-GitGud-Account": account }, cache: "no-store" });
-        const data = await response.json().catch(() => null);
-        if (!response.ok || !Array.isArray(data?.rules) || !active) return;
         const snapshot = await getOfflineSnapshot(account);
         const cachedTasks = snapshot.userProfile?.id === account ? snapshot.tasks : [];
+        if (!active) return;
+        await cancelOtherAccountContextSuggestions(account);
         const deadlineSettings = readDeadlineAlertSettings(account);
         const deadlineResult = await reconcileTaskDeadlineAlerts(account, cachedTasks as unknown as DeadlineTask[], deadlineSettings);
         window.dispatchEvent(new CustomEvent("gitgud:assistant-rule-schedule-status", { detail: {
           ok: deadlineResult.ok, message: deadlineResult.reason ?? `Task deadline alerts reconciled (${deadlineResult.scheduled} scheduled, ${deadlineResult.cancelled} cancelled).`,
         } }));
+        if (!navigator.onLine) return;
+        const response = await fetch("/api/assistant/rules", { headers: { "X-GitGud-Account": account }, cache: "no-store" });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(data?.rules) || !active) return;
         const scheduledTriggers = ["DAY_START", "DAY_END", "WEEK_REVIEW"];
         const activeIds = new Set<string>(data.rules.filter((rule: { id: string; triggerType: string; enabled: boolean; expiresAt: string | null }) =>
           rule.enabled && (!rule.expiresAt || new Date(rule.expiresAt).getTime() > Date.now())).map((rule: { id: string }) => rule.id));
@@ -78,17 +83,33 @@ function MobileApp() {
       try { do { rerun = false; await runSync(); } while (active && rerun); }
       finally { inFlight = false; }
     };
+    const suggestFromSnapshot = async (event: "sync" | "focus-completed", focusTaskId?: string | null) => {
+      if (!active) return;
+      const snapshot = await getOfflineSnapshot(account);
+      if (!active || snapshot.userProfile?.id !== account) return;
+      const settings = readDeadlineAlertSettings(account);
+      await deliverContextualSuggestion({ accountId: account, event, tasks: snapshot.tasks as unknown as ContextTask[], settings,
+        focusTaskId });
+    };
     const resume = App.addListener("appStateChange", state => { if (state.isActive) void syncRules(); });
     const online = () => { void syncRules(); };
     const updated = () => { void syncRules(); };
-    const snapshotSynced = () => { void syncRules(); };
+    const snapshotSynced = () => { void syncRules(); void suggestFromSnapshot("sync"); };
+    const focusCompleted = (event: Event) => {
+      const detail = (event as CustomEvent<{ taskId?: string | null }>).detail;
+      void suggestFromSnapshot("focus-completed", detail?.taskId);
+    };
     window.addEventListener("online", online);
+    window.addEventListener("gitgud:sync-updated", updated);
     window.addEventListener("gitgud:assistant-rules-updated", updated);
     window.addEventListener("gitgud:account-snapshot-synced", snapshotSynced);
+    window.addEventListener("gitgud:focus-session-completed", focusCompleted);
     window.addEventListener("gitgud:task-deadline-settings-changed", updated);
     void syncRules();
-    return () => { active = false; window.removeEventListener("online", online); window.removeEventListener("gitgud:assistant-rules-updated", updated);
+    return () => { active = false; window.removeEventListener("online", online); window.removeEventListener("gitgud:sync-updated", updated);
+      window.removeEventListener("gitgud:assistant-rules-updated", updated);
       window.removeEventListener("gitgud:account-snapshot-synced", snapshotSynced); window.removeEventListener("gitgud:task-deadline-settings-changed", updated);
+      window.removeEventListener("gitgud:focus-session-completed", focusCompleted);
       void resume.then(handle => handle.remove()); };
   }, [account, dashboard]);
 

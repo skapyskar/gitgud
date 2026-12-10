@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+registerHooks({ resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith(".") && !specifier.endsWith(".ts") && context.parentURL) {
+    const candidate = fileURLToPath(new URL(`${specifier}.ts`, context.parentURL));
+    if (existsSync(candidate)) return nextResolve(`${specifier}.ts`, context);
+  }
+  return nextResolve(specifier, context);
+} });
+
+const { buildContextualSuggestion } = await import("../src/lib/assistant/contextualAssistance.ts");
+
+test("Focus completion suggests a short next step without applying it", () => {
+  const suggestion = buildContextualSuggestion({ event: "focus-completed", now: Date.parse("2026-12-10T10:00:00Z"), timeZone: "UTC", focusTaskId: "a", tasks: [
+    { id: "a", title: "Current", tier: "S", deadline: null, allocatedDuration: 30 },
+    { id: "b", title: "Next task", tier: "A", deadline: null, allocatedDuration: 45 },
+  ] });
+  assert.match(suggestion.body, /take a short break/i);
+  assert.match(suggestion.body, /Next task for about 45 minutes/);
+  assert.match(suggestion.key, /focus-completed/);
+});
+
+test("sync suggests an upcoming commitment and its suggestion is read-only", () => {
+  const suggestion = buildContextualSuggestion({ event: "sync", now: Date.parse("2026-12-10T10:00:00Z"), timeZone: "UTC", tasks: [
+    { id: "class", title: "Lab class", tier: "B", deadline: null, plannedStartTime: "2026-12-10T10:20:00Z" },
+  ] });
+  assert.equal(suggestion.title, "Coming up soon");
+  assert.match(suggestion.body, /get ready/i);
+});
+
+test("sync prefers overdue work, then proposes only a feasible gap before a commitment", () => {
+  const overdue = buildContextualSuggestion({ event: "sync", now: Date.parse("2026-12-10T10:00:00Z"), timeZone: "UTC", tasks: [
+    { id: "late", title: "Late report", tier: "A", deadlineTime: "2026-12-10T09:00:00Z" },
+    { id: "class", title: "Lab class", tier: "B", deadline: null, plannedStartTime: "2026-12-10T10:20:00Z" },
+  ] });
+  assert.equal(overdue.title, "A task may need attention");
+  assert.match(overdue.body, /review or reschedule/i);
+  const gap = buildContextualSuggestion({ event: "sync", now: Date.parse("2026-12-10T10:00:00Z"), timeZone: "UTC", tasks: [
+    { id: "prep", title: "Prepare notes", tier: "S", deadline: null, allocatedDuration: 30 },
+    { id: "class", title: "Lab class", tier: "B", deadline: null, plannedStartTime: "2026-12-10T11:00:00Z" },
+  ] });
+  assert.equal(gap.title, "A useful opening");
+  assert.match(gap.body, /Prepare notes/);
+});
+
+test("completed tasks and incompatible windows never produce a suggestion", () => {
+  assert.equal(buildContextualSuggestion({ event: "focus-completed", timeZone: "UTC", focusTaskId: "done", tasks: [
+    { id: "done", title: "Done", tier: "S", deadline: null, isCompleted: true },
+  ] }), null);
+  assert.equal(buildContextualSuggestion({ event: "sync", now: Date.parse("2026-12-10T10:00:00Z"), timeZone: "UTC", tasks: [
+    { id: "prep", title: "Prepare notes", tier: "A", deadline: null, allocatedDuration: 30 },
+    { id: "class", title: "Lab class", tier: "B", deadline: null, plannedStartTime: "2026-12-10T10:35:00Z" },
+  ] }), null);
+});

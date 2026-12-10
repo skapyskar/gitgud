@@ -10,6 +10,7 @@ export type DeadlineAlertSettings = {
   quietHoursStart: string;
   quietHoursEnd: string;
   timeZone: string;
+  suggestionsEnabled: boolean;
 };
 
 export type DeadlineTask = {
@@ -32,6 +33,7 @@ export const DEFAULT_DEADLINE_ALERT_SETTINGS: DeadlineAlertSettings = {
   quietHoursStart: "22:00",
   quietHoursEnd: "07:00",
   timeZone: "UTC",
+  suggestionsEnabled: false,
 };
 
 export function readDeadlineAlertSettings(accountId: string): DeadlineAlertSettings {
@@ -44,6 +46,7 @@ export function readDeadlineAlertSettings(accountId: string): DeadlineAlertSetti
       : DEFAULT_DEADLINE_ALERT_SETTINGS.leadMinutes;
     return {
       enabled: row.enabled === true,
+      suggestionsEnabled: row.suggestionsEnabled === true,
       leadMinutes,
       overdue: row.overdue === true,
       overdueAfterMinutes: Number.isInteger(row.overdueAfterMinutes) && row.overdueAfterMinutes! >= 15 && row.overdueAfterMinutes! <= 1_440
@@ -106,18 +109,23 @@ export async function reconcileTaskDeadlineAlerts(accountId: string, tasks: Dead
     const wantedIds = new Set(wanted.map(alert => alert.id));
     const stale = ours.filter(item => item.extra?.skarAccountId !== accountId || !wantedIds.has(item.id));
     if (stale.length) await LocalNotifications.cancel({ notifications: stale.map(item => ({ id: item.id })) });
-    if (!settings.enabled) return { ok: true, scheduled: 0, cancelled: stale.length };
-    let permission = await LocalNotifications.checkPermissions();
-    if (permission.display !== "granted") permission = await LocalNotifications.requestPermissions();
+    const manifestKey = `gitgud:deadline-alert-manifest:${accountId}`;
+    if (!settings.enabled) {
+      try { localStorage.removeItem(manifestKey); } catch { /* Re-enabling still relies on native pending notification inspection. */ }
+      return { ok: true, scheduled: 0, cancelled: stale.length };
+    }
+    const permission = await LocalNotifications.checkPermissions();
     if (permission.display !== "granted") {
       const remaining = ours.filter(item => item.extra?.skarAccountId === accountId);
       if (remaining.length) await LocalNotifications.cancel({ notifications: remaining.map(item => ({ id: item.id })) });
+      try { localStorage.removeItem(manifestKey); } catch { /* Permission recovery is best effort. */ }
       return { ok: false, scheduled: 0, cancelled: stale.length + remaining.length, reason: "Notification permission is disabled on this device." };
     }
     const pendingIds = new Set(ours.filter(item => item.extra?.skarAccountId === accountId).map(item => item.id));
     const delivered = await LocalNotifications.getDeliveredNotifications().catch(() => ({ notifications: [] }));
     const deliveredIds = new Set(delivered.notifications.flatMap(item => item.extra?.skarDeadlineAlert === true && item.extra?.skarAccountId === accountId ? [item.id] : []));
-    const missing = wanted.filter(alert => !pendingIds.has(alert.id) && !deliveredIds.has(alert.id));
+    const knownIds = readManifest(manifestKey);
+    const missing = wanted.filter(alert => !pendingIds.has(alert.id) && !deliveredIds.has(alert.id) && !knownIds.has(alert.id));
     if (missing.length) await LocalNotifications.schedule({ notifications: missing.map(alert => ({
       id: alert.id,
       title: alert.kind === "overdue" ? "Task overdue" : "Task deadline",
@@ -126,6 +134,8 @@ export async function reconcileTaskDeadlineAlerts(accountId: string, tasks: Dead
       autoCancel: true,
       extra: { skarDeadlineAlert: true, skarAccountId: accountId, skarTaskId: alert.taskId, skarAlertKind: alert.kind },
     })) });
+    const nextManifest = new Set([...wantedIds].filter(id => pendingIds.has(id) || deliveredIds.has(id) || knownIds.has(id) || missing.some(alert => alert.id === id)));
+    localStorage.setItem(manifestKey, JSON.stringify([...nextManifest]));
     return { ok: true, scheduled: missing.length, cancelled: stale.length };
   } catch {
     return { ok: false, scheduled: 0, cancelled: 0, reason: "Android could not reconcile task deadline alerts." };
@@ -133,7 +143,7 @@ export async function reconcileTaskDeadlineAlerts(accountId: string, tasks: Dead
 }
 
 function makeAlert(accountId: string, task: DeadlineTask, dueAt: number, amount: number, kind: DeadlineAlert["kind"], at: number): DeadlineAlert {
-  const identity = `${accountId}:${task.id}:${dueAt}:${kind}:${amount}`;
+  const identity = `${accountId}:${task.id}:${task.title.normalize("NFKC").trim()}:${dueAt}:${kind}:${amount}`;
   let hash = 2166136261;
   for (const char of identity) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   return { id: 2_100_000_000 + ((hash >>> 0) % 47_000_000), taskId: task.id, title: task.title, body: "", at: new Date(at), kind, leadMinutes: amount };
@@ -182,6 +192,12 @@ function clockMinutes(value: string) { return Number(value.slice(0, 2)) * 60 + N
 function validTimeZone(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
   try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; }
+}
+function readManifest(key: string) {
+  try {
+    const values: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return new Set(Array.isArray(values) ? values.filter(Number.isSafeInteger) as number[] : []);
+  } catch { return new Set<number>(); }
 }
 function formatLead(minutes: number) {
   return minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} hour${minutes === 60 ? "" : "s"}` : `${minutes} minutes`;

@@ -45,6 +45,7 @@ export function Focus({ visible, native, userId, tasks = [] }: { visible: boolea
   const [notificationMessage, setNotificationMessage] = useState("");
   const notificationRevision = useRef(0);
   const notificationQueue = useRef<Promise<void>>(Promise.resolve());
+  const completedSessionRef = useRef<number | null>(null);
 
   const reportFocusStarted = useCallback((endsAt: number) => {
     if (!native || !userId) return;
@@ -140,6 +141,10 @@ export function Focus({ visible, native, userId, tasks = [] }: { visible: boolea
       const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
       setSeconds(remaining);
       if (!remaining) {
+        if (completedSessionRef.current !== endsAt) {
+          completedSessionRef.current = endsAt;
+          window.dispatchEvent(new CustomEvent("gitgud:focus-session-completed", { detail: { taskId } }));
+        }
         setEndsAt(null);
         setRoutineCueEnabled(false);
         try { localStorage.removeItem(ROUTINE_FOCUS_END_CUE_KEY); } catch { /* The notification may already be delivered. */ }
@@ -161,7 +166,7 @@ export function Focus({ visible, native, userId, tasks = [] }: { visible: boolea
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [endsAt, native, userId]);
+  }, [endsAt, native, taskId, userId]);
 
   useEffect(() => {
     const start = (event: Event) => {

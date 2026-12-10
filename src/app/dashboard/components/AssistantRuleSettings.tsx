@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { TODAY_BRIEFING_TOKEN } from "@/lib/assistant/dailyBriefing";
+import { Capacitor } from "@capacitor/core";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { DEFAULT_DEADLINE_ALERT_SETTINGS, readDeadlineAlertSettings, writeDeadlineAlertSettings, type DeadlineAlertSettings } from "@/lib/assistant/taskDeadlineNotifications";
 
 type RuleEvent = { id: string; state: string; outcome: string | null; occurredAt: string; completedAt: string | null };
@@ -109,6 +111,9 @@ export default function AssistantRuleSettings({ userId }: { userId: string }) {
         <input type="checkbox" checked={deadlineAlerts.enabled} onChange={event => setDeadlineAlerts(value => ({ ...value, enabled: event.target.checked }))} />
         Enable deadline alerts on this device
       </label>
+      <label className="flex min-h-10 items-center gap-2 text-xs"><input type="checkbox" checked={deadlineAlerts.suggestionsEnabled}
+        onChange={event => setDeadlineAlerts(value => ({ ...value, suggestionsEnabled: event.target.checked }))} />
+        Allow up to 3 timely task and Focus suggestions per local day</label>
       <div className="grid gap-2 sm:grid-cols-2">
         <fieldset className="grid gap-1 text-xs"><legend>Notify before deadline</legend>
           {[15, 60, 1440].map(minutes => <label key={minutes} className="flex items-center gap-2"><input type="checkbox" checked={deadlineAlerts.leadMinutes.includes(minutes)} onChange={event => setDeadlineAlerts(value => ({ ...value,
@@ -124,13 +129,20 @@ export default function AssistantRuleSettings({ userId }: { userId: string }) {
             <label className="grid gap-1 text-xs">Quiet until<input className="chip r-md min-h-10 px-2" type="time" value={deadlineAlerts.quietHoursEnd} onChange={event => setDeadlineAlerts(value => ({ ...value, quietHoursEnd: event.target.value }))} /></label></div>
         </div>
       </div>
-      <button type="button" className="chip r-md mt-2 min-h-10 px-3 text-xs font-semibold" onClick={() => {
+      <button type="button" className="chip r-md mt-2 min-h-10 px-3 text-xs font-semibold" onClick={async () => {
         try {
           const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
           const value = { ...deadlineAlerts, timeZone };
+          let permissionDenied = false;
+          if (Capacitor.isNativePlatform() && (value.enabled || value.suggestionsEnabled)) {
+            let permission = await LocalNotifications.checkPermissions();
+            if (permission.display !== "granted") permission = await LocalNotifications.requestPermissions();
+            permissionDenied = permission.display !== "granted";
+          }
           writeDeadlineAlertSettings(userId, value); setDeadlineAlerts(value);
           window.dispatchEvent(new Event("gitgud:task-deadline-settings-changed"));
-          setDeviceFeedback(value.enabled ? "Deadline alerts will reconcile from the synced tasks on this Android device." : "Task deadline alerts are off on this device.");
+          setDeviceFeedback(permissionDenied ? "Settings saved, but Android notification permission is off. Enable notifications in Android settings." :
+            value.enabled || value.suggestionsEnabled ? "Alerts and suggestions will reconcile from synced tasks on this Android device." : "Task deadline alerts and contextual suggestions are off on this device.");
         } catch { setDeviceFeedback("Could not save task deadline alert settings on this device."); }
       }}>Save deadline alert settings</button>
     </section>
