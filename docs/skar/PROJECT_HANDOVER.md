@@ -1,5 +1,12 @@
 # Skar 2.0 project handover
 
+## Accelerated remaining implementation — closure evidence — 2026-12-10
+
+- Final closure commands: `npm test` passed 270/270; `npx tsc --noEmit` passed; `npm run lint` completed with zero errors and one pre-existing warning at `tests/workflow-plan.integration.mjs:211`.
+- The repository capability consistency test passed, and `docs/skar/capability-inventory.json` parses. The consolidated manual/integration checklist is [ACCELERATED_IMPLEMENTATION_ACCEPTANCE.md](./ACCELERATED_IMPLEMENTATION_ACCEPTANCE.md).
+- The database-backed reminder creation scenario was added but not run because `GITGUD_TEST_DATABASE_URL` is unavailable. No live provider calls or physical-device testing were done for this continuation; no Android build/install, production access, push, or deployment occurred.
+- New local checkpoints in this continuation: `a80c978` music controls; `8f0149b` habit occurrence lifecycle; `6999980` provider reminder creation; `33e7585` voice readiness boundaries; `6ffc2d9` capability inventory reconciliation. User edits, `.env.local`, `.hallmark/`, `output/`, Android build configuration, and physical/remote acceptance notes remain outside these commits.
+
 ## Accelerated remaining implementation — offline language, capability and voice phases — 2026-12-10
 
 - Phase 1 offline language support is carried by the existing deterministic parser, discourse/domain routing, versioned task-choice clarification and correction/negation guards. It improves common paraphrases without adding a mandatory model. It remains bounded English-pattern and lexical matching, not general semantic inference; ambiguous candidates still require a choice.
