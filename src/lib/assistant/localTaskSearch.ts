@@ -26,13 +26,25 @@ function entityTerms(value: string) {
   return value.normalize("NFKC").toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter(term => !ENTITY_FILLER_WORDS.has(term)) ?? [];
 }
 
+const TITLE_TERM_GROUPS = [
+  ["revise", "revision", "review"],
+  ["assignment", "homework", "coursework"],
+  ["buy", "purchase"],
+] as const;
+const TITLE_TERM_CANONICAL = new Map<string, string>(TITLE_TERM_GROUPS.flatMap(([canonical, ...variants]) =>
+  [canonical, ...variants].map(term => [term, canonical] as [string, string])));
+
+function canonicalTitleTerms(value: string) {
+  return entityTerms(value).map(term => TITLE_TERM_CANONICAL.get(term) ?? term);
+}
+
 /** Suggest title candidates for clarification only; callers must not execute fuzzy matches directly. */
 export function rankOfflineTaskTitleCandidates<T extends OfflineSearchTask>(tasks: readonly T[], spokenTitle: string, limit = 5) {
-  const queryTerms = new Set(entityTerms(spokenTitle));
+  const queryTerms = new Set(canonicalTitleTerms(spokenTitle));
   if (!queryTerms.size) return [];
   return tasks.flatMap(task => {
     if (task.isSkipped === true) return [];
-    const titleTerms = new Set(entityTerms(task.title));
+    const titleTerms = new Set(canonicalTitleTerms(task.title));
     let overlap = 0;
     for (const term of queryTerms) if (titleTerms.has(term)) overlap++;
     if (!overlap) return [];

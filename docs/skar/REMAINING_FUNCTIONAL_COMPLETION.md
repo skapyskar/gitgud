@@ -6,7 +6,7 @@ This is the phase checkpoint ledger for the implementation goal that began after
 
 Implemented a bounded structured interpretation surface in `localCommands.ts` (intent class, complete actions, entities, constraints and unresolved clauses), plus fully-understood create compounds, rename/priority metadata-update compounds, and safe mixed create+metadata compounds. Local routing sends supported compounds through the existing offline assistant. Account-scoped APIs queue each complete batch in one IndexedDB transaction, with distinct mutation IDs, expected-version checks and ordered timestamps; sync remains individually idempotent, so no global server atomicity is claimed. Every metadata target must resolve uniquely against the current cached account snapshot before any write; missing, ambiguous, conflicting, negated, unsupported and mixed/destructive clauses queue nothing.
 
-Focused verification at the current checkpoint: local language, local routing, and offline/outbox tests passed (57 tests); TypeScript `--noEmit` passed. The task API/outbox tests verify queued create+update projection, stale-version rejection and all-or-none validation. This is deterministic local-path evidence, not broad natural-language intelligence acceptance.
+Focused verification at the current checkpoint: local language, local routing, and offline/outbox tests passed (58 tests); TypeScript `--noEmit` passed. The task API/outbox tests verify queued create+update projection, stale-version rejection and all-or-none validation. This is deterministic local-path evidence, not broad natural-language intelligence acceptance.
 
 ## Remaining phases
 
@@ -74,7 +74,11 @@ The interpreter and routing now accept bounded requests containing both a clearl
 
 ## Phase 2 continuation — current-task conversational references
 
-The shared `taskReference` resolver now understands short references to the task just found, created, mentioned, shown or selected. Existing “it/that” and ordinal choice handling remains intact. These descriptions resolve only to the UI's current selected task; phrases referring to a non-current historical task are not silently treated as the current selection. Tests cover parsing a natural priority correction and routing it to the existing local executor. The focused language/routing/outbox suites pass 59/59; TypeScript and focused lint pass. No additional task lookup or mutation is triggered by reference recognition itself.
+The shared `taskReference` resolver now understands short references to the task just found, created, mentioned, shown or selected. Existing “it/that” and ordinal choice handling remains intact. These descriptions resolve only to the UI's current selected task; phrases referring to a non-current historical task are not silently treated as the current selection. Tests cover parsing a natural priority correction and routing it to the existing local executor. The focused language/routing/outbox suites pass 60/60; TypeScript and focused lint pass. No additional task lookup or mutation is triggered by reference recognition itself.
+
+## Phase 1 continuation — semantic clarification candidates
+
+Offline title clarification now normalizes a small set of conservative task-term variants (for example, “review” and “revision”) before lexical candidate ranking. This affects suggestions only: fuzzy results still require explicit user choice and never authorize an update, and mutations still require an exact unique cached title. The focused language test verifies a synonym candidate and an unrelated no-match; focused language/routing/outbox suites pass 60/60, TypeScript/lint/diff checks pass. This remains a small local lexicon, not general semantic understanding.
 
 ## Evidence and repository preservation
 

@@ -294,6 +294,12 @@ test("fuzzy offline task titles only rank safe clarification candidates", () => 
   assert.deepEqual(rankOfflineTaskTitleCandidates(tasks, "", 5), []);
 });
 
+test("lightweight title synonyms improve clarification candidates without exact-mutation authority", () => {
+  const task = { id: "revision", title: "Compiler revision", version: 2 };
+  assert.deepEqual(rankOfflineTaskTitleCandidates([task], "review"), [task]);
+  assert.deepEqual(rankOfflineTaskTitleCandidates([task], "change"), []);
+});
+
 test("offline task detail requests resolve to a read-only task inspection intent", () => {
   for (const phrase of ["show details for Software Engineering", "view details of Software Engineering", "tell me more about Software Engineering", "what are the details for Software Engineering", "describe Software Engineering"]) {
     assert.deepEqual(parseLocalCommand(phrase), { kind: "details", target: "Software Engineering" }, phrase);
