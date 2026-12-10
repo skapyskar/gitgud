@@ -143,6 +143,42 @@ test("offline sync status recognizes queue and conflict questions", () => {
   assert.deepEqual(parseLocalCommand("show my tasks"), { kind: "list", list: "all" });
 });
 
+test("offline backlog intent resolves varied read phrasing while mutations stay unresolved", () => {
+  for (const phrase of [
+    "What work is waiting in my backlog?",
+    "Anything I can pick up from the brain dump",
+    "Show everything saved for later",
+    "Which backlog items are still open?",
+    "What have I put aside for later?",
+    "Can you pull up my brain dump?",
+    "Anything waiting in the backlog?",
+  ]) {
+    assert.deepEqual(parseLocalCommand(phrase), { kind: "list", list: "backlog" }, phrase);
+  }
+  assert.deepEqual(parseLocalCommand("How many tasks are in my backlog?"),
+    { kind: "search", query: "", list: "backlog" });
+  for (const phrase of [
+    "Create a task in my backlog",
+    "Move the task to my backlog",
+    "Delete the old item from my backlog",
+    "Archive the finished items in my backlog",
+    "Clear out my backlog",
+    "What is in my backlog, then move the first item to tomorrow",
+    "Create a habit and add a task to my backlog",
+  ]) assert.equal(parseLocalCommand(phrase), null, phrase);
+});
+
+test("offline agenda intent handles clear indirect questions and rejects mutation-shaped requests", () => {
+  for (const phrase of ["Anything important on my plate today?", "How does tomorrow look for tasks?", "What work is still left today?"]) {
+    assert.deepEqual(parseLocalCommand(phrase), { kind: "list", list: phrase.includes("tomorrow") ? "tomorrow" : "today" }, phrase);
+  }
+  assert.deepEqual(parseLocalCommand("Which tasks are overdue?"), { kind: "list", list: "overdue" });
+  for (const phrase of ["Create a task for today"]) {
+    assert.equal(parseLocalCommand(phrase), null, phrase);
+  }
+  assert.deepEqual(parseLocalCommand("Move my task to tomorrow"), { kind: "move", target: "my task", day: "tomorrow" });
+});
+
 test("offline task search recognizes clear requests and filters the local task projection", () => {
   assert.deepEqual(parseLocalCommand("find tasks about networks"), { kind: "search", query: "networks", list: "all" });
   assert.deepEqual(parseLocalCommand("search the backlog for project notes"), { kind: "search", query: "project notes", list: "backlog" });
@@ -292,4 +328,12 @@ test("offline fast path refuses to partially execute chained or negated requests
   assert.equal(parseLocalCommand("add reading and then move DBMS to tomorrow"), null);
   assert.equal(parseLocalCommand("don't complete the assignment"), null);
   assert.equal(parseLocalCommand("add bread and milk to my list"), null);
+});
+
+test("offline task corrections preserve contextual references for the latest single task", () => {
+  assert.deepEqual(parseLocalCommand("Make it urgent"), { kind: "prioritize", target: "it", tier: "S" });
+  assert.deepEqual(parseLocalCommand("Rename that to Review compiler diagnostics"),
+    { kind: "rename", target: "that", title: "Review compiler diagnostics" });
+  assert.equal(parseLocalCommand("Don't delete it"), null);
+  assert.equal(parseLocalCommand("Make it urgent and then delete that"), null);
 });

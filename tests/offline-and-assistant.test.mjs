@@ -280,3 +280,9 @@ test("gamification computeTaskReward applies diminishing returns, streak, durati
   // C base=10 * 0.1 = 1 XP
   assert.equal(diminished.totalXP, 1);
 });
+
+test("offline progress summary includes rank and coins and labels stale cached totals", () => {
+  assert.equal(gamMod.formatProgressSummary({ xp: 500, coins: 50, streakDays: 3, synced: true }),
+    "Your last synced totals: level 2 · Script Kiddie, 500 XP, 50 coins, and a 3-day streak. 1500 XP to the next level.");
+  assert.match(gamMod.formatProgressSummary({ xp: 10, coins: 1, streakDays: 0, synced: false }), /changes waiting to sync/);
+});

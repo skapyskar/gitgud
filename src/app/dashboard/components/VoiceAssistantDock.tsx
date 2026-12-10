@@ -1621,7 +1621,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
             { text: "This request needs online AI to interpret safely. Turn it on in Assistant settings, or rephrase it as one supported offline action. I haven’t changed anything." } :
             { text: "I’m not sure what you’d like me to do. I can find your next task, change your plans, or add something to your list. Which would help?" };
         conversation.current = /^(?:no|cancel|never mind)$/.test(lower) ? {} : {
-          taskId: reply.taskId ?? context.taskId,
+          // A contextual task reference is valid only when this reply itself
+          // identifies one task. Never let an old entity leak across a newer
+          // list, status, or unrelated answer.
+          taskId: reply.taskId,
           recentList: command?.kind === "list",
           request: reply.command,
           choices: reply.choices,

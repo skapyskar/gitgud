@@ -38,6 +38,31 @@ function unquote(value: string) {
   return value.trim().replace(/^["“](.+)["”]$/, "$1").trim();
 }
 
+/** Resolve a read-only backlog intent from domain and discourse cues, not a fixed full sentence. */
+function inferBacklogRead(input: string): LocalCommand | null {
+  const phrase = normalizeUtterance(input).toLowerCase().replace(/[?!.,]+$/g, "").trim();
+  if (!/\b(?:backlog|brain dump|saved tasks|saved for later|put aside|for later)\b/.test(phrase)) return null;
+  // Backlog reads may use a wider range of conversational verbs, but any
+  // mutation or chained clause must be handled by entity-aware routing.
+  if (/\b(?:add|create|make|new|put|drop|save|move|reschedule|complete|finish|delete|remove|rename|change|set|mark|archive|clear|empty|convert|turn)\b/.test(phrase) &&
+    !/\bwhat (?:have|did) i put aside\b/.test(phrase)) return null;
+  if (!/\b(?:show|list|find|search|what|which|anything|everything|tasks?|work|items?|have|got|need|left|in|from|on|any|pull|up|waiting|aside)\b/.test(phrase)) return null;
+  if (/\b(?:how many|count|number of)\b/.test(phrase)) return { kind: "search", query: "", list: "backlog" };
+  return { kind: "list", list: "backlog" };
+}
+
+/** Resolve a clear, read-only agenda question from date and question intent cues. */
+function inferAgendaRead(input: string): LocalCommand | null {
+  const phrase = normalizeUtterance(input).toLowerCase().replace(/[?!.,]+$/g, "").trim();
+  if (/\b(?:add|create|make|new|put|drop|save|move|reschedule|complete|finish|delete|remove|rename|change|set|mark|start|schedule)\b/.test(phrase)) return null;
+  const question = /\b(?:what|which|anything|any|show|list|check|how|do i|am i|what's|what is|tell me)\b/.test(phrase);
+  if (!question) return null;
+  if (/\b(?:overdue|late|past due)\b/.test(phrase)) return { kind: "list", list: "overdue" };
+  const day = phrase.match(/\b(today|tomorrow)\b/);
+  if (!day || !/\b(?:task|work|plan|agenda|list|due|left|coming up|plate|scheduled|planned|have|need|look|day)\b/.test(phrase)) return null;
+  return { kind: "list", list: day[1] as Day };
+}
+
 function parseWeekdaySelection(input: string): string | null {
   const days: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
   const tokens = input.toLowerCase().replace(/\bevery\b/g, " ").replace(/\ball days\b/g, "weekdays weekend")
@@ -96,6 +121,7 @@ export type AppearanceCommand = { kind: "wallpaper" | "characterAnimations"; ena
 export function parseThemeCommand(input: string, themes: readonly ThemeOption[]) {
   const command = normalizeUtterance(input).toLowerCase();
   if (/\b(?:do not|don't|never|without)\b/i.test(command) ||
+    (/\b(?:backlog|brain dump)\b/i.test(command) && /\b(?:delete|remove|complete|finish|rename|change|set|move)\b/i.test(command)) ||
     /\b(?:and then|then|but|except|unless)\s+(?:use|switch|change|set)\b/i.test(command)) return null;
   const selection = command.match(/^(?:use|apply) (?:the )?(?:theme )?(.+)$/i) ??
     command.match(/^(?:switch|change|set) (?:the )?(?:theme|appearance) to (.+)$/i) ??
@@ -158,6 +184,10 @@ export function isReminderListRequest(input: string) {
 
 export function parseLocalCommand(input: string): LocalCommand | null {
   const command = normalizeUtterance(input);
+  // A backlog-scoped lifecycle request needs entity resolution; never treat the
+  // whole phrase as a task title for a destructive local fast path.
+  if (/\b(?:backlog|brain dump)\b/i.test(command) &&
+    /^(?:delete|remove|complete|finish|rename|change|set|move|archive|clear|empty)\b/i.test(command)) return null;
   // Fast paths must understand the whole utterance. Leave negation, exceptions,
   // and chained actions to clarification/online intent handling.
   if (/\b(?:do not|don't|never|without)\b/i.test(command) ||
@@ -196,6 +226,8 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   if (/^(?:(?:what(?:['’]s| is| do i have) (?:left )?(?:for )?today)|(?:show|list) (?:me )?(?:my )?(?:today['’]s tasks|tasks (?:for )?today))$/i.test(command)) {
     return { kind: "list", list: "today" };
   }
+  const inferredAgenda = inferAgendaRead(command);
+  if (inferredAgenda) return inferredAgenda;
   if (/^(?:(?:show|list|view) (?:me )?(?:my )?habits|what habits do i have|show (?:me )?my recurring habits)$/i.test(command)) {
     return { kind: "list", list: "habits" };
   }
@@ -239,6 +271,8 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   if (/^(?:what(?:['’]s| is) (?:in|on) (?:my|the) backlog|what do i have in (?:my|the) backlog|show me (?:what(?:['’]s| is) )?in (?:my|the) backlog)\??$/i.test(command)) {
     return { kind: "list", list: "backlog" };
   }
+  const inferredBacklogRead = inferBacklogRead(command);
+  if (inferredBacklogRead) return inferredBacklogRead;
   const habit = command.match(/^(?:add|create|new|make) (?:a )?(?:(daily|weekly) )?habit (?:called |named )?(.+?)(?: (every|on) (.+))?$/i);
   if (habit) {
     const cadence = habit[1]?.toLowerCase();
@@ -298,7 +332,7 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   const create = command.match(/^(?:add|create|new)\s+(?:(?:a\s+)?(?:task|quest)(?:\s+(?:called|named))?\s+)?(.+?)(?:\s+(?:for\s+(today|tomorrow)|to\s+(?:my\s+|the\s+)?(backlog)))?$/i);
   if (create) {
     const title = unquote(create[1]);
-    if (/^(?:a )?(?:task|quest)$/i.test(title) || !title || title.length > 200) return null;
+    if (/^(?:a )?(?:task|quest)$/i.test(title) || /^(?:for )?(?:today|tomorrow)$/i.test(title) || /^(?:in|into|to|on) (?:my |the )?(?:backlog|brain dump)$/i.test(title) || !title || title.length > 200) return null;
     return { kind: "create", title, list: create[3] ? "backlog" : create[2]?.toLowerCase() === "tomorrow" ? "tomorrow" : "today" };
   }
   const move = command.match(/^put (.+?) off(?: (?:to|until|for))? (today|tomorrow)$/i) ??

@@ -1,5 +1,16 @@
 # Skar 2.0 project handover
 
+## Accelerated remaining implementation — working slice, 2026-12-10
+
+- Corrected `VOICE_READINESS.md`: ordinary non-empty speech is not confidence-gated; spoken approvals still require confidence and the existing approval route.
+- Expanded offline backlog and agenda reads to resolve conversational paraphrases through date/domain/discourse cues, while keeping negated, chained, and backlog-scoped mutation requests out of the fast path for entity-aware handling. Unambiguous supported backlog creation remains local.
+- Closed a parser edge found during regression: `Create a task for today` no longer becomes a task titled `for today`.
+- Added `productivity.summary.offline`, a read-only summary of cached XP, rank, coins and streak. It always labels the values as last synced and explicitly notes pending local changes; it does not claim detailed analytics or reward spending.
+- Fixed local dialogue context so a resolved task reference is replaced by the current reply's single task or cleared. A new list/status/unrelated reply can no longer leave an older task ID eligible for a later “it/that” command; explicit choice cards remain separate.
+- Updated the capability matrix and machine-readable inventory with the new offline progress coverage and its staleness boundary.
+- Focused evidence: local language/routing, offline sync/gamification and assistant context tests pass (55/55); focused ESLint, `tsc --noEmit`, and `git diff --check` pass. These are parser/unit checks, not a full chat-route or physical-device acceptance.
+- Phase 1 checkpoint covers bounded offline query/correction routing, stale entity-context clearing, offline progress summary, tests and inventory. Application capability breadth, acoustic barge-in feasibility, proactive intelligence, conversational quality, optimization and final closure checks remain open. Physical acceptance is intentionally deferred.
+
 ## Android-first hands-free voice lifecycle — 2026-12-08
 
 This addendum continues from checkpoint `6cf1e81` on `dev/skar-2.0-checkpoints`; earlier checkpoints and acceptance artifacts are preserved.

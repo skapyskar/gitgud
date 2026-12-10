@@ -471,6 +471,19 @@
       ]
     },
     {
+      "id": "productivity.summary.offline",
+      "mode": "local-device",
+      "risk": "read",
+      "policy": "account-scoped-cached-profile",
+      "status": "implemented",
+      "limitations": [
+        "reports the cached profile XP, rank, coins and streak without a server request",
+        "labels totals as last synced and discloses when local changes are waiting to sync",
+        "does not expose detailed analytics, Fam statistics or reward spending",
+        "profile totals can be stale until synchronization succeeds"
+      ]
+    },
+    {
       "id": "schedule.list.weekday.offline",
       "mode": "local-device",
       "risk": "read",
@@ -867,7 +880,7 @@
           "src/lib/assistant/tools.ts:get_productivity"
         ],
         "assistant": [
-          "productivity.history.read; no assistant reward spending or Fam analytics operation"
+          "productivity.history.read; offline productivity.summary.offline reads cached XP/rank/coins/streak; no assistant reward spending or Fam analytics operation"
         ],
         "status": "partial",
         "target": "server-read; reward state changes via task lifecycle/UI",

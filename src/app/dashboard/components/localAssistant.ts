@@ -2,7 +2,7 @@
 
 import { COMMAND_HELP, resolveWeekdayDate, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
 import { dayKey, dayStart, daysBetween } from "@/lib/dates";
-import { levelProgress } from "@/lib/gamification";
+import { formatProgressSummary } from "@/lib/gamification";
 import { formatPendingSyncSummary } from "@/lib/assistant/syncStatus";
 import { formatOfflineTaskDetails, formatTaskScheduleDetails, searchOfflineTasks } from "@/lib/assistant/localTaskSearch";
 import { describeLocalMutation } from "@/lib/assistant/mutationOutcome";
@@ -60,9 +60,11 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
       `There are no queued task changes. Sync status: ${status.state.replaceAll("_", " ")}.` : text };
   }
   if (command.kind === "progress") {
-    const xp = Number(snapshot.userProfile.xp ?? 0);
-    const progress = levelProgress(xp);
-    return { text: `Level ${progress.level}, ${xp} confirmed XP, ${Number(snapshot.userProfile.streakDays ?? 0)}-day streak. ${progress.remaining} XP to the next level.` };
+    const sync = await getSyncStatus(userId);
+    return { text: formatProgressSummary({
+      xp: Number(snapshot.userProfile.xp ?? 0), coins: Number(snapshot.userProfile.coins ?? 0),
+      streakDays: Number(snapshot.userProfile.streakDays ?? 0), synced: sync.state === "synced",
+    }) };
   }
   if (command.kind === "next") {
     const due = (task: TaskRecord) => Math.min(dueTime(task.deadline), dueTime(task.deadlineTime));
