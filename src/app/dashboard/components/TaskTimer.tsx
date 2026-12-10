@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Play, Pause, RotateCcw, X } from "lucide-react";
 import { HudButton, ModalTitle } from "../../components/ui";
-import { boundedFocusAdjustment } from "@/lib/assistant/focusCommands";
+import { boundedFocusAdjustment, dispatchFocusCompleted } from "@/lib/assistant/focusCommands";
 
 interface TaskTimerProps {
   taskId?: string | null;
@@ -45,7 +45,7 @@ export default function TaskTimer({
       const active = running || totalSeconds < initialSeconds || done;
       if (detail.action === "pause" && running) setRunning(false);
       else if (detail.action === "resume" && !running && active && !done) setRunning(true);
-      else if (detail.action === "stop" && active) { setRunning(false); setTotalSeconds(initialSeconds); }
+      else if (detail.action === "stop" && active) { completedRef.current = false; setRunning(false); setTotalSeconds(initialSeconds); }
       else if (detail.action === "adjust" && active && Number.isSafeInteger(detail.seconds) && detail.seconds !== 0) {
         const adjusted = boundedFocusAdjustment(totalSeconds, sessionDuration, Number(detail.seconds));
         if (!adjusted) return;
@@ -89,9 +89,10 @@ export default function TaskTimer({
       setTotalSeconds((prev) => {
         if (prev <= 1) {
           setRunning(false);
-          if (hasAllocatedDuration && onTimerComplete && !completedRef.current) {
+          if (!completedRef.current) {
             completedRef.current = true;
-            setTimeout(onTimerComplete, 400);
+            dispatchFocusCompleted(taskId);
+            if (hasAllocatedDuration && onTimerComplete) setTimeout(onTimerComplete, 400);
           }
           return 0;
         }
@@ -99,7 +100,7 @@ export default function TaskTimer({
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [running, totalSeconds, hasAllocatedDuration, onTimerComplete]);
+  }, [running, totalSeconds, hasAllocatedDuration, onTimerComplete, taskId]);
 
   const applyEdit = () => {
     const parts = editValue.split(":").map((p) => parseInt(p) || 0);

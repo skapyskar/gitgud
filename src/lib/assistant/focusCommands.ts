@@ -16,6 +16,13 @@ export interface FocusCommandResult {
   previousDurationSeconds?: number;
 }
 
+/** Notify device-side assistance after a timer really reaches zero. */
+export function dispatchFocusCompleted(taskId: string | null = null) {
+  if (typeof window === "undefined") return false;
+  window.dispatchEvent(new CustomEvent("gitgud:focus-session-completed", { detail: { taskId } }));
+  return true;
+}
+
 export function boundedFocusAdjustment(remainingSeconds: number, durationSeconds: number, requestedSeconds: number) {
   if (![remainingSeconds, durationSeconds, requestedSeconds].every(Number.isSafeInteger) || requestedSeconds === 0 ||
       remainingSeconds < 1 || durationSeconds < 60 || durationSeconds > 10_800) return null;

@@ -14,7 +14,22 @@ registerHooks({
   },
 });
 
-const { boundedFocusAdjustment, parseFocusCommand, dispatchFocusCommand } = await import("../src/lib/assistant/focusCommands.ts");
+const { boundedFocusAdjustment, parseFocusCommand, dispatchFocusCommand, dispatchFocusCompleted } = await import("../src/lib/assistant/focusCommands.ts");
+
+test("Focus completion emits one event carrying the linked task to device-side assistance", () => {
+  const original = globalThis.window;
+  try {
+    let observed;
+    globalThis.window = { dispatchEvent(event) { observed = event; return true; } };
+    assert.equal(dispatchFocusCompleted("task-7"), true);
+    assert.equal(observed.type, "gitgud:focus-session-completed");
+    assert.deepEqual(observed.detail, { taskId: "task-7" });
+    assert.equal(dispatchFocusCompleted(), true);
+    assert.deepEqual(observed.detail, { taskId: null });
+  } finally {
+    if (original === undefined) delete globalThis.window; else globalThis.window = original;
+  }
+});
 
 test("Focus duration adjustments apply one bounded delta to elapsed timer and session duration", () => {
   assert.deepEqual(boundedFocusAdjustment(1200, 1500, 600), { appliedSeconds: 600, remainingSeconds: 1800, durationSeconds: 2100 });

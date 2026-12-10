@@ -24,6 +24,18 @@ test("Focus completion suggests a short next step without applying it", () => {
   assert.match(suggestion.key, /focus-completed/);
 });
 
+test("suggestion dedupe key uses the account-local calendar day across UTC midnight", () => {
+  const tasks = [
+    { id: "current", title: "Current", tier: "S", deadline: null },
+    { id: "next", title: "Next task", tier: "A", deadline: null },
+  ];
+  const first = buildContextualSuggestion({ event: "focus-completed", now: Date.parse("2026-12-10T20:00:00Z"),
+    timeZone: "Asia/Kolkata", focusTaskId: "current", tasks });
+  const second = buildContextualSuggestion({ event: "focus-completed", now: Date.parse("2026-12-11T17:00:00Z"),
+    timeZone: "Asia/Kolkata", focusTaskId: "current", tasks });
+  assert.equal(first.key, second.key, "Both instants fall on December 11 in Asia/Kolkata.");
+});
+
 test("sync suggests an upcoming commitment and its suggestion is read-only", () => {
   const suggestion = buildContextualSuggestion({ event: "sync", now: Date.parse("2026-12-10T10:00:00Z"), timeZone: "UTC", tasks: [
     { id: "class", title: "Lab class", tier: "B", deadline: null, plannedStartTime: "2026-12-10T10:20:00Z" },

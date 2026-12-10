@@ -20,6 +20,7 @@ export function buildContextualSuggestion(input: {
   focusTaskId?: string | null;
 }): ContextSuggestion | null {
   const now = input.now ?? Date.now();
+  const localDay = localDayKey(now, input.timeZone);
   const open = input.tasks.filter(task => task.id && !task.isCompleted && !task.isSkipped);
   const priority = (tier: string) => ({ S: 0, A: 1, B: 2, C: 3 }[tier as "S" | "A" | "B" | "C"] ?? 4);
   const ranked = [...open].sort((a, b) => priority(a.tier) - priority(b.tier) || deadlineFor(a, input.timeZone) - deadlineFor(b, input.timeZone) || a.title.localeCompare(b.title));
@@ -28,7 +29,7 @@ export function buildContextualSuggestion(input: {
     const next = ranked.find(task => task.id !== input.focusTaskId);
     if (!next) return null;
     const minutes = Math.min(90, Math.max(15, Math.round(next.allocatedDuration ?? 25)));
-    return { key: `focus-completed:${input.focusTaskId ?? "unlinked"}:${next.id}:${new Date(now).toISOString().slice(0, 10)}`,
+    return { key: `focus-completed:${input.focusTaskId ?? "unlinked"}:${next.id}:${localDay}`,
       title: "A gentle next step", body: `Nice focus session. Take a short break, then consider ${next.title} for about ${minutes} minutes.` };
   }
 
@@ -40,7 +41,7 @@ export function buildContextualSuggestion(input: {
     const due = deadlineFor({ ...task, deadline: task.deadlineTime ? null : date, deadlineTime: task.deadlineTime ? date : null }, input.timeZone);
     return due < now;
   }).sort((a, b) => priority(a.tier) - priority(b.tier) || deadlineFor(a, input.timeZone) - deadlineFor(b, input.timeZone));
-  if (overdue[0]) return { key: `overdue:${new Date(now).toISOString().slice(0, 10)}:${overdue[0].id}`,
+  if (overdue[0]) return { key: `overdue:${localDay}:${overdue[0].id}`,
     title: "A task may need attention", body: `${overdue[0].title} is past its deadline. Would you like to review or reschedule it?` };
 
   const upcoming = open.flatMap(task => {
@@ -62,4 +63,10 @@ export function buildContextualSuggestion(input: {
       title: "A useful opening", body: `There are about ${gap} minutes before ${nextCommitment.task.title}. You could focus on ${nextTask.title} for ${estimate} minutes.` };
   }
   return null;
+}
+
+function localDayKey(timestamp: number, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(timestamp));
+  const value = Object.fromEntries(parts.map(item => [item.type, item.value]));
+  return `${value.year}-${value.month}-${value.day}`;
 }
