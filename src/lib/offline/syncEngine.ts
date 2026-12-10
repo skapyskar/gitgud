@@ -159,49 +159,47 @@ export async function enqueueOfflineMutation(
 
 /** Enqueue a fully validated set of new tasks atomically in the local account outbox. */
 export async function enqueueOfflineTaskCreations(userId: string, tasks: Array<{ id: string; payload: Record<string, unknown> }>): Promise<OutboxMutation[]> {
-  if (!tasks.length) return [];
-  const now = Date.now();
-  const mutations = tasks.map(({ id, payload }, index): OutboxMutation => ({
-    clientMutationId: generateMutationId(), operation: "CREATE_TASK", entityType: "TASK", entityId: id,
-    payload: { ...payload, id }, createdAt: now + index, retries: 0,
-  }));
-  await localTransaction(userId, ["meta", "outbox"], "readwrite", tx => {
-    const meta = tx.objectStore("meta");
-    const outbox = tx.objectStore("outbox");
-    const sequence = meta.get("lastEnqueuedAt");
-    sequence.onsuccess = () => {
-      const first = Math.max(now, Number(sequence.result?.value ?? 0) + 1);
-      mutations.forEach((mutation, index) => {
-        mutation.createdAt = first + index;
-        outbox.put(mutation);
-      });
-      meta.put({ key: "lastEnqueuedAt", value: first + mutations.length - 1 });
-    };
-    return () => undefined;
-  });
-  const offlineSince = await getMeta<number>(userId, "offlineSince");
-  if (!offlineSince) await setMeta(userId, "offlineSince", now);
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
-  return mutations;
+  return enqueueOfflineTaskBatch(userId, tasks.map(({ id, payload }) => ({ operation: "CREATE_TASK" as const,
+    entityId: id, payload: { ...payload, id } })));
 }
 
 /** Atomically enqueue a bounded, fully validated set of account-scoped task metadata updates. */
 export async function enqueueOfflineTaskMutations(userId: string, updates: Array<{
   operation: "UPDATE_TASK"; entityId: string; payload: Record<string, unknown>;
 }>): Promise<OutboxMutation[]> {
-  if (!userId || !updates.length || updates.length > 4 ||
-    updates.some(update => update.operation !== "UPDATE_TASK" || !update.entityId.trim() ||
-      !Number.isSafeInteger(update.payload.expectedVersion) ||
-      Object.keys(update.payload).some(key => !["expectedVersion", "title", "tier"].includes(key)) ||
-      (update.payload.title !== undefined && (typeof update.payload.title !== "string" || !update.payload.title.trim() || update.payload.title.length > 200)) ||
-      (update.payload.tier !== undefined && !["S", "A", "B", "C"].includes(String(update.payload.tier)))) ||
-    new Set(updates.map(update => update.entityId)).size !== updates.length) {
-    throw new Error("Invalid compound task update.");
+  if (updates.some(update => update.operation !== "UPDATE_TASK")) throw new Error("Invalid compound task update.");
+  return enqueueOfflineTaskBatch(userId, updates);
+}
+
+/** Atomically queue a bounded mixture of validated task creations and metadata updates. */
+export async function enqueueOfflineTaskBatch(userId: string, operations: Array<{
+  operation: "CREATE_TASK" | "UPDATE_TASK"; entityId: string; payload: Record<string, unknown>;
+}>): Promise<OutboxMutation[]> {
+  const validCreate = (operation: typeof operations[number]) => operation.operation === "CREATE_TASK" &&
+    typeof operation.payload.title === "string" && !!operation.payload.title.trim() && operation.payload.title.length <= 200 &&
+    operation.payload.id === operation.entityId && Object.keys(operation.payload).every(key =>
+      ["id", "title", "type", "repeatDays", "scheduledDate"].includes(key)) &&
+    [undefined, "DAILY", "WEEKLY", "BACKLOG"].includes(operation.payload.type as string | undefined) &&
+    (operation.payload.repeatDays === undefined || typeof operation.payload.repeatDays === "string" &&
+      /^(?:[0-6](?:,[0-6])*)$/.test(operation.payload.repeatDays)) &&
+    (operation.payload.scheduledDate === undefined || typeof operation.payload.scheduledDate === "string" &&
+      !Number.isNaN(Date.parse(operation.payload.scheduledDate)));
+  const validUpdate = (operation: typeof operations[number]) => operation.operation === "UPDATE_TASK" &&
+    Number.isSafeInteger(operation.payload.expectedVersion) &&
+    Object.keys(operation.payload).every(key => ["expectedVersion", "title", "tier"].includes(key)) &&
+    (operation.payload.title === undefined || typeof operation.payload.title === "string" &&
+      !!operation.payload.title.trim() && operation.payload.title.length <= 200) &&
+    (operation.payload.tier === undefined || ["S", "A", "B", "C"].includes(String(operation.payload.tier)));
+  if (!userId || !operations.length || operations.length > 4 ||
+    operations.some(operation => !operation.entityId.trim() ||
+      !(validCreate(operation) || validUpdate(operation))) ||
+    new Set(operations.map(operation => operation.entityId)).size !== operations.length) {
+    throw new Error("Invalid compound task batch.");
   }
   const now = Date.now();
-  const mutations: OutboxMutation[] = updates.map((update, index) => ({
-    clientMutationId: generateMutationId(), operation: update.operation, entityType: "TASK", entityId: update.entityId,
-    payload: { ...update.payload }, createdAt: now + index, retries: 0,
+  const mutations: OutboxMutation[] = operations.map((operation, index) => ({
+    clientMutationId: generateMutationId(), operation: operation.operation, entityType: "TASK", entityId: operation.entityId,
+    payload: { ...operation.payload }, createdAt: now + index, retries: 0,
   }));
   await localTransaction(userId, ["meta", "outbox"], "readwrite", tx => {
     const meta = tx.objectStore("meta");

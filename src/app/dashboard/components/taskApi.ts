@@ -2,7 +2,7 @@
 
 import { calendarDateInput, dayKey, dayStart } from "@/lib/dates";
 import type { RewardEvent } from "../../components/RewardLayer";
-import { enqueueOfflineMutation, enqueueOfflineTaskCreations, enqueueOfflineTaskMutations, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
+import { enqueueOfflineMutation, enqueueOfflineTaskBatch, enqueueOfflineTaskCreations, enqueueOfflineTaskMutations, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
 
 let activeOfflineUserId: string | null = null;
 export function setActiveOfflineUserId(userId: string | null) {
@@ -136,6 +136,48 @@ export async function updateTasks(changes: Array<Record<string, unknown> & { tas
   if (activeOfflineUserId !== userId) return null;
   if (navigator.onLine) void synchronizeNow(userId).catch(() => {});
   return { success: true, syncState: "queued" as const, taskIds: updates.map(update => update!.entityId),
+    mutationIds: mutations.map(mutation => mutation.clientMutationId) };
+}
+
+/** Queue a completely validated create+metadata batch in one account-scoped outbox transaction. */
+export async function createAndUpdateTasks(payloads: Record<string, unknown>[], changes: Array<Record<string, unknown> & { taskId: string }>) {
+  if (!payloads.length || !changes.length || payloads.length + changes.length > 4 ||
+    payloads.some(payload => Object.keys(payload).some(key => !["title", "type", "repeatDays", "scheduledDate"].includes(key)) ||
+      typeof payload.title !== "string" || !payload.title.trim() || payload.title.length > 200 ||
+      ![undefined, "DAILY", "WEEKLY", "BACKLOG"].includes(payload.type as string | undefined) ||
+      (payload.repeatDays !== undefined && typeof payload.repeatDays !== "string") ||
+      (payload.scheduledDate !== undefined && typeof payload.scheduledDate !== "string"))) return null;
+  if (!changes.length || new Set(changes.map(change => change.taskId)).size !== changes.length ||
+    changes.some(change => Object.keys(change).some(key => !["taskId", "expectedVersion", "title", "tier"].includes(key)) ||
+      (change.title !== undefined && (typeof change.title !== "string" || !change.title.trim() || change.title.length > 200)) ||
+      (change.tier !== undefined && !["S", "A", "B", "C"].includes(String(change.tier))) ||
+      typeof change.taskId !== "string" || !Number.isSafeInteger(change.expectedVersion))) return null;
+  const userId = activeOfflineUserId;
+  if (!userId) return null;
+  const snapshot = await getOfflineSnapshot(userId);
+  if (activeOfflineUserId !== userId || snapshot.userProfile?.id !== userId) return null;
+  const updates = changes.map(change => {
+    const taskId = change.taskId as string;
+    const expectedVersion = change.expectedVersion as number;
+    const task = snapshot.tasks.find(row => row.id === taskId);
+    if (!task || task.version !== expectedVersion || !Number.isSafeInteger(task.version)) return null;
+    return { operation: "UPDATE_TASK" as const, entityId: taskId, payload: {
+      expectedVersion: task.version,
+      ...(typeof change.title === "string" && { title: change.title.trim() }),
+      ...(change.tier === "S" || change.tier === "A" || change.tier === "B" || change.tier === "C" ? { tier: change.tier } : {}),
+    } };
+  });
+  if (updates.some(update => update === null)) return null;
+  const tasks = payloads.map(payload => {
+    const id = `local_${generateMutationId()}`;
+    return { operation: "CREATE_TASK" as const, entityId: id, payload: { ...payload, id,
+      ...(Object.hasOwn(payload, "scheduledDate") && { scheduledDate: calendarDateInput(payload.scheduledDate) }),
+    } };
+  });
+  const mutations = await enqueueOfflineTaskBatch(userId, [...tasks, ...updates.filter((update): update is NonNullable<typeof update> => update !== null)]);
+  if (activeOfflineUserId !== userId) return null;
+  if (navigator.onLine) void synchronizeNow(userId).catch(() => {});
+  return { success: true, syncState: "queued" as const, taskIds: [...tasks.map(task => task.entityId), ...updates.map(update => update!.entityId)],
     mutationIds: mutations.map(mutation => mutation.clientMutationId) };
 }
 

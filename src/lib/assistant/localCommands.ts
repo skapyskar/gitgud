@@ -67,8 +67,11 @@ export function interpretLocalRequest(input: string): LocalInterpretation {
   const resolved = actions.filter((item): item is LocalCommand => item !== null);
   const allCreates = resolved.length > 0 && resolved.every(item => item.kind === "create");
   const allMetadataUpdates = resolved.length > 0 && resolved.every(item => item.kind === "rename" || item.kind === "prioritize");
+  const taskCreateAndMetadataUpdates = resolved.length > 0 &&
+    resolved.every(item => item.kind === "create" || item.kind === "rename" || item.kind === "prioritize") &&
+    resolved.some(item => item.kind === "create") && resolved.some(item => item.kind === "rename" || item.kind === "prioritize");
   const supported = resolved.length === clauses.length && resolved.length > 0 && clauses.length <= 4 &&
-    (allCreates || allMetadataUpdates) && !/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(normalized);
+    (allCreates || allMetadataUpdates || taskCreateAndMetadataUpdates) && !/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(normalized);
   const constraints = normalized.match(/\b(?:today|tomorrow|backlog|daily|weekly|every\s+[a-z, ]+)\b/gi) ?? [];
   const entities = resolved.flatMap(item => item.kind === "create" ? [item.title] : "target" in item ? [item.target] : []);
   if (supported) return { intent: resolved.length > 1 ? "compound" : "single", actions: resolved, unresolvedClauses: [], entities, constraints };
@@ -261,7 +264,10 @@ export function parseLocalCommand(input: string): LocalCommand | null {
     const allCreates = actions.every((item): item is Extract<LocalCommand, { kind: "create" }> => item?.kind === "create");
     const allMetadataUpdates = actions.every((item): item is Extract<LocalCommand, { kind: "rename" | "prioritize" }> =>
       item?.kind === "rename" || item?.kind === "prioritize");
-    if (clauses.length <= 4 && (allCreates || allMetadataUpdates)) {
+    const taskCreateAndMetadataUpdates = actions.every((item): item is Extract<LocalCommand, { kind: "create" | "rename" | "prioritize" }> =>
+      item?.kind === "create" || item?.kind === "rename" || item?.kind === "prioritize") &&
+      actions.some(item => item.kind === "create") && actions.some(item => item.kind === "rename" || item.kind === "prioritize");
+    if (clauses.length <= 4 && (allCreates || allMetadataUpdates || taskCreateAndMetadataUpdates)) {
       return { kind: "compound", actions };
     }
     return null;

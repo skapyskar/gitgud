@@ -57,6 +57,16 @@ test("offline structured interpretation accepts exact multi-task rename and prio
   assert.equal(interpretLocalRequest("set Compiler to high priority and rename missing to Review").unresolvedClauses.length, 0);
 });
 
+test("offline structured interpretation accepts bounded mixed create and metadata compounds", () => {
+  const text = "add Read chapter 7 to my backlog and set Compiler revision to high priority";
+  assert.deepEqual(parseLocalCommand(text), { kind: "compound", actions: [
+    { kind: "create", title: "Read chapter 7", list: "backlog" },
+    { kind: "prioritize", target: "Compiler revision", tier: "A" },
+  ] });
+  assert.deepEqual(interpretLocalRequest(text).unresolvedClauses, []);
+  assert.equal(parseLocalCommand("add Read chapter 7 to my backlog and delete Compiler revision"), null);
+});
+
 test("compound metadata resolution requires every unique target and rejects conflicts before queueing", () => {
   const tasks = [
     { id: "a", title: "Compiler revision", version: 2 },

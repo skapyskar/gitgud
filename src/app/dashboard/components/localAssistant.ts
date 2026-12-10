@@ -8,7 +8,7 @@ import { formatOfflineTaskDetails, formatTaskScheduleDetails, rankOfflineTaskTit
 import { describeLocalMutation } from "@/lib/assistant/mutationOutcome";
 import { getOfflineSnapshot, getSyncStatus, synchronizeNow } from "@/lib/offline/syncEngine";
 import { getOutbox } from "@/lib/offline/db";
-import { completeTask, createTask, createTasks, deleteTask, getActiveOfflineUserId, setHabitOccurrenceSkipped, uncompleteTask, updateTask, updateTasks } from "./taskApi";
+import { completeTask, createAndUpdateTasks, createTask, createTasks, deleteTask, getActiveOfflineUserId, setHabitOccurrenceSkipped, uncompleteTask, updateTask, updateTasks } from "./taskApi";
 
 export type DeleteProposal = { taskId: string; title: string; version: number; expiresAt: number };
 export type TaskChoice = { taskId: string; title: string; label: string; version: number };
@@ -184,6 +184,25 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
         return `• “${task.title}”${update.title ? ` → “${update.title}”` : ""}${update.tier ? ` · tier ${update.tier}` : ""}`;
       });
       return { text: `${describeLocalMutation(result, `Queued updates for ${resolution.updates.length} tasks.`, reviewSync)}\n${lines.join("\n")}` };
+    }
+    if (command.actions.some(action => action.kind === "create") &&
+      command.actions.some(action => action.kind === "rename" || action.kind === "prioritize")) {
+      const resolution = resolveLocalTaskMetadataUpdates(command.actions.filter((action): action is Extract<LocalCommand, { kind: "rename" | "prioritize" }> =>
+        action.kind === "rename" || action.kind === "prioritize"), tasks);
+      if ("error" in resolution) {
+        if (resolution.error === "missing_or_ambiguous") return { text: `I couldn’t uniquely match “${resolution.target}”. No changes were queued. Use the exact title for each task.` };
+        if (resolution.error === "conflicting") return { text: `I heard conflicting changes for “${resolution.target}”. Nothing was changed.` };
+        return { text: "I couldn’t safely interpret every change, so nothing was queued." };
+      }
+      const payloads = command.actions.filter((action): action is Extract<LocalCommand, { kind: "create" }> => action.kind === "create")
+        .map(action => action.list === "backlog" ? { title: action.title, type: "BACKLOG" } :
+          action.list === "daily habit" || action.list === "weekly habit" ?
+            { title: action.title, type: "WEEKLY", repeatDays: action.repeatDays ?? "0,1,2,3,4,5,6" } :
+            { title: action.title, type: "DAILY", scheduledDate: (action.list === "tomorrow" ? tomorrow : dayStart(now)).toISOString() });
+      const result = await createAndUpdateTasks(payloads, resolution.updates);
+      if (!result) return { text: "I couldn’t queue that entire request against the latest task versions, so no changes were queued." };
+      return { text: describeLocalMutation(result,
+        `Queued ${payloads.length} new item${payloads.length === 1 ? "" : "s"} and ${resolution.updates.length} task update${resolution.updates.length === 1 ? "" : "s"}.`, reviewSync) };
     }
     return { text: "I couldn’t safely interpret every part of that request, so I made no changes." };
   }

@@ -48,7 +48,9 @@ test("a fully understood habit plus backlog request stays on the offline path", 
 
 test("fully resolved multi-task metadata updates stay offline while unsupported compounds route away", () => {
   assert.equal(route("set Compiler revision to high priority and rename DBMS notes to Review query plans").route, "local");
+  assert.equal(route("add Read chapter 7 to my backlog and set Compiler revision to high priority").route, "local");
   assert.equal(route("rename Compiler revision to Compiler review and make DBMS notes low priority and delete old notes").route, "online");
+  assert.equal(route("add Read chapter 7 to my backlog and delete Compiler revision").route, "online");
 });
 
 test("an explicit sync retry stays local while ambiguous recovery language does not", () => {

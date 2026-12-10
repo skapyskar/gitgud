@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("@/")) {
+      const candidate = fileURLToPath(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url));
+      if (existsSync(candidate)) return nextResolve(candidate);
+    }
     if (specifier.startsWith(".") && !specifier.endsWith(".ts") && !specifier.endsWith(".js") && context.parentURL) {
       const candidate = fileURLToPath(new URL(`${specifier}.ts`, context.parentURL));
       if (existsSync(candidate)) {
@@ -102,6 +106,7 @@ installMockIndexedDB();
 
 const dbMod = await import("../src/lib/offline/db.ts");
 const syncMod = await import("../src/lib/offline/syncEngine.ts");
+const taskApi = await import("../src/app/dashboard/components/taskApi.ts");
 const gamMod = await import("../src/lib/gamification.ts");
 const mutationOutcome = await import("../src/lib/assistant/mutationOutcome.ts");
 
@@ -189,6 +194,53 @@ test("offline compound metadata updates validate together and project all change
     { operation: "DELETE_TASK", entityId: "task-b", payload: {} },
   ]), /invalid compound task update/i);
   assert.equal((await dbMod.getOutbox(userId)).length, before.length);
+});
+
+test("mixed offline task batch queues creates and versioned updates atomically", async () => {
+  const userId = "mixed_compound_user";
+  await dbMod.clearAccountData(userId);
+  await syncMod.hydrateLocalSnapshot(userId, { userProfile: { id: userId }, tasks: [
+    { id: "existing-task", title: "Compiler revision", type: "BACKLOG", tier: "C", version: 2, isCompleted: false },
+  ] });
+  const rows = await syncMod.enqueueOfflineTaskBatch(userId, [
+    { operation: "CREATE_TASK", entityId: "local-reading", payload: { id: "local-reading", title: "Read chapter 7", type: "BACKLOG" } },
+    { operation: "UPDATE_TASK", entityId: "existing-task", payload: { expectedVersion: 2, tier: "A" } },
+  ]);
+  assert.deepEqual(rows.map(row => row.operation), ["CREATE_TASK", "UPDATE_TASK"]);
+  assert.ok(rows[0].createdAt < rows[1].createdAt);
+  const snapshot = await syncMod.getOfflineSnapshot(userId);
+  assert.deepEqual(snapshot.tasks.map(task => [task.id, task.title, task.tier]), [
+    ["existing-task", "Compiler revision", "A"], ["local-reading", "Read chapter 7", "C"],
+  ]);
+  const before = await dbMod.getOutbox(userId);
+  await assert.rejects(() => syncMod.enqueueOfflineTaskBatch(userId, [
+    { operation: "CREATE_TASK", entityId: "local-not-queued", payload: { id: "local-not-queued", title: "Another item", type: "BACKLOG" } },
+    { operation: "UPDATE_TASK", entityId: "existing-task", payload: { tier: "invalid" } },
+  ]), /invalid compound task batch/i);
+  assert.equal((await dbMod.getOutbox(userId)).length, before.length);
+});
+
+test("task API validates mixed creation and update against the active account before enqueue", async () => {
+  const userId = "mixed_task_api_user";
+  await dbMod.clearAccountData(userId);
+  await syncMod.hydrateLocalSnapshot(userId, { userProfile: { id: userId }, tasks: [
+    { id: "api-existing", title: "Compiler revision", type: "BACKLOG", tier: "C", version: 5, isCompleted: false },
+  ] });
+  taskApi.setActiveOfflineUserId(userId);
+  const before = await dbMod.getOutbox(userId);
+  assert.equal(await taskApi.createAndUpdateTasks([{ title: "Read chapter 7", type: "BACKLOG" }], [
+    { taskId: "api-existing", expectedVersion: 4, tier: "A" },
+  ]), null);
+  assert.equal((await dbMod.getOutbox(userId)).length, before.length);
+  const result = await taskApi.createAndUpdateTasks([{ title: "Read chapter 7", type: "BACKLOG" }], [
+    { taskId: "api-existing", expectedVersion: 5, tier: "A" },
+  ]);
+  assert.equal(result.syncState, "queued");
+  assert.equal(result.taskIds.length, 2);
+  const snapshot = await syncMod.getOfflineSnapshot(userId);
+  assert.equal(snapshot.tasks.find(task => task.id === "api-existing").tier, "A");
+  assert.equal(snapshot.tasks.find(task => task.title === "Read chapter 7").type, "BACKLOG");
+  taskApi.setActiveOfflineUserId(null);
 });
 
 test("offline task projection keeps a skipped habit occurrence incomplete and can restore it", () => {
