@@ -15,6 +15,7 @@ registerHooks({
 });
 
 const { expandWeeklyOccupancy, planAcrossWindows, planWithinWindow } = await import("../src/lib/assistant/schedule.ts");
+const { expandWeeklyAvailability } = await import("../src/lib/assistant/weeklyAvailability.ts");
 const { findTimetableConflict } = await import("../src/lib/assistant/timetableConflicts.ts");
 
 const instant = value => new Date(value);
@@ -44,6 +45,28 @@ test("planner respects busy blocks, deadlines, and unscheduled tasks", () => {
   [{ start: "2026-12-07T09:00:00Z", end: "2026-12-07T11:00:00Z" }], Date.parse("2026-12-07T08:00:00Z"));
   assert.deepEqual(result.proposedSchedule.map(item => item.taskId), ["ok"]);
   assert.deepEqual(result.unscheduled.map(item => item.taskId), ["late"]);
+});
+
+test("schedule plan combines saved local availability, class commitments, priority, deadlines and task estimates", () => {
+  const timeZone = "Asia/Kolkata";
+  const windows = expandWeeklyAvailability({ version: 1, timeZone,
+    weeklyWindows: [{ days: [1], start: "09:00", end: "13:00" }], dateOverrides: [] },
+  new Date("2026-12-06T18:30:00Z"), 1);
+  const commitments = expandWeeklyOccupancy([{ plannedStartTime: instant("2026-12-07T04:30:00Z"),
+    plannedEndTime: instant("2026-12-07T05:20:00Z"), repeatDays: "1" }], windows, timeZone);
+  const result = planAcrossWindows([
+    { id: "deadline", title: "Due soon", tier: "B", deadline: instant("2026-12-07T00:00:00Z"), allocatedDuration: 60 },
+    { id: "priority", title: "Urgent", tier: "S", deadline: instant("2026-12-07T00:00:00Z"), allocatedDuration: 30 },
+  ], commitments, windows, Date.parse("2026-12-07T03:30:00Z"), timeZone);
+  assert.deepEqual(result.proposedSchedule.map(slot => [slot.taskId, slot.durationMinutes, slot.start]), [
+    ["priority", 30, "2026-12-07T03:30:00.000Z"],
+    ["deadline", 60, "2026-12-07T05:20:00.000Z"],
+  ]);
+  assert.deepEqual(result.focusRecommendations, [
+    { taskId: "priority", title: "Urgent", minutes: 30, scheduledStart: "2026-12-07T03:30:00.000Z" },
+    { taskId: "deadline", title: "Due soon", minutes: 60, scheduledStart: "2026-12-07T05:20:00.000Z" },
+  ]);
+  assert.equal(result.unscheduled.length, 0);
 });
 
 test("date-only deadlines remain schedulable through the local due day, while exact deadline times stay hard", () => {

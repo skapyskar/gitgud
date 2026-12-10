@@ -291,6 +291,12 @@
       "risk": "read",
       "policy": "preview",
       "status": "implemented",
+      "limitations": [
+        "deterministic preview sorts by local-calendar deadline, priority tier, and stable input order; block length uses allocated task duration or a 30-minute default",
+        "uses saved weekly availability/date overrides and blocks dated plus recurring weekly commitments; unplaceable tasks are returned with reasons",
+        "preview returns optional task-linked Focus suggestions capped to the supported timer range; suggestions never start a timer",
+        "the schedule apply path separately revalidates requested windows and conflicts, then requires approval before task updates"
+      ],
       "requiredContextDomains": [
         "schedule"
       ]

@@ -122,6 +122,7 @@ export function planAcrossWindows(tasks: Candidate[], occupied: TimeWindow[], wi
     return aDeadline - bDeadline || priority(a.task.tier) - priority(b.task.tier) || a.index - b.index;
   });
   const proposedSchedule: Array<{ taskId: string; title: string; tier: string; start: string; end: string; durationMinutes: number }> = [];
+  const focusRecommendations: Array<{ taskId: string; title: string; minutes: number; scheduledStart: string }> = [];
   const unscheduled: Array<{ taskId: string; title: string; reason: string }> = [];
   for (const { task } of orderedTasks) {
     if (proposedSchedule.length >= 30) {
@@ -148,15 +149,19 @@ export function planAcrossWindows(tasks: Candidate[], occupied: TimeWindow[], wi
       unscheduled.push({ taskId: task.id, title: task.title, reason: "No available contiguous time before its deadline" });
       continue;
     }
-    proposedSchedule.push({ taskId: task.id, title: task.title, tier: task.tier, start: new Date(placed.start).toISOString(),
-      end: new Date(placed.end).toISOString(), durationMinutes: duration / 60_000 });
+    const start = new Date(placed.start).toISOString();
+    const end = new Date(placed.end).toISOString();
+    const durationMinutes = duration / 60_000;
+    proposedSchedule.push({ taskId: task.id, title: task.title, tier: task.tier, start, end, durationMinutes });
+    focusRecommendations.push({ taskId: task.id, title: task.title, minutes: Math.min(180, Math.max(1, Math.round(durationMinutes))), scheduledStart: start });
     blocks.push([placed.start, placed.end + 10 * 60_000]);
     blocks.sort((a, b) => a[0] - b[0]);
   }
-  return { windows: orderedWindows.map(({ window }) => window), proposedSchedule, unscheduled, breakMinutes: 10 };
+  return { windows: orderedWindows.map(({ window }) => window), proposedSchedule, unscheduled, focusRecommendations, breakMinutes: 10 };
 }
 
 export function planWithinWindow(tasks: Candidate[], occupied: TimeWindow[], window: TimeWindow, now = Date.now(), timeZone = "UTC") {
   const result = planAcrossWindows(tasks, occupied, [window], now, timeZone);
-  return { window, proposedSchedule: result.proposedSchedule, unscheduled: result.unscheduled, breakMinutes: result.breakMinutes };
+  return { window, proposedSchedule: result.proposedSchedule, unscheduled: result.unscheduled,
+    focusRecommendations: result.focusRecommendations, breakMinutes: result.breakMinutes };
 }
