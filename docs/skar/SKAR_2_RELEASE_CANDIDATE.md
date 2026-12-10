@@ -4,7 +4,7 @@
 
 Feature work is frozen at checkpoint `0981763` on `dev/skar-2.0-checkpoints`. Earlier feature slices are preserved in its ancestry, including opt-in task deadline alerts, bounded event-driven suggestions, schedule preference handling, structured fail-closed offline routing, and the workflow/voice/device capability baseline. See [REMAINING_FUNCTIONAL_COMPLETION.md](REMAINING_FUNCTIONAL_COMPLETION.md) and [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) for boundaries.
 
-**No release-candidate APK was built from this checkpoint.** Java/JDK, `JAVA_HOME`, and Android SDK environment variables are absent. A previous `remoteTest` APK exists locally, but predates this final checkpoint and is not represented as the RC. It must not be installed as this candidate.
+**Release-candidate APK built locally:** `android/app/build/outputs/apk/remoteTest/app-remoteTest.apk`.
 
 ## Reproducible side-by-side build
 
@@ -40,7 +40,11 @@ Inspect the packaged Capacitor configuration/assets to confirm the isolated back
 - `npx tsc --noEmit`: passed at the final feature checkpoint (see completion ledger).
 - `git diff --check`: passed for the final feature documentation checkpoint.
 - No physical Android, live-model, production-data, or OS notification delivery verification is claimed.
-- Android build was not run because Java/JDK is unavailable. The existing remote APK checksum is deliberately omitted as a candidate checksum because it is stale relative to `0981763`.
+- `npm run mobile:build` and `cd android && ./gradlew assembleRemoteTest` succeeded using JDK 21 and the existing Android SDK.
+- APK identity verified with `aapt`: `com.gitgud.app.physicalremote`, version code `8`, version name `1.2.4-physical-remote-voice-fix-2`.
+- Packaged Capacitor config verified to contain `https://cachyos.tailb61656.ts.net:8443`; no credentials are included in that config.
+- APK SHA-256: `83e0906e1f5610a12f1371dda9ba11dc1cb606aeecb3a5a5a27a140962ad70c8`.
+- APK signer certificate SHA-256 matches the existing physical-test APK: `af50cc07fa74abbc8c06e01c01d0e3c9dead6c00d7d005503f3a5c7a5ce8d5da`.
 
 ## Known limitations / Skar 2.1
 
