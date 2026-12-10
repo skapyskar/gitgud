@@ -476,7 +476,8 @@
       "limitations": [
         "only expands {TODAY_BRIEFING} when explicitly inserted into a DAY_START notification message",
         "uses the signed-in account's cached task projection and can be stale until successful synchronization and schedule reconciliation",
-        "deterministic summary covers today's scheduled tasks, recurring habits, overdue count and first-up item; it does not call an AI model or modify tasks",
+        "deterministic summary covers account-local scheduled or due-today tasks, recurring habits, overdue count and first-up item without double-counting; it does not call an AI model or modify tasks",
+        "deadline timestamps are converted through the rule timezone; date-only schedule fields retain their canonical calendar date",
         "Android OS delivery, reboot/timezone recovery and physical-device behavior have not been verified"
       ]
     },

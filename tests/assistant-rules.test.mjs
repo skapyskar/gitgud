@@ -79,6 +79,16 @@ test("scheduled weekly briefings are computed for each occurrence date, not the 
   assert.equal(rendered, "1 task and 1 habit planned today. 1 overdue. First up: Monday habit.");
 });
 
+test("morning briefing counts deadline calendar dates in the rule timezone without duplicates", () => {
+  const now = new Date("2026-12-09T18:45:00Z"); // 00:15 on Dec 10 in Asia/Kolkata.
+  const summary = createTodayBriefing([
+    { id: "scheduled-and-due", type: "DAILY", title: "Submit form", scheduledDate: "2026-12-10T00:00:00Z", deadlineTime: "2026-12-09T20:00:00Z" },
+    { id: "due-only", type: "BACKLOG", title: "Pay bill", deadlineTime: "2026-12-09T21:00:00Z" },
+    { id: "yesterday-local", type: "DAILY", title: "Past item", deadlineTime: "2026-12-09T17:30:00Z" },
+  ], now, "Asia/Kolkata");
+  assert.equal(summary, "2 tasks planned today. 1 overdue. First up: Submit form.");
+});
+
 test("event policy honors matching triggers, day/time window, quiet hours, daily cap, and expiry", () => {
   assert.equal(evaluateAssistantRule(rule, { triggerType: "DAY_START", occurredAt: "2026-12-06T03:30:00Z" }, { priorCountToday: 0 }).state, "READY");
   assert.equal(evaluateAssistantRule({ ...rule, triggerType: "DAY_END", triggerTime: "20:00", weekdays: "0,1,2,3,4,5,6" }, { triggerType: "DAY_END", occurredAt: "2026-12-06T14:30:00Z" }, { priorCountToday: 0 }).state, "READY");

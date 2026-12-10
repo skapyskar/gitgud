@@ -28,6 +28,11 @@
 - Focused `tests/assistant-rules.test.mjs`: 8/8 passed, including timezone/date selection, recurrence de-duplication, only-DAY_START expansion, bounded output and future scheduled-occurrence computation. Focused ESLint, `tsc --noEmit`, JSON parse and `git diff --check` passed.
 - This implements a local opt-in notification template, not task/deadline-triggered proactive alerts or dynamic schedule/Focus recommendations. A cached projection may be stale until sync and reconciliation. Android OS delivery and physical-device behavior are unverified. No APK was built or installed.
 
+### Morning briefing date correction — 2026-12-10
+
+- Deadline timestamps are now mapped to calendar dates in the rule timezone, while canonical date-only scheduled fields retain their date. Due-today work is included with scheduled tasks, and a task with both a schedule and due time is counted once. First-up ordering uses explicit schedule time, then due time, then title within priority.
+- `tests/assistant-rules.test.mjs` passes 9/9, including a Dec 10 Asia/Kolkata midnight boundary with scheduled-plus-due, due-only Backlog and prior-local-day deadline cases. Focused lint/typecheck/whitespace checks passed. This is deterministic unit evidence; notification OS behavior remains unverified.
+
 ## Accelerated implementation — offline task-title clarification — 2026-12-10
 
 - Added token-overlap ranking as a fallback only after existing exact and substring title matching. It removes common task/action filler words and returns up to five eligible versioned task-choice cards; it does not choose or mutate a fuzzy result. Existing action-specific eligibility, stale-version checks and explicit choice handling remain in control.

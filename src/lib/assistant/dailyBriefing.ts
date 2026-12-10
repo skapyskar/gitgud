@@ -30,6 +30,12 @@ function scheduledDateKey(value: unknown) {
   return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : null;
 }
 
+function deadlineDateKey(value: unknown, timeZone: string) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(String(value ?? ""));
+  return Number.isFinite(date.getTime()) ? localDateKey(date, timeZone) : null;
+}
+
 function validTimestamp(value: unknown) {
   const time = value ? new Date(String(value)).getTime() : Number.NaN;
   return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY;
@@ -42,7 +48,8 @@ export function createTodayBriefing(tasks: readonly BriefingTask[], now = new Da
   const openTasks = tasks.filter(task => task.isCompleted !== true && task.isSkipped !== true);
   const todayInstances = new Set(tasks.filter(task => scheduledDateKey(task.scheduledDate) === today && typeof task.templateId === "string")
     .map(task => task.templateId));
-  const scheduledToday = openTasks.filter(task => task.type === "DAILY" && scheduledDateKey(task.scheduledDate) === today);
+  const scheduledToday = openTasks.filter(task => task.type !== "WEEKLY" &&
+    (scheduledDateKey(task.scheduledDate) === today || deadlineDateKey(task.deadlineTime ?? task.deadline, timeZone) === today));
   const activeHabits = openTasks.filter(task => task.type === "WEEKLY" && String(task.repeatDays ?? "").split(",").includes(String(weekdayIndex)) &&
     !(typeof task.id === "string" && todayInstances.has(task.id)));
   const overdue = openTasks.filter(task => {
@@ -54,7 +61,8 @@ export function createTodayBriefing(tasks: readonly BriefingTask[], now = new Da
   });
   const priority = (task: BriefingTask) => ({ S: 0, A: 1, B: 2, C: 3 } as Record<string, number>)[String(task.tier)] ?? 4;
   const first = [...scheduledToday, ...activeHabits].sort((a, b) => priority(a) - priority(b) ||
-    validTimestamp(a.plannedStartTime) - validTimestamp(b.plannedStartTime) || String(a.title ?? "").localeCompare(String(b.title ?? "")))[0];
+    validTimestamp(a.plannedStartTime ?? a.deadlineTime ?? a.deadline) - validTimestamp(b.plannedStartTime ?? b.deadlineTime ?? b.deadline) ||
+    String(a.title ?? "").localeCompare(String(b.title ?? "")))[0];
   const taskCount = scheduledToday.length;
   const habitCount = activeHabits.length;
   if (!taskCount && !habitCount && !overdue.length) return "Nothing is scheduled yet.";
