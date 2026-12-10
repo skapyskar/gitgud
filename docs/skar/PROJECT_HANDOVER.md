@@ -28,6 +28,12 @@
 - Focused `tests/assistant-rules.test.mjs`: 8/8 passed, including timezone/date selection, recurrence de-duplication, only-DAY_START expansion, bounded output and future scheduled-occurrence computation. Focused ESLint, `tsc --noEmit`, JSON parse and `git diff --check` passed.
 - This implements a local opt-in notification template, not task/deadline-triggered proactive alerts or dynamic schedule/Focus recommendations. A cached projection may be stale until sync and reconciliation. Android OS delivery and physical-device behavior are unverified. No APK was built or installed.
 
+## Accelerated implementation — offline task-title clarification — 2026-12-10
+
+- Added token-overlap ranking as a fallback only after existing exact and substring title matching. It removes common task/action filler words and returns up to five eligible versioned task-choice cards; it does not choose or mutate a fuzzy result. Existing action-specific eligibility, stale-version checks and explicit choice handling remain in control.
+- Focused offline language/routing tests pass 38/38. Focused ESLint, `tsc --noEmit` and `git diff --check` passed. The focused test covers candidate ordering, filler-word removal, skipped-item exclusion and ambiguity candidates; no end-to-end device acceptance was performed.
+- This remains lightweight lexical resolution, not embedding/model-based offline semantics. Very short, ambiguous or no-overlap titles still require the user to restate the task; cached choices can be stale and are version checked on selection.
+
 ## Accelerated remaining implementation — working slice, 2026-12-10
 
 - Corrected `VOICE_READINESS.md`: ordinary non-empty speech is not confidence-gated; spoken approvals still require confidence and the existing approval route.

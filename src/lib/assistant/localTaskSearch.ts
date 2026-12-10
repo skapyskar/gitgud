@@ -20,6 +20,27 @@ export interface OfflineSearchTask {
   completedFrequency?: unknown;
 }
 
+const ENTITY_FILLER_WORDS = new Set(["a", "an", "and", "called", "do", "for", "from", "i", "in", "it", "me", "my", "of", "on", "please", "task", "tasks", "the", "to", "with"]);
+
+function entityTerms(value: string) {
+  return value.normalize("NFKC").toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter(term => !ENTITY_FILLER_WORDS.has(term)) ?? [];
+}
+
+/** Suggest title candidates for clarification only; callers must not execute fuzzy matches directly. */
+export function rankOfflineTaskTitleCandidates<T extends OfflineSearchTask>(tasks: readonly T[], spokenTitle: string, limit = 5) {
+  const queryTerms = new Set(entityTerms(spokenTitle));
+  if (!queryTerms.size) return [];
+  return tasks.flatMap(task => {
+    if (task.isSkipped === true) return [];
+    const titleTerms = new Set(entityTerms(task.title));
+    let overlap = 0;
+    for (const term of queryTerms) if (titleTerms.has(term)) overlap++;
+    if (!overlap) return [];
+    const similarity = overlap / (queryTerms.size + titleTerms.size - overlap);
+    return similarity >= 0.3 ? [{ task, similarity }] : [];
+  }).sort((a, b) => b.similarity - a.similarity || a.task.title.localeCompare(b.task.title)).slice(0, limit).map(result => result.task);
+}
+
 export type OfflineSearchList = "all" | "backlog" | "habits" | "today" | "tomorrow" | "overdue";
 export type OfflineSearchOptions = {
   status?: "open" | "completed" | "all";

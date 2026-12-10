@@ -16,7 +16,7 @@ registerHooks({
 
 const { isContinueSpeakingRequest, isReminderListRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, resolveWeekdayDate, taskReference } = await import("../src/lib/assistant/localCommands.ts");
 const { formatPendingSyncSummary } = await import("../src/lib/assistant/syncStatus.ts");
-const { formatOfflineTaskDetails, formatTaskScheduleDetails, recommendNextOfflineTask, searchOfflineTasks } = await import("../src/lib/assistant/localTaskSearch.ts");
+const { formatOfflineTaskDetails, formatTaskScheduleDetails, rankOfflineTaskTitleCandidates, recommendNextOfflineTask, searchOfflineTasks } = await import("../src/lib/assistant/localTaskSearch.ts");
 const themes = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../src/app/components/themes.json", import.meta.url), "utf8"));
 
 test("offline commands recognize common natural variants without changing their intent", () => {
@@ -219,6 +219,18 @@ test("offline task search recognizes clear requests and filters the local task p
   assert.deepEqual(searchOfflineTasks(tasks, "networks", "habits").matches.map(task => task.id), ["3"]);
   assert.deepEqual(searchOfflineTasks(tasks, "networks sjt423", "all").matches.map(task => task.id), ["2"]);
   assert.equal(searchOfflineTasks(tasks, "missing", "all").total, 0);
+});
+
+test("fuzzy offline task titles only rank safe clarification candidates", () => {
+  const tasks = [
+    { id: "compiler", title: "Compiler revision" },
+    { id: "database", title: "Database revision" },
+    { id: "finished", title: "Compiler revision", isCompleted: true },
+    { id: "skipped", title: "Operating systems revision", isSkipped: true },
+  ];
+  assert.deepEqual(rankOfflineTaskTitleCandidates(tasks, "my Compiler revision task").map(task => task.id), ["compiler", "finished", "database"]);
+  assert.deepEqual(rankOfflineTaskTitleCandidates(tasks, "compiler revision", 1).map(task => task.id), ["compiler"]);
+  assert.deepEqual(rankOfflineTaskTitleCandidates(tasks, "", 5), []);
 });
 
 test("offline task detail requests resolve to a read-only task inspection intent", () => {

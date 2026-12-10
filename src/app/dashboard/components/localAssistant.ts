@@ -4,7 +4,7 @@ import { COMMAND_HELP, resolveWeekdayDate, taskReference, type LocalCommand, typ
 import { dayKey, dayStart, daysBetween } from "@/lib/dates";
 import { formatProgressSummary } from "@/lib/gamification";
 import { formatPendingSyncSummary } from "@/lib/assistant/syncStatus";
-import { formatOfflineTaskDetails, formatTaskScheduleDetails, recommendNextOfflineTask, searchOfflineTasks } from "@/lib/assistant/localTaskSearch";
+import { formatOfflineTaskDetails, formatTaskScheduleDetails, rankOfflineTaskTitleCandidates, recommendNextOfflineTask, searchOfflineTasks } from "@/lib/assistant/localTaskSearch";
 import { describeLocalMutation } from "@/lib/assistant/mutationOutcome";
 import { getOfflineSnapshot, getSyncStatus } from "@/lib/offline/syncEngine";
 import { getOutbox } from "@/lib/offline/db";
@@ -149,7 +149,7 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
   if (choice && matches.length === 0) return { text: "That task changed while we were talking. Ask me again and I’ll check the latest version." };
   if (!useSelection && !choice && matches.length !== 1) {
     const candidates = matches.length ? matches : target.length >= 3 ?
-      eligible.filter(task => normalized(task.title).includes(target)) : [];
+      eligible.filter(task => normalized(task.title).includes(target)) : rankOfflineTaskTitleCandidates(eligible, target);
     if (candidates.length > 5) return { text: "I found several possible matches. Tell me a few more words from the task’s title." };
     if (candidates.length) return {
       text: candidates.length === 1 ? `Did you mean “${candidates[0].title}”?` : "Which task did you mean? Pick one below or say its number.",

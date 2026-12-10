@@ -456,6 +456,18 @@
   ],
   "localCapabilities": [
     {
+      "id": "tasks.resolve-title-clarification.offline",
+      "mode": "local-device",
+      "risk": "read",
+      "policy": "rank-candidates-and-require-explicit-selection",
+      "status": "implemented",
+      "limitations": [
+        "token-overlap ranking only suggests versioned title candidates when exact and substring matching do not resolve a task",
+        "suggestions are a clarification UI; they never execute a mutation until the user selects a candidate",
+        "short, ambiguous and zero-overlap phrases remain unresolved; cached account task data can be stale"
+      ]
+    },
+    {
       "id": "assistant.briefing.render.local",
       "mode": "local-android-notification-template",
       "risk": "read",
