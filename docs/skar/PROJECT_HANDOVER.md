@@ -1,5 +1,12 @@
 # Skar 2.0 project handover
 
+## Accelerated remaining implementation closure — 2026-12-10
+
+- Local checkpoints created in this continuation: `dfd175b` offline intent handling; `3b894b4` scoped Fam analytics; `d0fd6a2` voice transcript finalization; `7015a28` offline next-task guidance; `c1ec844` proactive/efficiency boundaries; `5a75b65` capability matrix and inventory reconciliation. No remote operations were performed.
+- Closure checks: full automated test suite passed 258/258; full ESLint completed with zero errors and one pre-existing warning in `tests/workflow-plan.integration.mjs:211`; `tsc --noEmit` passed. The focused offline language/routing tests passed 37/37. The disposable Fam PostgreSQL assertions were added in the earlier capability slice but were not run because no `GITGUD_TEST_DATABASE_URL` was available.
+- Implemented slices do not close every requested phase: offline reasoning remains deterministic and phrase-bounded; Fam analytics is online-only and DB execution evidence is pending; acoustic barge-in and contextual proactive briefings remain unimplemented; recommendation is advisory over cached data. Existing provider limits were source-reviewed, not performance-measured.
+- No full physical, Android, live-model, or deployment acceptance was performed in this continuation. Physical acceptance remains deferred by the user. Existing historical browser/device evidence elsewhere in this handover retains its own stated boundaries.
+
 ## Accelerated implementation — phase 2 slice, 2026-12-10
 
 - Added `fam.analytics.read` / `get_fam_analytics` to the shared capability registry and online tool set. It reuses `getMembership`, `famDailyTotals`, `famMemberContribution`, and `famHabitDistribution`, which are also used by the existing membership-protected Fam analytics route.
