@@ -89,6 +89,15 @@ test("morning briefing counts deadline calendar dates in the rule timezone witho
   assert.equal(summary, "2 tasks planned today. 1 overdue. First up: Submit form.");
 });
 
+test("morning briefing treats date-only deadlines as local calendar days and includes overdue backlog", () => {
+  const now = new Date("2026-12-10T02:00:00Z"); // 07:30 in Asia/Kolkata.
+  const summary = createTodayBriefing([
+    { id: "old-backlog", type: "BACKLOG", title: "Pay bill", deadline: "2026-12-09T00:00:00.000Z" },
+    { id: "due-today", type: "BACKLOG", title: "Submit form", deadline: "2026-12-10T00:00:00.000Z", allocatedDuration: 35 },
+  ], now, "Asia/Kolkata");
+  assert.equal(summary, "1 task planned today. 1 overdue. First up: Submit form. Optional Focus: 35 min for Submit form.");
+});
+
 test("event policy honors matching triggers, day/time window, quiet hours, daily cap, and expiry", () => {
   assert.equal(evaluateAssistantRule(rule, { triggerType: "DAY_START", occurredAt: "2026-12-06T03:30:00Z" }, { priorCountToday: 0 }).state, "READY");
   assert.equal(evaluateAssistantRule({ ...rule, triggerType: "DAY_END", triggerTime: "20:00", weekdays: "0,1,2,3,4,5,6" }, { triggerType: "DAY_END", occurredAt: "2026-12-06T14:30:00Z" }, { priorCountToday: 0 }).state, "READY");

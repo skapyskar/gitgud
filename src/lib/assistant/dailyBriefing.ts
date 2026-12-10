@@ -10,6 +10,7 @@ type BriefingTask = {
   deadline?: unknown;
   deadlineTime?: unknown;
   plannedStartTime?: unknown;
+  allocatedDuration?: unknown;
   repeatDays?: unknown;
   templateId?: unknown;
   id?: unknown;
@@ -30,9 +31,11 @@ function scheduledDateKey(value: unknown) {
   return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : null;
 }
 
-function deadlineDateKey(value: unknown, timeZone: string) {
+function deadlineDateKey(value: unknown, timeZone: string, calendarDate = false) {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(String(value ?? ""));
+  if (calendarDate && Number.isFinite(date.getTime()) && date.getUTCHours() === 0 && date.getUTCMinutes() === 0 &&
+      date.getUTCSeconds() === 0 && date.getUTCMilliseconds() === 0) return date.toISOString().slice(0, 10);
   return Number.isFinite(date.getTime()) ? localDateKey(date, timeZone) : null;
 }
 
@@ -48,20 +51,33 @@ export function createTodayBriefing(tasks: readonly BriefingTask[], now = new Da
   const openTasks = tasks.filter(task => task.isCompleted !== true && task.isSkipped !== true);
   const todayInstances = new Set(tasks.filter(task => scheduledDateKey(task.scheduledDate) === today && typeof task.templateId === "string")
     .map(task => task.templateId));
+  const deadlineDay = (task: BriefingTask) => task.deadlineTime !== undefined && task.deadlineTime !== null && task.deadlineTime !== ""
+    ? deadlineDateKey(task.deadlineTime, timeZone) : deadlineDateKey(task.deadline, timeZone, true);
   const scheduledToday = openTasks.filter(task => task.type !== "WEEKLY" &&
-    (scheduledDateKey(task.scheduledDate) === today || deadlineDateKey(task.deadlineTime ?? task.deadline, timeZone) === today));
+    (scheduledDateKey(task.scheduledDate) === today || deadlineDay(task) === today));
   const activeHabits = openTasks.filter(task => task.type === "WEEKLY" && String(task.repeatDays ?? "").split(",").includes(String(weekdayIndex)) &&
     !(typeof task.id === "string" && todayInstances.has(task.id)));
   const overdue = openTasks.filter(task => {
-    if (task.type === "WEEKLY" || task.type === "BACKLOG") return false;
-    const due = Math.min(validTimestamp(task.deadline), validTimestamp(task.deadlineTime));
-    if (due < now.getTime()) return true;
-    const scheduled = scheduledDateKey(task.scheduledDate);
-    return scheduled !== null && scheduled < today && !Number.isFinite(due);
+    if (task.type === "WEEKLY") return false;
+    const explicitDeadline = task.deadlineTime !== undefined && task.deadlineTime !== null && task.deadlineTime !== ""
+      ? task.deadlineTime : task.deadline;
+    if (explicitDeadline !== undefined && explicitDeadline !== null && explicitDeadline !== "") {
+      if (task.deadlineTime === undefined || task.deadlineTime === null || task.deadlineTime === "") {
+        const dueDay = deadlineDateKey(task.deadline, timeZone, true);
+        const date = new Date(String(task.deadline));
+        const dateOnly = typeof task.deadline === "string" && /^\d{4}-\d{2}-\d{2}$/.test(task.deadline) ||
+          Number.isFinite(date.getTime()) && date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0 && date.getUTCMilliseconds() === 0;
+        if (dateOnly) return !!dueDay && dueDay < today;
+      }
+      return validTimestamp(explicitDeadline) < now.getTime();
+    }
+    const scheduled = task.type === "DAILY" ? scheduledDateKey(task.scheduledDate) : null;
+    return scheduled !== null && scheduled < today;
   });
   const priority = (task: BriefingTask) => ({ S: 0, A: 1, B: 2, C: 3 } as Record<string, number>)[String(task.tier)] ?? 4;
-  const first = [...scheduledToday, ...activeHabits].sort((a, b) => priority(a) - priority(b) ||
+  const first = [...scheduledToday, ...activeHabits].sort((a, b) =>
     validTimestamp(a.plannedStartTime ?? a.deadlineTime ?? a.deadline) - validTimestamp(b.plannedStartTime ?? b.deadlineTime ?? b.deadline) ||
+    priority(a) - priority(b) ||
     String(a.title ?? "").localeCompare(String(b.title ?? "")))[0];
   const taskCount = scheduledToday.length;
   const habitCount = activeHabits.length;
@@ -70,7 +86,12 @@ export function createTodayBriefing(tasks: readonly BriefingTask[], now = new Da
     .filter(Boolean).join(" and ");
   const parts = [plan ? `${plan} planned today` : "No tasks are scheduled today", overdue.length ? `${overdue.length} overdue` : ""]
     .filter(Boolean);
-  if (typeof first?.title === "string" && first.title.trim()) parts.push(`First up: ${first.title.trim().slice(0, 80)}`);
+  if (typeof first?.title === "string" && first.title.trim()) {
+    const title = first.title.trim().slice(0, 80);
+    parts.push(`First up: ${title}`);
+    const estimate = Number(first.allocatedDuration);
+    if (Number.isFinite(estimate) && estimate > 0) parts.push(`Optional Focus: ${Math.min(180, Math.max(1, Math.round(estimate)))} min for ${title}`);
+  }
   return `${parts.join(". ")}.`.slice(0, 220);
 }
 
