@@ -12,9 +12,9 @@ Focused verification at this checkpoint: local language, local routing, and offl
 
 | Phase | Status | Boundary / next action |
 |---|---|---|
-| 1. Offline intelligence | Implemented, checkpointed as `c9cd289` and `8c3bc7d` | Structured local interpretation supports fully understood create and rename/priority compounds through the existing offline assistant and transactional local outbox batches. Other compound mutations still require online planning or clarification. |
+| 1. Offline intelligence | Implemented within the supported local grammar, checkpointed as `c9cd289`, `8c3bc7d`, and `58bc1b5` | Structured local interpretation supports fully understood create and rename/priority compounds through the existing offline assistant and transactional local outbox batches. Other compound mutations still require online planning or clarification. |
 | 2. Conversational reasoning | Implemented, checkpointed as `2b2cfb9` | Conversational reminder cancellation requires an exact unique active reminder title and the owning Android device's notification IDs. Missing, ambiguous, unknown, or unsupported items do not mutate. Android effects remain hardware-dependent. |
-| 3. Capability completion | Implemented bounded batch, checkpointed as `284e91f` (plus `c9cd289`, `2b2cfb9`) | Added exact canonical music search/selection to the shared provider/routine device contract. Existing task/habit lifecycle, navigation/theme controls, progress/Fam analytics, and sync status/recovery controls remain on their established paths. Restricted security/Fam administration and unsupported cross-device/device actions remain explicit. |
+| 3. Capability completion | Implemented bounded batch, checkpointed as `284e91f`, `2b2cfb9`, and `0de3b5c` | Added exact canonical music search/selection to the shared provider/routine device contract and explicit retry for eligible local sync work. Conflict/rejection resolution stays in the sync panel. Existing task/habit lifecycle, navigation/theme controls and progress/Fam analytics remain on their established paths. Restricted security/Fam administration and unsupported cross-device/device actions remain explicit. |
 | 4. Intelligent scheduling | Implemented, checkpointed as `74fbb0a` | Deterministic preview uses deadlines, priority, allocated duration, saved weekly availability/date overrides, and dated plus recurring commitments. Optional task-linked Focus suggestions are previews only and never start timers. Application remains approval-gated and revalidates conflicts/windows. |
 | 5. Proactive assistance | Partial; richer opt-in DAY_START summary checkpointed in this continuation | The opt-in summary names overdue and due-today tasks, the next commitment with account-local time, and optional Focus duration from cached estimates. It is still a sync-time snapshot, not a per-task deadline-time alarm; event-driven free-interval suggestions remain open. |
 | 6. Advanced voice | Existing voice lifecycle retained; acoustic barge-in deferred | Vosk wake-to-command capture, bounded Android recognition, configurable endpoints, session IDs, follow-ups, high-confidence spoken approval, and touch interruption already exist. Acoustic interruption remains disabled/deferred because a safe single-owner AEC path needs hardware validation. No physical claims. |
@@ -62,7 +62,7 @@ The local interpreter accepts bounded compounds composed entirely of exact renam
 
 The local assistant now recognizes explicit “try syncing my changes again”/“retry upload tasks” requests and calls the existing account-scoped `synchronizeNow` path. Offline state is reported without attempting a request. Before syncing, any rejected or conflict-marked outbox item blocks the retry and directs the user to review it in the sync panel; the assistant does not force, delete, or silently rebase conflicts. After the attempt, it checks the queue again and reports synced, still pending, or needs review. The response does not expose transport/server error text. Focused language/routing/offline tests, TypeScript, ESLint, and whitespace checks pass (54 tests). This verifies the assistant route's deterministic policy and existing sync engine integration at software level, not a live server recovery journey.
 
-Checkpoint `8c3bc7d` captures offline compound metadata updates and the capability matrix/phase ledger; `0de3b5c` captures explicit safe sync retry and conflict guidance. Exact task-target resolution tests were added afterward and are being checkpointed separately.
+Checkpoint `8c3bc7d` captures offline compound metadata updates and the capability matrix/phase ledger; `0de3b5c` captures explicit safe sync retry and conflict guidance; `58bc1b5` adds exact/unique target resolution and conflict regression coverage.
 
 ## Evidence and repository preservation
 
@@ -89,3 +89,12 @@ Physical and live-model acceptance are intentionally deferred. When that work re
 - Voice: foreground wake-to-command, follow-up, low-confidence approval rejection, rejection/correction, touch interruption, and audio-focus interruption. Acoustic barge-in remains unsupported pending single-owner echo-cancelled capture and physical validation.
 - Sync/performance: confirm initial/reconnect/visible/explicit sync is immediate and passive dashboard polling is no more frequent than once per minute; verify offline outbox recovery and duplicate idempotency.
 - Evidence boundary: record real Android OS/audio effects and live-provider results separately from simulated device receipts and deterministic tests; never infer persisted outcomes from a proposal alone.
+
+## Final closure — 2026-12-10
+
+- `npm test`: 285 passed, 0 failed.
+- `npx tsc --noEmit`: passed.
+- `npm run lint`: zero errors; one existing warning at `tests/workflow-plan.integration.mjs:211` (`no-unused-expressions`).
+- `git diff --check` passed for the phase ledger and implementation checkpoints were checked before commit.
+- No Android sources changed in this continuation, so no native build was run. Physical Android, live-model, OS-notification delivery, and production acceptance remain deferred as requested.
+- Local implementation checkpoints: `8c3bc7d`, `0de3b5c`, and `58bc1b5`; the earlier deadline-briefing implementation is `bec4592`.
