@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "Source and integration review updated 2026-12-10 for shared provider/routine music seek, shuffle, repeat, provider habit occurrence updates, provider reminder creation and opt-in Android cached morning briefings; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
+  "generatedFrom": "Source and integration review updated 2026-12-10 for shared provider/routine music seek, shuffle, repeat, provider habit occurrence updates, provider reminder read/create, Fam analytics, and opt-in Android cached morning briefings; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
   "status": "partial-inventory",
   "workflowRuntime": {
     "status": "partial",
@@ -774,7 +774,7 @@
     }
   ],
   "knownUncoveredDomains": [
-    "notification delivery confirmation, reboot/timezone reconciliation and robust cross-device cancellation",
+    "notification delivery confirmation, physical reboot/timezone recovery, and device-local or cross-device reminder cancellation from a provider plan",
     "Fam membership and role management",
     "desktop voice control and complete cross-platform playback parity",
     "wallpaper upload and non-theme application settings control",
@@ -782,7 +782,7 @@
     "server/web push for proactive rules and device-delivery confirmation",
     "episodic/procedural memory and cross-device action-state recovery",
     "local/native workflow receipts, universal retry handling, and workflow cancellation",
-    "complete local/online/device parity for all controls (music selection, seek, shuffle and repeat remain local-only in assistant parsing)",
+    "complete local/online/device parity for all controls (exact music track selection is not in shared plans; Android ambience is unsupported)",
     "physical-device OCR accuracy and full document import/approval/undo end-to-end verification"
   ],
   "applicationAudit": {
@@ -2424,9 +2424,9 @@
       },
       {
         "rank": 2,
-        "capability": "Create/cancel reminders through typed provider plans and claimed Android action receipts",
-        "status": "deferred",
-        "priorityReason": "High everyday value; medium-to-high risk because OS permission, account state and uncertain native scheduling must reconcile safely."
+        "capability": "Create reminders through provider plans and cancel them through owning-device action receipts",
+        "status": "partial-provider-create; device-local-cancel",
+        "priorityReason": "Creation reuses account-scoped authenticated persistence with idempotency; cancellation must reach the exact device that owns its notification ID and remains a local explicit action."
       },
       {
         "rank": 3,
@@ -2444,9 +2444,9 @@
       },
       {
         "rank": 5,
-        "capability": "Assistant coverage for habit occurrence completion/skip and task lifecycle parity",
-        "status": "partial",
-        "priorityReason": "Common task interaction; offline queue semantics, XP and recurrence exceptions need consistent receipts."
+        "capability": "Assistant coverage for habit occurrence skip/restore and broader task lifecycle parity",
+        "status": "partial-occurrence-skip-restore-implemented",
+        "priorityReason": "Exact dated occurrence skip/restore reuses the version-checked service; broader task parity, account-local date semantics and integration evidence remain open."
       },
       {
         "rank": 6,
@@ -2457,8 +2457,8 @@
       {
         "rank": 7,
         "capability": "Analytics detail, Fam analytics and reward balance/spend queries/actions",
-        "status": "partial",
-        "priorityReason": "Useful for progress questions, but reward spending and Fam scopes require narrow read/write policies."
+        "status": "partial-fam-analytics-implemented",
+        "priorityReason": "Fam analytics reads now require an exact or selected membership; cached XP/coins/rank are readable, while reward spending requires a separate authorized action."
       },
       {
         "rank": 8,
