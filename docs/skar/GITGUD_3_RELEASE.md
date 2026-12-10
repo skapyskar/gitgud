@@ -2,15 +2,15 @@
 
 ## Prepared source
 
-- Production source branch observed: `origin/main` (`3d3e6dc08c7740a47bb96548ff124cb5fcd545c7`). `dev/skar-2.0-checkpoints` is a direct descendant; its merge-base with `main` is exactly that commit.
+- Production source branch observed: GitHub default `main` (`3d3e6dc08c7740a47bb96548ff124cb5fcd545c7`). `dev/skar-2.0-checkpoints` is a direct descendant; its merge-base with `main` is exactly that commit. GitHub metadata confirms public repository `skapyskar/gitgud`, default branch `main`.
 - Prepared local release worktree branch: `release/gitgud-3.0.0`, fast-forwarded to `97f003e` (the Skar 2.0 release-candidate source). No conflicts occurred. This branch is local and has not been pushed.
-- Production Android application ID in `main`: `com.gitgud.app`, version `1.2.4`, version code `7`. Skar test APKs use other IDs/configuration and are not a production release.
+- Production Android application ID in `main`: `com.gitgud.app`, version `1.2.4`, version code `7`. This is the repository baseline only; Play/release history was not available, so a higher production version code is unverified. Skar test APKs use other IDs/configuration and are not a production release.
 - The latest test APK signing certificate is Android debug signing. It is not evidence of compatibility with the user's production signing key.
 
 ## Production state: not verified or changed
 
-- Repository configuration points to GitHub `skapyskar/gitgud`; CI workflow exists, but no deployment workflow or authoritative production deployment target/branch was identified in tracked files.
-- `.env.example` describes Supabase pooled runtime DB and direct migration DB, and Vercel in comments only. This is template guidance, not proof of the live provider, project, database, or deployment.
+- Repository documentation and CI identify Vercel as the intended web host and use `https://gitgud-hq.vercel.app` for Android CI packaging. The Vercel project/environment and current deployment status were not accessible, so the live backend/origin is not independently confirmed.
+- `.env.example` describes a Supabase pooled runtime DB and direct migration DB. This is template guidance, not proof of the live database provider/project/instance or migration status.
 - The only local `.env.local` is documented as disposable `gitgud_manual`; credentials were not printed or reused for production. Production database is not connected or inspected.
 - No production migration history, live schema compatibility, pending migration list, or backup was verified. The Skar branch adds 12 migrations dated 2026-12-05/06. They must be reviewed against the actual production migration table and a verified restorable backup before approval.
 - No production deployment, migration, health check, data access, or Android signing operation has occurred.
@@ -26,12 +26,12 @@ When production values and the authorized signing route are available, build fro
 | Gate | Evidence | State |
 |---|---|---|
 | Source consolidation | Local fast-forward worktree, `main` ancestor, no merge conflicts | Prepared, not pushed |
-| Production target | No authoritative hosting/deployment target identified | Blocked |
+| Production target | Vercel documented; CI uses `https://gitgud-hq.vercel.app`; no connected Vercel control plane/deploy workflow | Partially identified; live status blocked |
 | Production DB | No authorized connection or migration history inspection | Blocked |
 | Backup/recovery | No production backup or restore verification | Blocked |
 | Migration compatibility | 12 additive Skar migrations exist; live status unknown | Blocked |
 | Android production signer | Only debug test signer verified | Blocked |
-| Stable production API origin | Not found in tracked config; no live env inspected | Blocked |
+| Stable production API origin | CI uses `https://gitgud-hq.vercel.app`; live deployment not independently checked | Likely origin; confirmation blocked |
 | Regression baseline | Skar checkpoint: 304 tests passed; lint 0 errors/1 warning; TypeScript passed | Verified at source checkpoint |
 
 **Do not approve migration/deployment yet.** To prepare one meaningful go/no-go approval, provide access to the existing deployment control plane and production database backup/migration status, and identify the authorized production signing source (keystore or managed store; do not send key material in chat). Then inspect/verify these values without exposing secrets and present the final backup, migration, target, and rollback summary for one approval. Approval alone cannot substitute for a verified backup or signing compatibility.
