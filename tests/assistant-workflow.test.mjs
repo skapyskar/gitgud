@@ -121,6 +121,15 @@ test("unknown device outcomes stop a plan without replaying later steps", async 
   assert.deepEqual(calls, ["music"]);
 });
 
+test("provider workflow validation checks music action semantics before saving a device step", () => {
+  const plan = input => ({ version: 1, constraints: planConstraints, steps: [
+    { id: "audio", capabilityId: "audio.music.control", dependsOn: [], input },
+  ] });
+  assert.equal(validateWorkflowPlan(plan({ channel: "music", action: "seek", value: 120 }), planCapabilities).valid, true);
+  assert.equal(validateWorkflowPlan(plan({ channel: "music", action: "volume", value: 86400 }), planCapabilities).valid, false);
+  assert.equal(validateWorkflowPlan(plan({ channel: "music", action: "repeat", mode: "forever" }), planCapabilities).valid, false);
+});
+
 test("a saved plan pauses at a durable device handoff and resumes only from its saved receipt", async () => {
   const checked = validateWorkflowPlan({ version: 1, constraints: planConstraints, steps: [
     { id: "focus", capabilityId: "focus.start", input: { minutes: 25, taskSelection: "none" }, dependsOn: [] },

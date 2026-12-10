@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { registerAssistantCapabilities } = await import("../src/lib/assistant/capabilityRegistry.ts");
+const { registerAssistantCapabilities, validateCapabilityInput } = await import("../src/lib/assistant/capabilityRegistry.ts");
 const { draftAssistantRoutine, isRoutineCommandCollision, normalizeRoutineName, routineCapabilities, routinePreview, selectHighestPriorityTask, validateAssistantRoutine } =
   await import("../src/lib/assistant/routinePolicy.ts");
 const { parseApprovalFollowUp, parseRoutineDraftFollowUp } = await import("../src/lib/assistant/contextPolicy.ts");
@@ -88,14 +88,56 @@ test("device capability contract accepts shared Focus and audio operations and r
   const focusStatus = { actionId: "a7acb00d-babd-4f14-b529-4eed4f750601", operationId: "routine_abcdefghi_1", ordinal: 1,
     capabilityId: "audio.music.control", input: { channel: "focus", action: "status" } };
   const musicNext = { ...focusStatus, input: { channel: "music", action: "next" } };
+  const musicSeek = { ...focusStatus, input: { channel: "music", action: "seek", value: 180 } };
+  const musicShuffle = { ...focusStatus, input: { channel: "music", action: "shuffle", enabled: true } };
+  const musicRepeat = { ...focusStatus, input: { channel: "music", action: "repeat", mode: "one" } };
   const ambienceOn = { ...focusStatus, input: { channel: "ambience", action: "ambience_on", key: "rain" } };
   assert.ok(parseRoutineDeviceAction(focusStatus));
   assert.ok(parseRoutineDeviceAction(musicNext));
+  assert.ok(parseRoutineDeviceAction(musicSeek));
+  assert.ok(parseRoutineDeviceAction(musicShuffle));
+  assert.ok(parseRoutineDeviceAction(musicRepeat));
   assert.ok(parseRoutineDeviceAction(ambienceOn));
   assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "music", action: "volume", value: 120 } }), null);
   assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "ambience", action: "ambience_off" } }), null);
   assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "focus", action: "adjust", seconds: 0 } }), null);
   assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "music", action: "pause", seconds: 60 } }), null);
+  assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "music", action: "seek", value: -1 } }), null);
+  assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "music", action: "shuffle", enabled: "yes" } }), null);
+  assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "music", action: "repeat", mode: "forever" } }), null);
+  assert.equal(parseRoutineDeviceAction({ ...focusStatus, input: { channel: "music", action: "pause", enabled: true } }), null);
+});
+
+test("positive music device receipts prove seek, shuffle and repeat state", () => {
+  const base = { actionId: "a7acb00d-babd-4f14-b529-4eed4f750601", operationId: "routine_abcdefghi_1", ordinal: 1,
+    capabilityId: "audio.music.control", input: { channel: "music", action: "seek", value: 180 } };
+  const receipt = state => ({ actionId: base.actionId, ordinal: 1, success: true, message: "Updated player.", state });
+  assert.equal(validRoutineDeviceReceiptForAction(base, receipt({ playing: true, currentTime: 180 })), true);
+  assert.equal(validRoutineDeviceReceiptForAction(base, receipt({ playing: true, currentTime: 170 })), false);
+  const shuffle = { ...base, input: { channel: "music", action: "shuffle", enabled: true } };
+  assert.equal(validRoutineDeviceReceiptForAction(shuffle, receipt({ playing: false, shuffle: true })), true);
+  assert.equal(validRoutineDeviceReceiptForAction(shuffle, receipt({ playing: false, shuffle: false })), false);
+  const repeat = { ...base, input: { channel: "music", action: "repeat", mode: "one" } };
+  assert.equal(validRoutineDeviceReceiptForAction(repeat, receipt({ playing: false, repeatMode: "one" })), true);
+  assert.equal(validRoutineDeviceReceiptForAction(repeat, receipt({ playing: false, repeatMode: "all" })), false);
+});
+
+test("saved routines validate bounded music seek, shuffle and repeat controls", () => {
+  const audioCapability = routineCapabilities(capabilities).find(capability => capability.id === "audio.music.control");
+  assert.equal(validateCapabilityInput(audioCapability, { channel: "music", action: "volume", value: 86400 }).valid, false,
+    "the shared workflow validator rejects a schema-valid but semantically invalid volume before execution");
+  for (const input of [
+    { channel: "music", action: "seek", value: 90 },
+    { channel: "music", action: "shuffle", enabled: false },
+    { channel: "music", action: "repeat", mode: "all" },
+  ]) {
+    assert.equal(validateAssistantRoutine({ name: "Audio setting", steps: [
+      { capabilityId: "audio.music.control", input },
+    ] }, capabilities).valid, true);
+  }
+  assert.equal(validateAssistantRoutine({ name: "Bad seek", steps: [
+    { capabilityId: "audio.music.control", input: { channel: "music", action: "seek", value: 86401 } },
+  ] }, capabilities).valid, false);
 });
 
 test("routine Focus durations use the timer's shared 1 to 180 minute range", () => {

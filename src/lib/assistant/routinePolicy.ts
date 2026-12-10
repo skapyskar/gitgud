@@ -34,9 +34,10 @@ const DEVICE_ROUTINE_CAPABILITIES: AssistantCapability[] = [
     tool: { name: "control_music", description: "Control or query the current device's Focus timer, music, or supported ambience after explicit request/confirmation.", parameters: {
       type: "object", required: ["channel", "action"], properties: {
         channel: { type: "string", enum: ["focus", "music", "ambience"] },
-        action: { type: "string", enum: ["status", "pause", "resume", "stop", "adjust", "play", "next", "previous", "volume", "volumeAdjust", "ambience_on", "ambience_off"] },
+        action: { type: "string", enum: ["status", "pause", "resume", "stop", "adjust", "play", "next", "previous", "volume", "volumeAdjust", "seek", "shuffle", "repeat", "ambience_on", "ambience_off"] },
         seconds: { type: "integer", minimum: -10800, maximum: 10800 },
-        value: { type: "integer", minimum: -100, maximum: 100 },
+        value: { type: "integer", minimum: -100, maximum: 86400 },
+        enabled: { type: "boolean" }, mode: { type: "string", enum: ["off", "one", "all"] },
         key: { type: "string", enum: ["rain", "fire", "wind", "ocean"] },
       },
     } } },
@@ -172,16 +173,20 @@ export function validateAssistantRoutine(value: unknown, capabilities: Assistant
       }
     }
     if (capability.id === "audio.music.control") {
-      const { channel, action, seconds, value, key } = canonicalInput;
+      const { channel, action, seconds, value, key, enabled, mode } = canonicalInput;
       const valid = channel === "focus"
         ? (action === "status" || action === "pause" || action === "resume" || action === "stop" ||
-          (action === "adjust" && Number.isSafeInteger(seconds) && Number(seconds) !== 0)) && value === undefined && key === undefined
+          (action === "adjust" && Number.isSafeInteger(seconds) && Number(seconds) !== 0)) && value === undefined && key === undefined && enabled === undefined && mode === undefined
         : channel === "music"
           ? (action === "status" || action === "play" || action === "pause" || action === "next" || action === "previous" ||
             (action === "volume" && Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 100) ||
-            (action === "volumeAdjust" && Number.isSafeInteger(value) && Number(value) !== 0 && Math.abs(Number(value)) <= 100)) && seconds === undefined && key === undefined
+            (action === "volumeAdjust" && Number.isSafeInteger(value) && Number(value) !== 0 && Math.abs(Number(value)) <= 100) ||
+            (action === "seek" && Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 86400) ||
+            (action === "shuffle" && typeof enabled === "boolean") ||
+            (action === "repeat" && ["off", "one", "all"].includes(String(mode)))) && seconds === undefined && key === undefined &&
+              (action === "shuffle" || enabled === undefined) && (action === "repeat" || mode === undefined)
           : channel === "ambience" && (action === "status" || ((action === "ambience_on" || action === "ambience_off") &&
-            ["rain", "fire", "wind", "ocean"].includes(String(key)))) && seconds === undefined && value === undefined;
+            ["rain", "fire", "wind", "ocean"].includes(String(key)))) && seconds === undefined && value === undefined && enabled === undefined && mode === undefined;
       if (!valid) return { valid: false, error: `Step ${index + 1}: device control arguments do not match the selected channel.` };
     }
     if (capability.id === "focus.break-reminder" && !record.steps.slice(0, index).some(candidate =>

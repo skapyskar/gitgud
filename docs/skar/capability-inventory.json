@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "Source and integration review updated 2026-12-10 for unified Focus/audio device control and opt-in Android cached morning briefings; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
+  "generatedFrom": "Source and integration review updated 2026-12-10 for shared provider/routine music seek, shuffle, repeat and opt-in Android cached morning briefings; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
   "status": "partial-inventory",
   "workflowRuntime": {
     "status": "partial",
@@ -28,7 +28,7 @@
       "reliable multi-turn refinement is provider-dependent and has no dedicated held-out regression set",
       "device actions remain a bounded typed allowlist; they are shared with supported one-off provider workflows, not arbitrary application capabilities",
       "selective undo",
-      "provider music track selection/seek/shuffle/repeat and remaining audio/schedule/settings actions",
+      "provider music track selection and remaining audio/schedule/settings actions",
       "proactive rule event triggers"
     ]
   },
@@ -674,8 +674,8 @@
       "status": "partial",
       "limitations": [
         "offline local music play/pause, exact track selection, next/previous, absolute and relative volume/seek, status, shuffle/repeat; named ambience on/off/status",
-        "provider/routine shared device subset: music play/pause/next/previous/status/volume; ambience on/off/status; Focus start/control/status/adjust",
-        "track selection, seek, shuffle and repeat are not yet provider/routine-callable; Android ambience is not supported by the native MediaSession adapter",
+        "provider/routine shared device subset: music play/pause/next/previous/status/volume/seek/shuffle/repeat; ambience on/off/status; Focus start/control/status/adjust",
+        "exact track selection remains unavailable in provider/routine plans; Android ambience is not supported by the native MediaSession adapter",
         "shuffle selects random next tracks without a persisted shuffled queue/history",
         "actual playback state must be read from the mounted platform adapter; local browser UI commands were exercised in headless Chromium, but provider-to-browser execution and cross-device playback state are not verified"
       ]
@@ -2350,7 +2350,7 @@
         "operations": [
           "native music playback control and state"
         ],
-        "assistantCoverage": "Offline local music controls plus bounded one-off provider and saved-routine claimed-device controls (play/pause/next/previous/status/volume); Android state comes from MediaSession snapshots. Ambience remains a separate web audio engine; physical Android verification is outstanding.",
+        "assistantCoverage": "Offline local music controls plus bounded one-off provider and saved-routine claimed-device controls (play/pause/next/previous/status/volume/seek/shuffle/repeat); Android state comes from MediaSession snapshots. Ambience remains a separate web audio engine; physical Android verification is outstanding.",
         "status": "partial",
         "platform": "Android"
       },
@@ -2404,7 +2404,7 @@
         "capability": "General audio controls (track, ambience, volume and playback state) as typed device capabilities",
         "status": "partial-shared-subset; browser synthetic-plan acceptance passed for music; Android ambience and hardware pending",
         "priorityReason": "Common hands-free use; shared contract covers music playback/status/volume and supported ambience toggles/status while platform adapters remain distinct.",
-        "validation": "Music play/pause/next/previous/status/volume and supported ambience state/toggle share bounded contracts where exposed. The browser acceptance verifies actual Web Audio music state plus durable receipt; provider/routine track selection, seek, shuffle/repeat, Android ambience and physical Android remain unverified."
+        "validation": "Music play/pause/next/previous/status/volume/seek/shuffle/repeat and supported ambience state/toggle share bounded contracts where exposed. Focused tests cover action schemas, server semantic validation, client adapter mapping and state-matched receipts. The browser acceptance verifies actual Web Audio music state plus durable receipt for its original actions; provider/routine exact track selection, Android ambience and physical Android remain unverified."
       },
       {
         "rank": 5,

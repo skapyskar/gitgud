@@ -1,5 +1,12 @@
 # Skar 2.0 project handover
 
+## Accelerated implementation — shared provider/routine music controls — 2026-12-10
+
+- Extended the existing `audio.music.control` contract to expose absolute seek, shuffle and repeat through the claimed device-action path already shared by one-off provider workflows and saved routines. The same mounted browser/Android player adapters are called; no player or executor was added.
+- Input validation is channel-specific and rejects extra fields. Seek is bounded to 0–86,400 seconds; shuffle requires a boolean; repeat accepts `off`, `one`, or `all`. Positive receipts must match the observed post-action position or mode. Existing playback controls are unchanged.
+- Focused tests passed 41/41 across routine schema/receipt checks, claimed routine device-client mapping, local audio commands, and typed-workflow validation. These exercise mocked mounted-player state; they are not browser workflow E2E or Android hardware evidence. Full regression/lint/typecheck are deferred to the final milestone closure.
+- Exact provider/routine track selection, Android ambience, acoustic barge-in, physical Android verification and remaining non-audio capability gaps stay open. The matrix and inventory were updated; no remote or production operations occurred.
+
 ## Accelerated remaining implementation closure — 2026-12-10
 
 - Local checkpoints created in this continuation: `dfd175b` offline intent handling; `3b894b4` scoped Fam analytics; `d0fd6a2` voice transcript finalization; `7015a28` offline next-task guidance; `c1ec844` proactive/efficiency boundaries; `5a75b65` capability matrix and inventory reconciliation; `82828a8` opt-in cached morning briefing; `c42144d` offline task-title clarification; `186ed40` local-timezone deadline correction. No remote operations were performed.

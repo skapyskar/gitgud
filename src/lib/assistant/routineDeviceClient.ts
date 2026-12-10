@@ -120,6 +120,9 @@ async function executeDeviceAction(userId: string, action: NonNullable<ReturnTyp
             : { kind: "ambience", key: action.input.key as "rain" | "fire" | "wind" | "ocean", enabled: operation === "ambience_on" }
           : operation === "status" ? { kind: "music", action: "status" }
             : operation === "volume" || operation === "volumeAdjust" ? { kind: "music", action: operation, value: Number(action.input.value) }
+              : operation === "seek" ? { kind: "music", action: "seek", value: Number(action.input.value) }
+                : operation === "shuffle" ? { kind: "music", action: "shuffle", enabled: Boolean(action.input.enabled) }
+                  : operation === "repeat" ? { kind: "music", action: "repeat", mode: action.input.mode as "off" | "one" | "all" }
               : { kind: "music", action: operation as "play" | "pause" | "next" | "previous" };
         const result = await dispatchAudioCommandVerified(command);
         success = result.success; message = result.message; state = result.state;

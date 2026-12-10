@@ -1,5 +1,6 @@
 import type { ToolSchema } from "./tools";
 import type { AssistantContextDomain } from "./contextPolicy";
+import { isValidRoutineAudioInput } from "./routineDeviceAction";
 
 export type CapabilityRisk = "read" | "low" | "significant" | "destructive";
 export type CapabilityPolicy = "read" | "direct" | "preview" | "approval";
@@ -224,6 +225,9 @@ function validateValue(schema: Record<string, unknown>, value: unknown, path: st
 export function validateCapabilityInput(capability: AssistantCapability | undefined, input: unknown): { valid: true } | { valid: false; error: string } {
   if (!capability) return { valid: false, error: "Unknown assistant capability" };
   const error = validateValue(capability.tool.parameters as unknown as Record<string, unknown>, input, "arguments");
+  if (!error && capability.id === "audio.music.control" && !isValidRoutineAudioInput(input)) {
+    return { valid: false, error: "device control arguments do not match the selected channel" };
+  }
   return error ? { valid: false, error } : { valid: true };
 }
 

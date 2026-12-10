@@ -18,6 +18,37 @@ export type RoutineDeviceReceipt = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Shared semantic validation used before either server planning or device handoff. */
+export function isValidRoutineAudioInput(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const input = value as Record<string, unknown>;
+  const legacy = input.channel === undefined && ["play", "pause", "next", "previous"].includes(String(input.action));
+  const channel = input.channel ?? (legacy ? "music" : undefined);
+  const operation = input.action;
+  const hasOnly = (keys: string[]) => Object.keys(input).every(key => keys.includes(key));
+  if (channel === "focus") {
+    if (!hasOnly(operation === "adjust" ? ["channel", "action", "seconds"] : ["channel", "action"])) return false;
+    const shape = operation === "adjust"
+      ? Number.isSafeInteger(input.seconds) && Number(input.seconds) !== 0 && Math.abs(Number(input.seconds)) <= 10800
+      : ["status", "pause", "resume", "stop"].includes(String(operation));
+    return shape;
+  }
+  if (channel === "music") {
+    const baseKeys = legacy ? ["action"] : ["channel", "action"];
+    if (["status", "play", "pause", "next", "previous"].includes(String(operation))) return hasOnly(baseKeys);
+    if (operation === "volume") return hasOnly([...baseKeys, "value"]) && Number.isSafeInteger(input.value) && Number(input.value) >= 0 && Number(input.value) <= 100;
+    if (operation === "volumeAdjust") return hasOnly([...baseKeys, "value"]) && Number.isSafeInteger(input.value) && Number(input.value) !== 0 && Math.abs(Number(input.value)) <= 100;
+    if (operation === "seek") return hasOnly([...baseKeys, "value"]) && Number.isSafeInteger(input.value) && Number(input.value) >= 0 && Number(input.value) <= 86400;
+    if (operation === "shuffle") return hasOnly([...baseKeys, "enabled"]) && typeof input.enabled === "boolean";
+    if (operation === "repeat") return hasOnly([...baseKeys, "mode"]) && ["off", "one", "all"].includes(String(input.mode));
+    return false;
+  }
+  if (channel === "ambience") return operation === "status" ? hasOnly(["channel", "action"]) :
+    (operation === "ambience_on" || operation === "ambience_off") && hasOnly(["channel", "action", "key"]) &&
+      ["rain", "fire", "wind", "ocean"].includes(String(input.key));
+  return false;
+}
+
 export function parseRoutineDeviceAction(value: unknown): RoutineDeviceAction | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const action = value as Record<string, unknown>;
@@ -28,24 +59,13 @@ export function parseRoutineDeviceAction(value: unknown): RoutineDeviceAction | 
       !action.input || typeof action.input !== "object" || Array.isArray(action.input)) return null;
   const input = action.input as Record<string, unknown>;
   if (action.capabilityId === "focus.start") {
-    if (!Number.isSafeInteger(Number(input.minutes)) || Number(input.minutes) < 1 || Number(input.minutes) > 180 ||
+    if (Object.keys(input).some(key => !["minutes", "taskSelection", "taskId", "taskTitle"].includes(key)) ||
+        !Number.isSafeInteger(Number(input.minutes)) || Number(input.minutes) < 1 || Number(input.minutes) > 180 ||
         (input.taskSelection !== "none" && input.taskSelection !== "highest_priority") ||
         (input.taskSelection === "highest_priority" && (typeof input.taskId !== "string" || !input.taskId || typeof input.taskTitle !== "string" || !input.taskTitle)) ||
         (input.taskId !== undefined && (typeof input.taskId !== "string" || !input.taskId || typeof input.taskTitle !== "string" || !input.taskTitle))) return null;
   } else if (action.capabilityId === "audio.music.control") {
-    const legacyMusicAction = input.channel === undefined && ["play", "pause", "next", "previous"].includes(String(input.action));
-    const { channel: rawChannel, action: operation, seconds, value, key } = input;
-    const channel = rawChannel ?? (legacyMusicAction ? "music" : undefined);
-    const valid = channel === "focus"
-      ? (operation === "status" || operation === "pause" || operation === "resume" || operation === "stop" ||
-        (operation === "adjust" && Number.isSafeInteger(seconds) && Number(seconds) !== 0 && Math.abs(Number(seconds)) <= 10800)) && value === undefined && key === undefined
-      : channel === "music"
-        ? (operation === "status" || operation === "play" || operation === "pause" || operation === "next" || operation === "previous" ||
-          (operation === "volume" && Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 100) ||
-          (operation === "volumeAdjust" && Number.isSafeInteger(value) && Number(value) !== 0 && Math.abs(Number(value)) <= 100)) && seconds === undefined && key === undefined
-        : channel === "ambience" && (operation === "status" || ((operation === "ambience_on" || operation === "ambience_off") &&
-          ["rain", "fire", "wind", "ocean"].includes(String(key)))) && seconds === undefined && value === undefined;
-    if (!valid) return null;
+    if (!isValidRoutineAudioInput(input)) return null;
   } else if (Object.keys(input).length !== 0) return null;
   const canonicalInput = action.capabilityId === "audio.music.control" && input.channel === undefined
     ? { ...input, channel: "music" } : input;
@@ -106,5 +126,8 @@ export function validRoutineDeviceReceiptForAction(action: RoutineDeviceAction, 
   if (operation === "play" || operation === "next" || operation === "previous") return state.playing === true && typeof state.asset === "string" && state.asset.length > 0;
   if (operation === "volume") return number(state.volume) && state.volume === value;
   if (operation === "volumeAdjust") return number(state.volume) && Number(state.volume) >= 0 && Number(state.volume) <= 100;
+  if (operation === "seek") return number(state.currentTime) && Math.abs(Number(state.currentTime) - Number(value)) <= 1;
+  if (operation === "shuffle") return state.shuffle === action.input.enabled;
+  if (operation === "repeat") return state.repeatMode === action.input.mode;
   return false;
 }
