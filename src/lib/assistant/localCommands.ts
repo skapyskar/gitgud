@@ -97,11 +97,12 @@ function hasNegationOrException(value: string) {
 }
 
 function parseCoordinatedTaskCreation(value: string): Array<Extract<LocalCommand, { kind: "create" }>> | null {
-  const match = value.match(/^(?:add|create|make|new)\s+(two|three|four|2|3|4)\s+(?:new\s+)?(?:tasks?|quests?)\s*(?:(?:called|named)\s+|[:,]\s*)?(.+?)(?:\s+(?:to|in|into)\s+(?:my\s+)?(backlog|brain dump|today|tomorrow))?$/i);
+  const match = value.match(/^(?:add|create|make|new)\s+(two|three|four|2|3|4)\s+(?:new\s+)?(?:tasks?|quests?)\s*(?:(?:called|named)\s+|[:,]\s*)?(.+?)(?:\s+(?:to|in|into|for)\s+(?:my\s+)?(backlog|brain dump|today|tomorrow))?$/i);
   if (!match) return null;
   const count = Number(({ two: 2, three: 3, four: 4 } as Record<string, number>)[match[1].toLowerCase()] ?? match[1]);
   const titles = match[2].split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).map(unquote).filter(Boolean);
   if (titles.length !== count || titles.some(title => title.length > 200 || /^(?:and|or|then|not)$/i.test(title))) return null;
+  if (titles.some(title => /\b(?:to|in|into|for)\s+(?:my\s+)?(?:backlog|brain dump|today|tomorrow)\b/i.test(title))) return null;
   const destination = match[3]?.toLowerCase();
   const list = destination === "backlog" || destination === "brain dump" ? "backlog" : destination === "tomorrow" ? "tomorrow" : "today";
   return titles.map(title => ({ kind: "create", title, list }));

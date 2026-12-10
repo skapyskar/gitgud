@@ -82,6 +82,11 @@ test("offline interpretation preserves clause-level intent, entities, constraint
     { kind: "create", title: "Read chapter 8", list: "today" },
     { kind: "create", title: "Review notes", list: "today" },
   ] });
+  assert.deepEqual(parseLocalCommand("add two tasks called Read chapter 8 and Review notes for my backlog"), { kind: "compound", actions: [
+    { kind: "create", title: "Read chapter 8", list: "backlog" },
+    { kind: "create", title: "Review notes", list: "backlog" },
+  ] });
+  assert.equal(parseLocalCommand("create two tasks: revise OS for today and learn Docker for my backlog"), null);
   const negated = interpretLocalRequest("add Read chapter 8 to my backlog and do not create Review notes");
   assert.equal(negated.intent, "unresolved");
   assert.deepEqual(negated.actions, []);

@@ -361,7 +361,7 @@ test("machine-readable inventory stays in sync with registry IDs and policies", 
   assert.ok(inventory.knownUncoveredDomains.length > 0);
   assert.equal(inventory.proactiveRuleRuntime.status, "partial");
   assert.ok(inventory.proactiveRuleRuntime.implemented.includes("focus-start and focus-end events"));
-  assert.ok(inventory.proactiveRuleRuntime.notImplemented.some(value => value.includes("task due/overdue")));
+  assert.ok(inventory.proactiveRuleRuntime.notImplemented.some(value => value.includes("class-ending")));
   const sensitiveActions = inventory.localCapabilities.find(capability => capability.id === "assistant.sensitive-actions.refuse");
   assert.equal(sensitiveActions.policy, "deny-before-provider");
   assert.equal(sensitiveActions.status, "partial");
