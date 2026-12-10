@@ -12,6 +12,7 @@ import { levelProgress, rankForLevel } from "@/lib/gamification";
 import {
   completeTaskForUser,
   createTaskForUser,
+  setHabitOccurrenceSkippedForUser,
   withTaskTransaction,
   type CreateTaskInput,
   type UpdateTaskInput,
@@ -236,6 +237,16 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
     },
   },
   {
+    name: "set_habit_occurrence",
+    description: "Skip or restore exactly one occurrence of a WEEKLY habit. Search for the exact habit first and use its current taskId and version. scheduledDate must be the explicit YYYY-MM-DD occurrence date. skipped=true skips only that date; skipped=false restores that date. Never change the recurring habit template.",
+    parameters: { type: "object", required: ["taskId", "expectedVersion", "scheduledDate", "skipped"], properties: {
+      taskId: { type: "string", minLength: 1, maxLength: 100 },
+      expectedVersion: { type: "integer", minimum: 1 },
+      scheduledDate: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+      skipped: { type: "boolean" },
+    } },
+  },
+  {
     name: "plan_schedule",
     description: "Preview a deterministic, non-overlapping schedule plan for remaining incomplete tasks across the requested number of upcoming days (1 to 14). Uses daily availability windows and existing daily and recurring commitments. Does not change tasks.",
     parameters: { type: "object", properties: { days: { type: "integer", minimum: 1, maximum: 14, description: "Number of upcoming days to plan; defaults to 1." } } },
@@ -346,7 +357,7 @@ async function executeLoggedMutation<T>(
   userId: string,
   toolName: string,
   args: Record<string, unknown>,
-  operation: (tx: Prisma.TransactionClient) => Promise<{ result: T; undoJson: Record<string, unknown> }>,
+  operation: (tx: Prisma.TransactionClient) => Promise<{ result: T; undoJson: Record<string, unknown> | null }>,
   operationId?: string,
   requestId?: string,
   workflowId?: string,
@@ -359,7 +370,7 @@ async function executeLoggedMutation<T>(
         if (existing.toolName !== toolName || existing.operationFingerprint !== fingerprint) {
           throw new Error("Assistant operation ID was reused with different arguments");
         }
-        return { result: existing.resultJson as T, undoJson: existing.undoJson as Record<string, unknown>, logId: existing.id };
+        return { result: existing.resultJson as T, undoJson: existing.undoJson as Record<string, unknown> | null, logId: existing.id };
       }
     }
     if (workflowId) {
@@ -383,7 +394,7 @@ async function executeLoggedMutation<T>(
       toolName,
       argsJson: JSON.parse(JSON.stringify(args)),
       resultJson: JSON.parse(JSON.stringify(outcome.result ?? {})),
-      undoJson: JSON.parse(JSON.stringify(outcome.undoJson)),
+      undoJson: outcome.undoJson === null ? Prisma.DbNull : JSON.parse(JSON.stringify(outcome.undoJson)),
     } });
     return { ...outcome, logId: log.id };
   });
@@ -505,7 +516,7 @@ export async function executeAssistantTool(
         take: query.take, skip: query.skip,
         select: { id: true, title: true, description: true, venue: true, tier: true, category: true, type: true,
           scheduledDate: true, plannedStartTime: true, plannedEndTime: true, deadline: true,
-          completedAt: true, allocatedDuration: true, repeatDays: true, frequency: true, completedFrequency: true, isCompleted: true },
+          completedAt: true, allocatedDuration: true, repeatDays: true, frequency: true, completedFrequency: true, isCompleted: true, version: true },
       });
       const tasks = matches.slice(0, query.take - 1).map(task => ({
         ...task,
@@ -665,6 +676,35 @@ export async function executeAssistantTool(
       }
       result = await proposeChanges(userId, [{ kind: "undo_progress", taskId: args.taskId, count: Number(args.count ?? 1) }], undefined, undefined,
         { operationId, requestId, workflowId, toolName, arguments: args });
+      break;
+    }
+
+    case "set_habit_occurrence": {
+      const taskId = typeof args.taskId === "string" ? args.taskId : "";
+      const expectedVersion = Number(args.expectedVersion);
+      const scheduledDate = typeof args.scheduledDate === "string" ? args.scheduledDate : "";
+      const match = scheduledDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!taskId || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 || !match || typeof args.skipped !== "boolean") {
+        return { ok: false, result: { error: "Choose an exact habit, current version, calendar date, and skip or restore action." } };
+      }
+      const [, year, month, day] = match;
+      const occurrenceDate = new Date(Number(year), Number(month) - 1, Number(day));
+      if (occurrenceDate.getFullYear() !== Number(year) || occurrenceDate.getMonth() !== Number(month) - 1 || occurrenceDate.getDate() !== Number(day)) {
+        return { ok: false, result: { error: "The occurrence date is not a valid calendar date." } };
+      }
+      if (!scene.contextDomains?.includes("tasks")) return { ok: false, result: { error: "Habit changes are unavailable for this request context." } };
+      if (signal?.aborted) return { ok: false, result: { error: "Request cancelled before the habit occurrence changed." } };
+      const stableInstanceId = `local_${assistantOperationFingerprint(toolName, args).slice(0, 32)}`;
+      const changed = await executeLoggedMutation(userId, toolName, args, async tx => {
+        const outcome = await setHabitOccurrenceSkippedForUser(userId, taskId, args.skipped as boolean,
+          stableInstanceId, expectedVersion, occurrenceDate, tx);
+        return { result: { success: outcome.success, alreadyApplied: outcome.alreadyApplied,
+          task: { id: outcome.task.id, title: outcome.task.title, scheduledDate: outcome.task.scheduledDate,
+            isSkipped: outcome.task.isSkipped, version: outcome.task.version } }, undoJson: null };
+      }, operationId, requestId, workflowId);
+      if ("cancelled" in changed && changed.cancelled) return { ok: false, result: changed.result };
+      logId = changed.logId;
+      result = changed.result;
       break;
     }
 

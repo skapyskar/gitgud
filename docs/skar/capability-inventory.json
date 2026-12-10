@@ -229,6 +229,24 @@
       ]
     },
     {
+      "id": "tasks.habit.occurrence.set",
+      "tool": "set_habit_occurrence",
+      "domain": "habits",
+      "mode": "online",
+      "risk": "low",
+      "policy": "direct",
+      "status": "implemented",
+      "limitations": [
+        "requires an exact WEEKLY habit task ID, current version and explicit YYYY-MM-DD occurrence date",
+        "only skips or restores one scheduled occurrence within the existing 90-day domain limit",
+        "the recurring template is unchanged; generic undo is not supported, so restoration is an explicit inverse action",
+        "database/browser execution and calendar behavior under non-host account timezones remain unverified"
+      ],
+      "requiredContextDomains": [
+        "tasks"
+      ]
+    },
+    {
       "id": "schedule.timetable.preview",
       "tool": "preview_timetable",
       "domain": "schedule",

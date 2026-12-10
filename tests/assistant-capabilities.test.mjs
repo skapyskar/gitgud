@@ -75,6 +75,34 @@ test("reminder inspection is read-only, schedule-scoped and has no caller-suppli
   assert.match(validateCapabilityInput(registered, { userId: "other" }).error, /not allowed/);
 });
 
+test("habit occurrence capability is date-specific, version-checked, account-scoped and explicitly restorable", () => {
+  const capability = ASSISTANT_CAPABILITY_METADATA.set_habit_occurrence;
+  const [registered] = registerAssistantCapabilities([{ name: "set_habit_occurrence", description: "Skip or restore one occurrence", parameters: {
+    type: "object", required: ["taskId", "expectedVersion", "scheduledDate", "skipped"], properties: {
+      taskId: { type: "string", minLength: 1, maxLength: 100 },
+      expectedVersion: { type: "integer", minimum: 1 },
+      scheduledDate: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+      skipped: { type: "boolean" },
+    },
+  } }]);
+  assert.equal(capability.id, "tasks.habit.occurrence.set");
+  assert.equal(capability.policy, "direct");
+  assert.equal(capability.reversible, false, "restore is an explicit inverse; generic undo does not claim support");
+  assert.deepEqual(capability.contextDomains, ["tasks"]);
+  assert.deepEqual(validateCapabilityInput(registered, {
+    taskId: "habit-1", expectedVersion: 3, scheduledDate: "2026-12-11", skipped: true,
+  }), { valid: true });
+  assert.match(validateCapabilityInput(registered, {
+    taskId: "habit-1", expectedVersion: 3, scheduledDate: "tomorrow", skipped: true,
+  }).error, /invalid format/);
+  assert.match(validateCapabilityInput(registered, {
+    taskId: "habit-1", expectedVersion: 3, scheduledDate: "2026-12-11", skipped: "no",
+  }).error, /must be a boolean/);
+  assert.match(validateCapabilityInput(registered, {
+    taskId: "habit-1", expectedVersion: 3, scheduledDate: "2026-12-11", skipped: true, userId: "other",
+  }).error, /not allowed/);
+});
+
 test("unregistered or duplicate tools fail registry construction", () => {
   const tool = { name: "create_task", description: "Create task", parameters: { type: "object", properties: {} } };
   assert.throws(() => registerAssistantCapabilities([{ ...tool, name: "new_unknown_tool" }]), /no policy metadata/);

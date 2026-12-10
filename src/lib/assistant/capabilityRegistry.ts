@@ -24,11 +24,16 @@ export interface AssistantCapability {
 
 const CAPABILITY_EXECUTION_CONTRACTS: Record<string, Pick<AssistantCapability, "outputSchema" | "recovery">> = {
   "tasks.search": { recovery: "none", outputSchema: { type: "object", properties: {
-    tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, title: { type: "string" } } } },
+    tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, version: { type: "integer" } } } },
     hasMore: { type: "boolean" }, nextOffset: { type: "integer" },
   } } },
   "tasks.create": { recovery: "compensate", outputSchema: { type: "object", properties: {
     id: { type: "string" }, title: { type: "string" },
+  } } },
+  "tasks.habit.occurrence.set": { recovery: "idempotent", outputSchema: { type: "object", properties: {
+    success: { type: "boolean" }, alreadyApplied: { type: "boolean" }, task: { type: "object", properties: {
+      id: { type: "string" }, title: { type: "string" }, isSkipped: { type: "boolean" }, version: { type: "integer" },
+    } },
   } } },
   "tasks.update": { recovery: "receipt-reconcile", outputSchema: { type: "object", properties: {
     requiresConfirmation: { type: "boolean" }, approvalId: { type: "string" },
@@ -119,6 +124,7 @@ export const ASSISTANT_CAPABILITY_METADATA: Record<string, Omit<AssistantCapabil
   delete_task: { id: "tasks.delete", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "destructive", policy: "approval", reversible: false },
   complete_task: { id: "tasks.complete", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "significant", policy: "direct", reversible: true },
   uncomplete_task: { id: "tasks.progress.undo", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "significant", policy: "approval", reversible: true },
+  set_habit_occurrence: { id: "tasks.habit.occurrence.set", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["tasks"], risk: "low", policy: "direct", reversible: false },
   plan_schedule: { id: "schedule.plan.preview", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["schedule"], risk: "read", policy: "preview", reversible: false },
   apply_schedule_plan: { id: "schedule.plan.apply", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["schedule"], risk: "significant", policy: "approval", reversible: true },
   get_fam_info: { id: "fam.memberships.read", version: 1, target: "server", offline: "unavailable", requiredPermissions: [], contextDomains: ["fam"], risk: "read", policy: "read", reversible: false },

@@ -1,5 +1,12 @@
 # Skar 2.0 project handover
 
+## Accelerated implementation — habit occurrence lifecycle — 2026-12-10
+
+- Exposed `set_habit_occurrence` through the existing provider tool registry. The request requires a task-scoped conversation, exact weekly-habit task ID, current template version, explicit calendar date and skip/restore boolean. The executor reuses `setHabitOccurrenceSkippedForUser` inside the account-scoped task transaction and records a request/idempotency receipt.
+- `search_tasks` now returns the task version needed for safe follow-up edits. Occurrence changes explicitly store database NULL for generic undo because the existing undo dispatcher cannot compensate this operation; restore is a separate explicit inverse and never edits the recurring template.
+- Updated the existing capability inventory and matrix. Focused capability checks pass 24/24; focused ESLint and `tsc --noEmit` pass. Existing task-service integration tests already cover skip/restore/XP/version semantics but were not rerun against a disposable database for this provider surface. No browser/provider or physical-device acceptance was run.
+- Residual concern: the task service uses the application host's local calendar day boundary. The assistant tool requires an explicit `YYYY-MM-DD` but non-host account timezone behavior is not yet verified. Do not claim account-timezone correctness until that contract is normalized and tested.
+
 ## Accelerated implementation — shared provider/routine music controls — 2026-12-10
 
 - Extended the existing `audio.music.control` contract to expose absolute seek, shuffle and repeat through the claimed device-action path already shared by one-off provider workflows and saved routines. The same mounted browser/Android player adapters are called; no player or executor was added.
