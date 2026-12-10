@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "Source and integration review updated 2026-12-10 for shared music workflow search/selection, task-linked Focus schedule suggestions, corrected local-date overdue briefings, provider habit occurrence updates, reminder read/create, Fam analytics, and opt-in Android cached morning briefings; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
+  "generatedFrom": "Source and integration review updated 2026-12-10 for local deadline/overdue notifications, bounded event-driven suggestions, soft schedule preferences and structured offline interpretation; see CAPABILITY_MATRIX.md and REMAINING_FUNCTIONAL_COMPLETION.md.",
   "status": "partial-inventory",
   "workflowRuntime": {
     "status": "partial",
@@ -29,7 +29,7 @@
       "device actions remain a bounded typed allowlist; they are shared with supported one-off provider workflows, not arbitrary application capabilities",
       "selective undo",
       "remaining audio/schedule/settings actions; exact provider music selection is now supported",
-      "proactive rule event triggers"
+      "additional proactive rule event triggers beyond deadline alerts and bounded Focus/sync suggestions"
     ]
   },
   "proactiveRuleRuntime": {
@@ -42,15 +42,18 @@
       "event deduplication and serialized frequency-cap evaluation",
       "Android device schedule reconciliation and local notification receipt states",
       "exact-name spoken/chat list and disable commands plus bounded creation phrases",
-      "optional DAY_START {TODAY_BRIEFING} template token renders a bounded deterministic summary from the account-matched cached task projection when Android schedules each notification occurrence; it reports overdue work, today's tasks/habits, the next item and an optional task-linked Focus duration"
+      "optional DAY_START {TODAY_BRIEFING} template token renders a bounded deterministic summary from the account-matched cached task projection when Android schedules each notification occurrence; it reports overdue work, today's tasks/habits, the next item and an optional task-linked Focus duration",
+      "opt-in per-task deadline and overdue local notification reconciliation on task snapshot sync, startup/resume, setting changes and permission checks",
+      "separately opt-in bounded contextual suggestions after Focus completion or successful task snapshot sync; cached state, quiet hours, deduplication and daily cap; advisory only"
     ],
     "notImplemented": [
-      "task due/overdue, class ending, free interval, missed habit, exam, overload and sync-conflict triggers",
-      "server-side or web push delivery",
-      "delivery confirmation independent of Android OS visibility",
-      "reboot/timezone/permission-change recovery proven on physical devices",
+      "class/exam/overload and broad contextual event triggers",
+      "web background push",
+      "OS delivery, reboot and permission-change recovery not proven on physical devices",
+      "class-ending, missed-habit, exam, overload and sync-conflict event triggers",
+      "server-side or web background push delivery",
       "general conversational rule editing and condition builder",
-      "per-task deadline-triggered notifications, event-driven free-interval/dynamic Focus assistance, and app-closed web push"
+      "OS delivery and reboot/permission-change recovery are not proven on physical devices"
     ]
   },
   "capabilities": [
@@ -777,6 +780,45 @@
         "browser timer state is page/app-local and has no background notification promise; Android notification behavior is permission/OS dependent",
         "provider action receipts require device connectivity; simulated receipts do not establish hardware behavior"
       ]
+    },
+    {
+      "id": "assistant.task-deadline.notifications.local",
+      "mode": "local-android-notifications",
+      "risk": "notification",
+      "policy": "explicit-opt-in-and-device-permission",
+      "status": "implemented-device-reconciliation; delivery-unverified",
+      "limitations": [
+        "configurable lead times and one overdue alert use account-local date/time semantics and quiet hours",
+        "stable IDs reconcile task completion, deletion, rescheduling, account changes and successful snapshot sync; a local delivered-ID manifest prevents replay after dismissal",
+        "reconciliation runs at startup/resume and permission is checked without repeatedly prompting; explicit setting enable is the permission request point",
+        "no OS delivery, reboot recovery, or physical-device behavior is claimed"
+      ]
+    },
+    {
+      "id": "assistant.contextual.suggestions.local",
+      "mode": "event-driven-local-notifications",
+      "risk": "advisory-read-only",
+      "policy": "explicit-opt-in-quiet-hours-dedupe-daily-cap",
+      "status": "implemented-bounded; delivery-unverified",
+      "limitations": [
+        "triggered only by Focus completion and successful task snapshot sync; no continuous provider polling",
+        "uses cached overdue tasks, near commitments and available-gap state; maximum three suggestions per local day with deduplication",
+        "suggestions never mutate task or timer state and cached state can be stale",
+        "notification delivery and physical-device behavior are unverified"
+      ]
+    },
+    {
+      "id": "assistant.interpretation.structured.offline",
+      "mode": "deterministic-local-intent-clauses",
+      "risk": "local-read-or-bounded-write",
+      "policy": "complete-understanding-and-exact-targets-required",
+      "status": "implemented-bounded-grammar",
+      "limitations": [
+        "actual chat routing consumes clause-level intent, action, entity, explicit constraints and unresolved state",
+        "supports bounded task/habit creation and exact-target rename/priority compounds through existing local executor/outbox",
+        "negated, ambiguous, unsupported, conflicting and partially understood mutation compounds fail closed with no queued writes",
+        "lexical English patterns only; not general semantic inference or a local language model"
+      ]
     }
   ],
   "knownUncoveredDomains": [
@@ -784,7 +826,7 @@
     "Fam membership and role management",
     "desktop voice control and complete cross-platform playback parity",
     "wallpaper upload and non-theme application settings control",
-    "event-driven triggers for task due/overdue, class ending, free intervals, missed habits, exams, overload and sync conflicts",
+    "additional event triggers for class ending, missed habits, exams, overload and sync conflicts; deadline and Focus/sync suggestions are bounded and opt-in",
     "server/web push for proactive rules and device-delivery confirmation",
     "episodic/procedural memory and cross-device action-state recovery",
     "local/native workflow receipts, universal retry handling, and workflow cancellation",
@@ -792,7 +834,7 @@
     "physical-device OCR accuracy and full document import/approval/undo end-to-end verification"
   ],
   "applicationAudit": {
-    "reviewedAt": "2026-12-08",
+    "reviewedAt": "2026-12-10",
     "baseline": "6888220 on dev/skar-2.0-checkpoints",
     "status": "source-reviewed-bounded-coverage-matrix",
     "scope": [
@@ -824,7 +866,9 @@
           "src/lib/services/taskService.ts",
           "src/lib/services/taskMutation.ts",
           "src/lib/offline/syncEngine.ts",
-          "src/lib/assistant/taskSearch.ts"
+          "src/lib/assistant/taskSearch.ts",
+          "src/lib/assistant/localCommands.ts",
+          "src/lib/assistant/schedule.ts"
         ],
         "assistant": [
           "tasks.search",
@@ -835,7 +879,9 @@
           "tasks.progress.undo",
           "schedule.plan.preview",
           "schedule.plan.apply",
-          "tasks.bulk_move.preview"
+          "tasks.bulk_move.preview",
+          "assistant.interpretation.structured.offline",
+          "schedule.plan.preview (explicit soft time-of-day preference)"
         ],
         "status": "partial",
         "target": "server-and-local-device",
@@ -895,18 +941,23 @@
           "src/lib/assistant/reminderPolicy.ts",
           "src/lib/assistant/reminderDevice.ts",
           "src/lib/assistant/rulePolicy.ts",
-          "src/lib/assistant/ruleDevice.ts"
+          "src/lib/assistant/ruleDevice.ts",
+          "src/lib/assistant/taskDeadlineNotifications.ts",
+          "src/lib/assistant/contextualAssistance.ts",
+          "src/lib/assistant/contextualAssistanceDevice.ts"
         ],
         "assistant": [
-          "assistant.reminders.read (new); local Android reminder create/list/cancel; bounded proactive-rule commands"
+          "assistant.reminders.read (new); local Android reminder create/list/cancel; bounded proactive-rule commands",
+          "assistant.task-deadline.notifications.local",
+          "assistant.contextual.suggestions.local"
         ],
         "status": "partial",
         "target": "server-records-and-claimed-native-device",
         "offline": "notification schedule and actions are device-local; server listing requires network",
         "authorization": "Account-scoped server records and device ID receipt; reminder creation requires explicit time and device permission.",
-        "confirmation": "Reminder creation is an explicit action; read is read-only; cancellation is device-local and explicit.",
-        "reversibility": "Records can be cancelled where device receipt exists; cross-device cancellation and OS-delivery proof are missing.",
-        "verification": "Reminder inspection uses synthetic model output through production chat route with disposable DB state; native notification delivery unverified."
+        "confirmation": "Account-scoped server records and device IDs for saved reminders; local deadline alerts and suggestions require explicit device opt-in and notification permission. Suggestions are read-only.",
+        "reversibility": "Stale deadline alert schedules are cancelled on task/account reconciliation; delivered notification state is not a proof of OS presentation. Cross-device cancellation remains unsupported.",
+        "verification": "Deadline builder/reconciliation and contextual-selection tests; Focus completion event producer regression; OS delivery/reboot and physical behavior remain unverified."
       },
       {
         "domain": "routines and workflow approvals",
@@ -3108,9 +3159,61 @@
         "offlineSupport": "Android native; some web fallbacks",
         "authorizationAndConfirmation": "OS permission, assistant role or user gesture as applicable",
         "reversibilityAndRecovery": "operation/platform dependent",
-        "evidence": "Build/source tests; hardware/acoustic/OS outcomes not verified in this batch."
+        "evidence": "Build/source tests; hardware/acoustic/OS outcomes not verified in this batch. Android SpeechRecognizer does not expose app-controlled PCM for AEC; Vosk wake capture is a separate microphone owner. Acoustic barge-in is not implemented pending a single-owner capture design and hardware validation."
+      },
+      {
+        "domain": "reminders",
+        "operation": "Per-task deadline and overdue alerts",
+        "uiEntryPoint": [
+          "AssistantRuleSettings.tsx",
+          "mobile/main.tsx"
+        ],
+        "assistantCoverage": [
+          "assistant.task-deadline.notifications.local"
+        ],
+        "status": "implemented",
+        "target": "local-device",
+        "offlineSupport": "uses active account task snapshot; task mutations reconcile through the offline sync update event",
+        "authorizationAndConfirmation": "explicit local opt-in and Android notification permission",
+        "reversibilityAndRecovery": "stale schedule IDs cancelled on completion/deletion/reschedule/account switch; dismissed IDs are not replayed",
+        "evidence": "Pure schedule/reconciliation tests cover lead times, timezone, quiet hours, dedupe and task lifecycle. OS delivery/reboot/physical behavior unverified."
+      },
+      {
+        "domain": "assistant",
+        "operation": "Contextual Focus and schedule-gap suggestions",
+        "uiEntryPoint": [
+          "AssistantRuleSettings.tsx",
+          "mobile/main.tsx",
+          "Focus.tsx"
+        ],
+        "assistantCoverage": [
+          "assistant.contextual.suggestions.local"
+        ],
+        "status": "implemented",
+        "target": "local-device-advisory",
+        "offlineSupport": "cached task/schedule state; event-triggered and deterministic",
+        "authorizationAndConfirmation": "explicit opt-in; read-only suggestion; quiet hours and daily cap",
+        "reversibilityAndRecovery": "dismiss/cancel notification; no application mutation",
+        "evidence": "Pure tests cover event selection, caps, deduplication and quiet hours. Notification delivery and physical Android effects unverified."
+      },
+      {
+        "domain": "assistant",
+        "operation": "Structured offline intent and clause interpretation",
+        "uiEntryPoint": [
+          "VoiceAssistantDock.tsx"
+        ],
+        "assistantCoverage": [
+          "assistant.interpretation.structured.offline",
+          "existing local task/habit commands"
+        ],
+        "status": "implemented-bounded",
+        "target": "local-account-projection-and-outbox",
+        "offlineSupport": "deterministic local grammar and existing IndexedDB outbox",
+        "authorizationAndConfirmation": "mutations require complete supported clauses and exact unique task targets; unsupported/negated/ambiguous compounds queue nothing",
+        "reversibilityAndRecovery": "existing outbox mutation IDs, expected versions and sync recovery apply",
+        "evidence": "Focused parser/routing/outbox tests; software-level only, no live-model or physical acceptance."
       }
     ],
-    "uiOperationCount": 36
+    "uiOperationCount": 39
   }
 }

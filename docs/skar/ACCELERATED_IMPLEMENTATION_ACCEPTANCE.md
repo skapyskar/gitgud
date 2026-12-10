@@ -13,6 +13,7 @@ This checklist consolidates the remaining manual and integration evidence after 
 
 ## Manual offline and conversational checks
 
+- [ ] Offline, create two named tasks in one request with a shared destination; combine task/habit creation with exact-title rename or priority correction. Verify supported clauses queue together and ambiguous, negated, unsupported or conflicting requests queue nothing. Confirm read-only “not synced” remains supported.
 - [ ] Disconnect the network. Ask several paraphrases of “what is in my backlog?” and “what should I do next?” Confirm the answer labels cached state and does not mutate anything.
 - [ ] Ask about a task by an incomplete or approximate title. Confirm Skar offers versioned candidates and waits for an explicit selection when more than one matches.
 - [ ] Start with two similarly named tasks. Use “that one,” correct the selected task, then issue an unrelated query. Confirm the correction updates the reference and the unrelated query clears it.
@@ -39,10 +40,14 @@ This checklist consolidates the remaining manual and integration evidence after 
 - [ ] Test Focus start, pause, resume, stop and remaining time; test music pause/resume/status and supported volume controls. Compare Skar’s wording with actual timer/player state and receipts.
 - [ ] Tap to interrupt TTS, then separately cancel a pending request. Confirm speech stops and pending execution is cancelled only when the workflow reports it; already committed effects must not be described as undone.
 - [ ] Acoustic barge-in is not implemented. Do not count speech over active TTS as supported acceptance.
+- [ ] Acoustic barge-in requires a single-owner PCM/AEC/VAD capture design and physical echo/self-trigger testing; do not report this capability as passed in software-only checks.
 - [ ] Test speaker and headset routes, screen lock, backgrounding, permission denial/revocation, calls and audio-focus interruption. Record Android version, route, permission state and sanitized logs. Locked/background wake is explicitly limited by platform role and service policy.
 
 ## Proactive and provider checks
 
+- [ ] Enable per-task alerts on an isolated profile; exercise lead-time choices, timed/date-only deadlines across device-local midnight, quiet hours, completion/deletion/rescheduling reconciliation, dismissal followed by reconciliation, permission denial/grant, app resume and account switch. Compare local schedule/cancellation state with task state; OS display is a separate observation.
+- [ ] Enable contextual suggestions; exercise Focus completion, overdue work, a commitment within 30 minutes, a feasible availability gap and no-suggestion cases. Confirm daily cap, quiet hours, deduplication, no task/timer changes and no provider polling.
+- [ ] Preview a daily/weekly plan with deadlines, estimates, priorities, one-off/recurring commitments, breaks, saved availability and an explicit time-of-day preference. Confirm hard conflicts are never scheduled, soft preferences may yield, unscheduled reasons are clear and applying remains a separate approval.
 - [ ] Enable a DAY_START rule and explicitly insert the optional `{TODAY_BRIEFING}` token. Verify the rendered summary uses the active account’s cached tasks, local date, and no model call; compare with server state after sync.
 - [ ] Verify quiet hours, expiry, daily cap and duplicate-event behavior. Confirm rule receipts say “scheduled” rather than claiming Android displayed/delivered the notification.
 - [ ] Test rule reconciliation after account switch and timezone change. Confirm stale schedules are cancelled/replaced only when the app syncs and the device timezone matches the configured rule.
