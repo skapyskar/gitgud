@@ -4,7 +4,7 @@
 
 - Local checkpoints created in this continuation: `dfd175b` offline intent handling; `3b894b4` scoped Fam analytics; `d0fd6a2` voice transcript finalization; `7015a28` offline next-task guidance; `c1ec844` proactive/efficiency boundaries; `5a75b65` capability matrix and inventory reconciliation. No remote operations were performed.
 - Closure checks: full automated test suite passed 258/258; full ESLint completed with zero errors and one pre-existing warning in `tests/workflow-plan.integration.mjs:211`; `tsc --noEmit` passed. The focused offline language/routing tests passed 37/37. The disposable Fam PostgreSQL assertions were added in the earlier capability slice but were not run because no `GITGUD_TEST_DATABASE_URL` was available.
-- Implemented slices do not close every requested phase: offline reasoning remains deterministic and phrase-bounded; Fam analytics is online-only and DB execution evidence is pending; acoustic barge-in and contextual proactive briefings remain unimplemented; recommendation is advisory over cached data. Existing provider limits were source-reviewed, not performance-measured.
+- Implemented slices do not close every requested phase: offline reasoning remains deterministic and phrase-bounded; Fam analytics is online-only and DB execution evidence is pending; acoustic barge-in and task/deadline-triggered proactive actions remain unimplemented; recommendation is advisory over cached data. Existing provider limits were source-reviewed, not performance-measured. A local opt-in cached DAY_START summary is now available when its template token is explicitly inserted; see the dated addendum below.
 - No full physical, Android, live-model, or deployment acceptance was performed in this continuation. Physical acceptance remains deferred by the user. Existing historical browser/device evidence elsewhere in this handover retains its own stated boundaries.
 
 ## Accelerated implementation — phase 2 slice, 2026-12-10
@@ -19,7 +19,14 @@
 - Android recognition can now be explicitly finalized at the selected speech endpoint. If a turn expires after recognition returns, the transcript is preserved for review instead of being discarded. Ordinary commands accept valid non-empty transcripts even when the OS provides no confidence; voice approval still requires a finite `[0,1]` score of at least `0.75`.
 - Wake word plus adjacent command remains on the existing bounded Vosk path. Touch-to-interrupt is retained. Acoustic barge-in is intentionally not implemented: `SpeechRecognizer` does not provide app-controlled PCM for echo cancellation, and running Vosk concurrently would introduce competing mic owners and TTS self-trigger risk. A single-owner AEC/VAD capture path requires separate design and physical validation.
 - Focused voice lifecycle/endpoint/follow-up/speech tests pass (10/10), and focused ESLint plus whitespace checks pass. No physical test, native build or acoustic measurement was performed in this implementation phase.
-- Proactive intelligence, broader application capabilities, optimization, and final full regression/lint/typecheck remain open. Physical acceptance remains deferred.
+- Broader application capabilities, acoustic barge-in, task/deadline proactive triggers, optimization, and final full regression/lint/typecheck remain open. Physical acceptance remains deferred.
+
+## Accelerated implementation — opt-in morning briefing slice — 2026-12-10
+
+- Added an explicit “Include today’s task summary” option to DAY_START notification rules. It inserts `{TODAY_BRIEFING}` into the user's existing message; rules without that token retain their text. Expansion is local and deterministic when Android schedules each occurrence.
+- The summary uses only the cached task projection whose stored profile matches the active account. It counts open tasks scheduled for the occurrence's account-local date, weekly habits due that weekday (excluding a template whose dated occurrence already exists), overdue work and a deterministic first-up item. Output is bounded; no model call or mutation occurs. Successful account snapshot sync dispatches a rule reconciliation event; account changes continue through existing stale-notification cancellation.
+- Focused `tests/assistant-rules.test.mjs`: 8/8 passed, including timezone/date selection, recurrence de-duplication, only-DAY_START expansion, bounded output and future scheduled-occurrence computation. Focused ESLint, `tsc --noEmit`, JSON parse and `git diff --check` passed.
+- This implements a local opt-in notification template, not task/deadline-triggered proactive alerts or dynamic schedule/Focus recommendations. A cached projection may be stale until sync and reconciliation. Android OS delivery and physical-device behavior are unverified. No APK was built or installed.
 
 ## Accelerated remaining implementation — working slice, 2026-12-10
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { TODAY_BRIEFING_TOKEN } from "@/lib/assistant/dailyBriefing";
 
 type RuleEvent = { id: string; state: string; outcome: string | null; occurredAt: string; completedAt: string | null };
 type Rule = { id: string; name: string; triggerType: "DAY_START" | "DAY_END" | "WEEK_REVIEW" | "FOCUS_STARTED" | "FOCUS_ENDED"; notificationTitle: string; notificationBody: string;
@@ -62,6 +63,11 @@ export default function AssistantRuleSettings({ userId }: { userId: string }) {
       expiresAt: draft.expiresAt ? new Date(`${draft.expiresAt}T23:59:59`).toISOString() : null };
   }
 
+  function insertTodayBriefing() {
+    setDraft(value => ({ ...value, notificationBody: value.notificationBody.includes(TODAY_BRIEFING_TOKEN)
+      ? value.notificationBody : `${value.notificationBody.trim()} ${TODAY_BRIEFING_TOKEN}`.trim() }));
+  }
+
   async function save(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setFeedback("");
     try {
@@ -71,7 +77,7 @@ export default function AssistantRuleSettings({ userId }: { userId: string }) {
       }
       if (editing) await request("PUT", { ...editing, definition: definition(), confirmed: true });
       else await request("POST", { definition: definition(), confirmed: true });
-      setEditing(null); setDraft(initialDraft()); await reload(); window.dispatchEvent(new Event("gitgud:assistant-rules-updated")); setFeedback("Rule saved. It only sends the notification text you set here.");
+      setEditing(null); setDraft(initialDraft()); await reload(); window.dispatchEvent(new Event("gitgud:assistant-rules-updated")); setFeedback("Rule saved with your notification message and schedule.");
     } catch (error) { setFeedback(error instanceof Error ? error.message : "Could not save this rule."); }
     finally { setBusy(false); }
   }
@@ -118,6 +124,10 @@ export default function AssistantRuleSettings({ userId }: { userId: string }) {
       <label className="grid gap-1 text-xs">Maximum notifications per day<input className="chip r-md min-h-10 px-2" type="number" min={1} max={5} value={draft.maxPerDay} onChange={event => setDraft(value => ({ ...value, maxPerDay: Number(event.target.value) }))} /></label>
       <label className="grid gap-1 text-xs">Notification title<input className="chip r-md min-h-10 px-2" maxLength={80} required value={draft.notificationTitle} onChange={event => setDraft(value => ({ ...value, notificationTitle: event.target.value }))} /></label>
       <label className="grid gap-1 text-xs">Notification message<textarea className="chip r-md min-h-16 p-2" maxLength={240} required value={draft.notificationBody} onChange={event => setDraft(value => ({ ...value, notificationBody: event.target.value }))} /></label>
+      {draft.triggerType === "DAY_START" && <div className="grid gap-1 text-xs text-ink2">
+        <button type="button" className="justify-self-start underline" onClick={insertTodayBriefing}>Include today’s task summary</button>
+        <span>Uses this account’s cached tasks when Android refreshes the schedule. It can be stale until the next successful sync.</span>
+      </div>}
       <label className="grid gap-1 text-xs">Expiry (optional)<input className="chip r-md min-h-10 px-2" type="date" value={draft.expiresAt} onChange={event => setDraft(value => ({ ...value, expiresAt: event.target.value }))} /></label>
       <div className="flex flex-wrap gap-2"><button className="chip r-md min-h-10 px-3 text-xs font-semibold" disabled={busy} type="submit">{editing ? "Save rule" : "Confirm and save"}</button>
         {editing && <button type="button" className="chip r-md min-h-10 px-3 text-xs" onClick={() => { setEditing(null); setDraft(initialDraft()); }}>Cancel</button>}</div>

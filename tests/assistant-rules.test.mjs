@@ -14,6 +14,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 
 const { evaluateAssistantRule, validateAssistantRule } = await import("../src/lib/assistant/rulePolicy.ts");
 const { parseAssistantRuleCommand } = await import("../src/lib/assistant/ruleCommands.ts");
+const { createTodayBriefing, renderAssistantRuleBody, TODAY_BRIEFING_TOKEN } = await import("../src/lib/assistant/dailyBriefing.ts");
 const base = { name: "Morning briefing", triggerType: "DAY_START", notificationTitle: "Good morning", notificationBody: "Review your tasks",
   timeZone: "Asia/Kolkata", triggerTime: "08:00", weekdays: [1, 2, 3, 4, 5], quietHoursStart: "22:00", quietHoursEnd: "07:00", maxPerDay: 1, expiresAt: null };
 
@@ -40,6 +41,43 @@ test("rule validation rejects unknown fields, malformed schedules, timezone, wee
 
 const rule = { enabled: true, triggerType: "DAY_START", triggerTime: "08:00", weekdays: "0,1,2,3,4,5,6",
   quietHoursStart: "22:00", quietHoursEnd: "07:00", timeZone: "Asia/Kolkata", maxPerDay: 1, expiresAt: null };
+
+test("opt-in daily briefing uses the account-local date and cached open tasks only", () => {
+  const now = new Date("2026-12-10T01:00:00Z"); // 06:30 on Dec 10 in Asia/Kolkata.
+  const summary = createTodayBriefing([
+    { id: "today", type: "DAILY", title: "Study systems", tier: "S", scheduledDate: "2026-12-10T00:00:00.000Z" },
+    { id: "done", type: "DAILY", title: "Finished", isCompleted: true, scheduledDate: "2026-12-10T00:00:00.000Z" },
+    { id: "habit", type: "WEEKLY", title: "Stretch", tier: "A", repeatDays: "4" },
+    { id: "habit-template", type: "WEEKLY", title: "Read", tier: "S", repeatDays: "4" },
+    { id: "habit-instance", type: "DAILY", title: "Read", templateId: "habit-template", isCompleted: true, scheduledDate: "2026-12-10T00:00:00.000Z" },
+    { id: "past", type: "DAILY", title: "Old task", scheduledDate: "2026-12-09T00:00:00.000Z" },
+    { id: "backlog", type: "BACKLOG", title: "Later" },
+  ], now, "Asia/Kolkata");
+  assert.equal(summary, "1 task and 1 habit planned today. 1 overdue. First up: Study systems.");
+  assert.equal(renderAssistantRuleBody(`Good morning. ${TODAY_BRIEFING_TOKEN}`, "DAY_START", [
+    { id: "today", type: "DAILY", title: "Study systems", tier: "S", scheduledDate: "2026-12-10T00:00:00.000Z" },
+  ], now, "Asia/Kolkata"), "Good morning. 1 task planned today. First up: Study systems.");
+});
+
+test("daily briefing placeholders are only expanded for an opted-in morning rule and stay bounded", () => {
+  const template = `Check your schedule: ${TODAY_BRIEFING_TOKEN}`;
+  assert.equal(renderAssistantRuleBody(template, "DAY_END", [], new Date("2026-12-10T12:00:00Z"), "UTC"), template);
+  assert.equal(renderAssistantRuleBody("Hello there", "DAY_START", [], new Date("2026-12-10T12:00:00Z"), "UTC"), "Hello there");
+  const longTitle = "Study ".repeat(30);
+  const rendered = renderAssistantRuleBody(TODAY_BRIEFING_TOKEN, "DAY_START", [
+    { type: "DAILY", title: longTitle, scheduledDate: "2026-12-10T00:00:00Z" },
+  ], new Date("2026-12-10T12:00:00Z"), "UTC");
+  assert.ok(rendered.length <= 240);
+});
+
+test("scheduled weekly briefings are computed for each occurrence date, not the schedule refresh day", () => {
+  const rendered = renderAssistantRuleBody(TODAY_BRIEFING_TOKEN, "DAY_START", [
+    { type: "DAILY", title: "Thursday task", scheduledDate: "2026-12-10T00:00:00Z" },
+    { type: "DAILY", title: "Monday task", tier: "A", scheduledDate: "2026-12-14T00:00:00Z" },
+    { type: "WEEKLY", title: "Monday habit", tier: "S", repeatDays: "1" },
+  ], new Date("2026-12-14T02:30:00Z"), "Asia/Kolkata");
+  assert.equal(rendered, "1 task and 1 habit planned today. 1 overdue. First up: Monday habit.");
+});
 
 test("event policy honors matching triggers, day/time window, quiet hours, daily cap, and expiry", () => {
   assert.equal(evaluateAssistantRule(rule, { triggerType: "DAY_START", occurredAt: "2026-12-06T03:30:00Z" }, { priorCountToday: 0 }).state, "READY");

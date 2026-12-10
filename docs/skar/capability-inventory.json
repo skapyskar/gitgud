@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "Source and integration review updated 2026-12-08 for unified Focus/audio device control; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
+  "generatedFrom": "Source and integration review updated 2026-12-10 for unified Focus/audio device control and opt-in Android cached morning briefings; see CAPABILITY_MATRIX.md and BROWSER_CAPABILITY_ACCEPTANCE.md.",
   "status": "partial-inventory",
   "workflowRuntime": {
     "status": "partial",
@@ -41,14 +41,16 @@
       "timezone-aware quiet hours, expiry and per-day frequency caps",
       "event deduplication and serialized frequency-cap evaluation",
       "Android device schedule reconciliation and local notification receipt states",
-      "exact-name spoken/chat list and disable commands plus bounded creation phrases"
+      "exact-name spoken/chat list and disable commands plus bounded creation phrases",
+      "optional DAY_START {TODAY_BRIEFING} template token renders a bounded deterministic summary from the account-matched cached task projection when Android schedules each notification occurrence"
     ],
     "notImplemented": [
       "task due/overdue, class ending, free interval, missed habit, exam, overload and sync-conflict triggers",
       "server-side or web push delivery",
       "delivery confirmation independent of Android OS visibility",
       "reboot/timezone/permission-change recovery proven on physical devices",
-      "general conversational rule editing and condition builder"
+      "general conversational rule editing and condition builder",
+      "task/deadline-triggered alerts, dynamic schedule/Focus recommendations, and app-closed web push"
     ]
   },
   "capabilities": [
@@ -453,6 +455,19 @@
     }
   ],
   "localCapabilities": [
+    {
+      "id": "assistant.briefing.render.local",
+      "mode": "local-android-notification-template",
+      "risk": "read",
+      "policy": "explicit-user-template-and-account-scoped-cache",
+      "status": "partial",
+      "limitations": [
+        "only expands {TODAY_BRIEFING} when explicitly inserted into a DAY_START notification message",
+        "uses the signed-in account's cached task projection and can be stale until successful synchronization and schedule reconciliation",
+        "deterministic summary covers today's scheduled tasks, recurring habits, overdue count and first-up item; it does not call an AI model or modify tasks",
+        "Android OS delivery, reboot/timezone recovery and physical-device behavior have not been verified"
+      ]
+    },
     {
       "id": "assistant.sensitive-actions.refuse",
       "mode": "client-and-server-guard",

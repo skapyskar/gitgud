@@ -12,6 +12,7 @@ import { getOfflineSnapshot, synchronizeNow } from "../src/lib/offline/syncEngin
 import { activeKey, cancelGoogleSignIn, checkMobileBackend, installMobileTransport, openGoogleSignIn, finishGoogleSignIn, signOut } from "./platform";
 import { reminderDeviceId, snoozeDeviceReminder } from "../src/lib/assistant/reminderDevice";
 import { cancelStaleRuleNotifications, deliverRuleNotices, supportsAssistantRuleNotifications, synchronizeScheduledRule } from "../src/lib/assistant/ruleDevice";
+import { renderAssistantRuleBody } from "../src/lib/assistant/dailyBriefing";
 
 installMobileTransport();
 type Dashboard = ComponentProps<typeof MobileDashboard>;
@@ -45,6 +46,8 @@ function MobileApp() {
         const response = await fetch("/api/assistant/rules", { headers: { "X-GitGud-Account": account }, cache: "no-store" });
         const data = await response.json().catch(() => null);
         if (!response.ok || !Array.isArray(data?.rules) || !active) return;
+        const snapshot = await getOfflineSnapshot(account);
+        const cachedTasks = snapshot.userProfile?.id === account ? snapshot.tasks : [];
         const scheduledTriggers = ["DAY_START", "DAY_END", "WEEK_REVIEW"];
         const activeIds = new Set<string>(data.rules.filter((rule: { id: string; triggerType: string; enabled: boolean; expiresAt: string | null }) =>
           rule.enabled && (!rule.expiresAt || new Date(rule.expiresAt).getTime() > Date.now())).map((rule: { id: string }) => rule.id));
@@ -52,7 +55,9 @@ function MobileApp() {
         for (const rule of data.rules) {
           if (!scheduledTriggers.includes(rule.triggerType)) continue;
           const result = await synchronizeScheduledRule({ id: rule.id, accountId: account, triggerType: rule.triggerType as "DAY_START" | "DAY_END" | "WEEK_REVIEW", title: rule.notificationTitle,
-            body: rule.notificationBody, triggerTime: rule.triggerTime, weekdays: rule.weekdays,
+            body: rule.notificationBody,
+            renderBody: occursAt => renderAssistantRuleBody(rule.notificationBody, rule.triggerType, cachedTasks, occursAt, rule.timeZone),
+            triggerTime: rule.triggerTime, weekdays: rule.weekdays,
             timeZone: rule.timeZone, quietHoursStart: rule.quietHoursStart, quietHoursEnd: rule.quietHoursEnd,
             enabled: rule.enabled, expiresAt: rule.expiresAt });
           window.dispatchEvent(new CustomEvent("gitgud:assistant-rule-schedule-status", { detail: {
@@ -70,10 +75,13 @@ function MobileApp() {
     const resume = App.addListener("appStateChange", state => { if (state.isActive) void syncRules(); });
     const online = () => { void syncRules(); };
     const updated = () => { void syncRules(); };
+    const snapshotSynced = () => { void syncRules(); };
     window.addEventListener("online", online);
     window.addEventListener("gitgud:assistant-rules-updated", updated);
+    window.addEventListener("gitgud:account-snapshot-synced", snapshotSynced);
     void syncRules();
-    return () => { active = false; window.removeEventListener("online", online); window.removeEventListener("gitgud:assistant-rules-updated", updated); void resume.then(handle => handle.remove()); };
+    return () => { active = false; window.removeEventListener("online", online); window.removeEventListener("gitgud:assistant-rules-updated", updated);
+      window.removeEventListener("gitgud:account-snapshot-synced", snapshotSynced); void resume.then(handle => handle.remove()); };
   }, [account, dashboard]);
 
   useEffect(() => {
@@ -115,7 +123,7 @@ function MobileApp() {
         if (!hasProfile) await checkMobileBackend();
         if (!live) return;
         await synchronizeNow(account);
-        if (live) setError("");
+        if (live) { setError(""); window.dispatchEvent(new Event("gitgud:account-snapshot-synced")); }
       } catch (error) {
         if (live) setError(error instanceof Error ? error.message : "Sync unavailable. Your changes are saved on this device.");
       }

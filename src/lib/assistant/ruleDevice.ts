@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
-type RuleSchedule = { id: string; accountId: string; triggerType: "DAY_START" | "DAY_END" | "WEEK_REVIEW"; title: string; body: string; triggerTime: string; weekdays: number[]; timeZone: string; quietHoursStart: string | null; quietHoursEnd: string | null; enabled: boolean; expiresAt: string | null };
+type RuleSchedule = { id: string; accountId: string; triggerType: "DAY_START" | "DAY_END" | "WEEK_REVIEW"; title: string; body: string; renderBody?: (occursAt: Date) => string; triggerTime: string; weekdays: number[]; timeZone: string; quietHoursStart: string | null; quietHoursEnd: string | null; enabled: boolean; expiresAt: string | null };
 type RuleNotice = { ruleId: string; eventKey: string; title: string; body: string };
 const NOTIFICATION_BASE = 1_300_000_000;
 
@@ -36,7 +36,7 @@ export async function synchronizeScheduledRule(rule: RuleSchedule): Promise<{ ok
       .filter(date => date.getTime() <= expiry && !isQuiet(hour * 60 + minute))
       .map((date, slot) => {
         const eventKey = `${rule.triggerType}:${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}:${day}`;
-        return { id: notificationId(rule.id, day, slot), title: rule.title, body: rule.body,
+        return { id: notificationId(rule.id, day, slot), title: rule.title, body: rule.renderBody?.(date) ?? rule.body,
           schedule: { at: date }, autoCancel: true, extra: { skarRuleId: rule.id, skarAccountId: rule.accountId, skarEventKey: eventKey, skarTriggerType: rule.triggerType, day } };
       }));
     if (notifications.length) await LocalNotifications.schedule({ notifications });
