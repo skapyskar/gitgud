@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { interpretLocalRequest, isContinueSpeakingRequest, isReminderListRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, resolveWeekdayDate, taskReference } = await import("../src/lib/assistant/localCommands.ts");
+const { interpretLocalRequest, isContinueSpeakingRequest, isReminderListRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, resolveLocalTaskMetadataUpdates, resolveWeekdayDate, taskReference } = await import("../src/lib/assistant/localCommands.ts");
 const { formatPendingSyncSummary } = await import("../src/lib/assistant/syncStatus.ts");
 const { formatOfflineTaskDetails, formatTaskScheduleDetails, rankOfflineTaskTitleCandidates, recommendNextOfflineTask, searchOfflineTasks } = await import("../src/lib/assistant/localTaskSearch.ts");
 const themes = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../src/app/components/themes.json", import.meta.url), "utf8"));
@@ -55,6 +55,23 @@ test("offline structured interpretation accepts exact multi-task rename and prio
   assert.equal(parseLocalCommand("set Compiler revision high priority and don't rename DBMS notes"), null);
   assert.equal(interpretLocalRequest("set Compiler to high priority and rename missing to Review").intent, "compound");
   assert.equal(interpretLocalRequest("set Compiler to high priority and rename missing to Review").unresolvedClauses.length, 0);
+});
+
+test("compound metadata resolution requires every unique target and rejects conflicts before queueing", () => {
+  const tasks = [
+    { id: "a", title: "Compiler revision", version: 2 },
+    { id: "b", title: "DBMS notes", version: 4 },
+    { id: "c", title: "DBMS notes", version: 1 },
+  ];
+  const command = parseLocalCommand("set Compiler revision to high priority and rename DBMS notes to Review query plans");
+  assert.equal(command.kind, "compound");
+  assert.deepEqual(resolveLocalTaskMetadataUpdates(command.actions, tasks), { error: "missing_or_ambiguous", target: "DBMS notes" });
+  assert.deepEqual(resolveLocalTaskMetadataUpdates(command.actions, tasks.slice(0, 2)), { updates: [
+    { taskId: "a", expectedVersion: 2, tier: "A" },
+    { taskId: "b", expectedVersion: 4, title: "Review query plans" },
+  ] });
+  const conflicting = parseLocalCommand("set Compiler revision to high priority and set Compiler revision to low priority");
+  assert.deepEqual(resolveLocalTaskMetadataUpdates(conflicting.actions, tasks), { error: "conflicting", target: "Compiler revision" });
 });
 
 test("repeat-answer control recognizes natural variants without catching task repeats", () => {

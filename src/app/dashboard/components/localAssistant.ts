@@ -1,6 +1,6 @@
 "use client";
 
-import { COMMAND_HELP, resolveWeekdayDate, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
+import { COMMAND_HELP, resolveLocalTaskMetadataUpdates, resolveWeekdayDate, taskReference, type LocalCommand, type TaskCommand } from "@/lib/assistant/localCommands";
 import { dayKey, dayStart, daysBetween } from "@/lib/dates";
 import { formatProgressSummary } from "@/lib/gamification";
 import { formatPendingSyncSummary } from "@/lib/assistant/syncStatus";
@@ -171,29 +171,19 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
       return { text: `Queued ${command.actions.length} items on this device. They’ll sync individually when the connection is available; check sync status for server confirmation.\n${lines.join("\n")}` };
     }
     if (command.actions.every(action => action.kind === "rename" || action.kind === "prioritize")) {
-      const grouped = new Map<string, { task: TaskRecord; fields: { title?: string; tier?: "S" | "A" | "B" | "C" } }>();
-      for (const action of command.actions) {
-        const target = normalized(action.target);
-        const matches = tasks.filter(task => normalized(task.title) === target);
-        if (matches.length !== 1) return { text: `I couldn’t uniquely match “${action.target}”. No changes were queued. Use the exact title for each task.` };
-        const task = matches[0];
-        const entry = grouped.get(task.id) ?? { task, fields: {} };
-        const key = action.kind === "rename" ? "title" : "tier";
-        const value = action.kind === "rename" ? action.title.trim() : action.tier;
-        if (key === "title" && entry.fields.title !== undefined && entry.fields.title !== value ||
-            key === "tier" && entry.fields.tier !== undefined && entry.fields.tier !== value) {
-          return { text: `I heard conflicting changes for “${task.title}”. Nothing was changed.` };
-        }
-        if (key === "title") entry.fields.title = value as string;
-        else entry.fields.tier = value as "S" | "A" | "B" | "C";
-        grouped.set(task.id, entry);
+      const resolution = resolveLocalTaskMetadataUpdates(command.actions, tasks);
+      if ("error" in resolution) {
+        if (resolution.error === "missing_or_ambiguous") return { text: `I couldn’t uniquely match “${resolution.target}”. No changes were queued. Use the exact title for each task.` };
+        if (resolution.error === "conflicting") return { text: `I heard conflicting changes for “${resolution.target}”. Nothing was changed.` };
+        return { text: "I couldn’t safely interpret every change, so nothing was queued." };
       }
-      const changes = [...grouped.values()].map(({ task, fields }) => ({ taskId: task.id, expectedVersion: task.version, ...fields }));
-      const result = await updateTasks(changes);
+      const result = await updateTasks(resolution.updates);
       if (!result) return { text: "I couldn’t queue all of those changes against the latest task versions, so nothing was changed." };
-      const lines = [...grouped.values()].map(({ task, fields }) =>
-        `• “${task.title}”${fields.title ? ` → “${fields.title}”` : ""}${fields.tier ? ` · tier ${fields.tier}` : ""}`);
-      return { text: `${describeLocalMutation(result, `Queued updates for ${grouped.size} tasks.`, reviewSync)}\n${lines.join("\n")}` };
+      const lines = resolution.updates.map(update => {
+        const task = tasks.find(row => row.id === update.taskId)!;
+        return `• “${task.title}”${update.title ? ` → “${update.title}”` : ""}${update.tier ? ` · tier ${update.tier}` : ""}`;
+      });
+      return { text: `${describeLocalMutation(result, `Queued updates for ${resolution.updates.length} tasks.`, reviewSync)}\n${lines.join("\n")}` };
     }
     return { text: "I couldn’t safely interpret every part of that request, so I made no changes." };
   }

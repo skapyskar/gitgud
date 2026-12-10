@@ -27,6 +27,36 @@ export type LocalInterpretation = {
   constraints: string[];
 };
 
+export type LocalTaskMetadataChange = { taskId: string; expectedVersion: number; title?: string; tier?: "S" | "A" | "B" | "C" };
+
+/** Resolve every metadata clause to a unique cached task before any local mutation is queued. */
+export function resolveLocalTaskMetadataUpdates(
+  actions: Array<Extract<LocalCommand, { kind: "rename" | "prioritize" }>>,
+  tasks: Array<{ id: string; title: string; version: number }>,
+): { updates: LocalTaskMetadataChange[] } | { error: "unsupported" | "missing_or_ambiguous" | "conflicting"; target?: string } {
+  if (!actions.length || actions.length > 4) return { error: "unsupported" };
+  const grouped = new Map<string, { task: { id: string; title: string; version: number }; title?: string; tier?: "S" | "A" | "B" | "C" }>();
+  for (const action of actions) {
+    const target = action.target.normalize("NFKC").toLocaleLowerCase().trim().replace(/\s+/g, " ");
+    const matches = tasks.filter(task => task.title.normalize("NFKC").toLocaleLowerCase().trim().replace(/\s+/g, " ") === target);
+    if (matches.length !== 1) return { error: "missing_or_ambiguous", target: action.target };
+    const task = matches[0];
+    if (!task.id || !Number.isSafeInteger(task.version)) return { error: "unsupported" };
+    const entry = grouped.get(task.id) ?? { task };
+    const key = action.kind === "rename" ? "title" : "tier";
+    const value = action.kind === "rename" ? action.title.trim() : action.tier;
+    if (key === "title" && (typeof value !== "string" || !value || value.length > 200) ||
+        key === "tier" && value !== "S" && value !== "A" && value !== "B" && value !== "C") return { error: "unsupported" };
+    if (key === "title" && entry.title !== undefined && entry.title !== value ||
+        key === "tier" && entry.tier !== undefined && entry.tier !== value) return { error: "conflicting", target: task.title };
+    if (key === "title") entry.title = value as string;
+    else entry.tier = value as "S" | "A" | "B" | "C";
+    grouped.set(task.id, entry);
+  }
+  return { updates: [...grouped.values()].map(({ task, title, tier }) => ({ taskId: task.id, expectedVersion: task.version,
+    ...(title !== undefined && { title }), ...(tier !== undefined && { tier }) })) };
+}
+
 /** Parse a bounded compound request only when every clause independently maps to a supported command. */
 export function interpretLocalRequest(input: string): LocalInterpretation {
   const normalized = normalizeUtterance(input);
