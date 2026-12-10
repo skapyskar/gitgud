@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { TODAY_BRIEFING_TOKEN } from "@/lib/assistant/dailyBriefing";
+import { DEFAULT_DEADLINE_ALERT_SETTINGS, readDeadlineAlertSettings, writeDeadlineAlertSettings, type DeadlineAlertSettings } from "@/lib/assistant/taskDeadlineNotifications";
 
 type RuleEvent = { id: string; state: string; outcome: string | null; occurredAt: string; completedAt: string | null };
 type Rule = { id: string; name: string; triggerType: "DAY_START" | "DAY_END" | "WEEK_REVIEW" | "FOCUS_STARTED" | "FOCUS_ENDED"; notificationTitle: string; notificationBody: string;
@@ -22,6 +23,9 @@ export default function AssistantRuleSettings({ userId }: { userId: string }) {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [deviceFeedback, setDeviceFeedback] = useState("");
+  const [deadlineAlerts, setDeadlineAlerts] = useState<DeadlineAlertSettings>({ ...DEFAULT_DEADLINE_ALERT_SETTINGS });
+
+  useEffect(() => { setDeadlineAlerts(readDeadlineAlertSettings(userId)); }, [userId]);
 
   const request = useCallback(async (method = "GET", body?: Record<string, unknown>) => {
     const response = await fetch("/api/assistant/rules", { method, cache: "no-store", headers: {
@@ -98,6 +102,38 @@ export default function AssistantRuleSettings({ userId }: { userId: string }) {
   }
 
   return <section className="mt-4 border-t border-line pt-4 text-sm">
+    <section className="mb-4 border-b border-line pb-4">
+      <h3 className="font-semibold">Task deadline alerts</h3>
+      <p className="my-2 text-xs text-ink2">Opt in on this Android device to schedule alerts for open tasks with deadlines. Alerts reconcile from this account’s synced task list and are cancelled when a task is completed, deleted, or its deadline changes. This is separate from the morning briefing.</p>
+      <label className="flex min-h-10 items-center gap-2 text-xs">
+        <input type="checkbox" checked={deadlineAlerts.enabled} onChange={event => setDeadlineAlerts(value => ({ ...value, enabled: event.target.checked }))} />
+        Enable deadline alerts on this device
+      </label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <fieldset className="grid gap-1 text-xs"><legend>Notify before deadline</legend>
+          {[15, 60, 1440].map(minutes => <label key={minutes} className="flex items-center gap-2"><input type="checkbox" checked={deadlineAlerts.leadMinutes.includes(minutes)} onChange={event => setDeadlineAlerts(value => ({ ...value,
+            leadMinutes: event.target.checked ? [...value.leadMinutes, minutes] : value.leadMinutes.filter(item => item !== minutes) }))} />
+            {minutes === 1440 ? "1 day" : minutes >= 60 ? `${minutes / 60} hour${minutes === 60 ? "" : "s"}` : `${minutes} minutes`}</label>)}
+        </fieldset>
+        <div className="grid gap-2">
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={deadlineAlerts.overdue} onChange={event => setDeadlineAlerts(value => ({ ...value, overdue: event.target.checked }))} />
+            Send one overdue alert for each still-open task</label>
+          {deadlineAlerts.overdue && <label className="grid gap-1 text-xs">Alert after deadline<select className="chip r-md min-h-10 px-2" value={deadlineAlerts.overdueAfterMinutes} onChange={event => setDeadlineAlerts(value => ({ ...value, overdueAfterMinutes: Number(event.target.value) }))}>
+            <option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={180}>3 hours</option><option value={1440}>1 day</option></select></label>}
+          <div className="grid grid-cols-2 gap-2"><label className="grid gap-1 text-xs">Quiet from<input className="chip r-md min-h-10 px-2" type="time" value={deadlineAlerts.quietHoursStart} onChange={event => setDeadlineAlerts(value => ({ ...value, quietHoursStart: event.target.value }))} /></label>
+            <label className="grid gap-1 text-xs">Quiet until<input className="chip r-md min-h-10 px-2" type="time" value={deadlineAlerts.quietHoursEnd} onChange={event => setDeadlineAlerts(value => ({ ...value, quietHoursEnd: event.target.value }))} /></label></div>
+        </div>
+      </div>
+      <button type="button" className="chip r-md mt-2 min-h-10 px-3 text-xs font-semibold" onClick={() => {
+        try {
+          const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+          const value = { ...deadlineAlerts, timeZone };
+          writeDeadlineAlertSettings(userId, value); setDeadlineAlerts(value);
+          window.dispatchEvent(new Event("gitgud:task-deadline-settings-changed"));
+          setDeviceFeedback(value.enabled ? "Deadline alerts will reconcile from the synced tasks on this Android device." : "Task deadline alerts are off on this device.");
+        } catch { setDeviceFeedback("Could not save task deadline alert settings on this device."); }
+      }}>Save deadline alert settings</button>
+    </section>
     <h3 className="font-semibold">Proactive rules</h3>
     <p className="my-2 text-xs text-ink2">Rules are opt-in, account-scoped notifications. Android schedules the next four occurrences per selected weekday when the app opens or reconnects, then refreshes on the next sync. Focus rules are checked when the app observes a timer starting or completing. Quiet hours, frequency caps, expiry, and disable controls apply. Web can only evaluate events while open; this is not an always-on AI loop or cross-device push service.</p>
     {deviceFeedback && <p role="status" className="mb-2 text-xs text-ink2">Device schedule: {deviceFeedback}</p>}

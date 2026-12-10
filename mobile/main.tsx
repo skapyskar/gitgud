@@ -13,6 +13,7 @@ import { activeKey, cancelGoogleSignIn, checkMobileBackend, installMobileTranspo
 import { reminderDeviceId, snoozeDeviceReminder } from "../src/lib/assistant/reminderDevice";
 import { cancelStaleRuleNotifications, deliverRuleNotices, supportsAssistantRuleNotifications, synchronizeScheduledRule } from "../src/lib/assistant/ruleDevice";
 import { renderAssistantRuleBody } from "../src/lib/assistant/dailyBriefing";
+import { readDeadlineAlertSettings, reconcileTaskDeadlineAlerts, type DeadlineTask } from "../src/lib/assistant/taskDeadlineNotifications";
 
 installMobileTransport();
 type Dashboard = ComponentProps<typeof MobileDashboard>;
@@ -48,6 +49,11 @@ function MobileApp() {
         if (!response.ok || !Array.isArray(data?.rules) || !active) return;
         const snapshot = await getOfflineSnapshot(account);
         const cachedTasks = snapshot.userProfile?.id === account ? snapshot.tasks : [];
+        const deadlineSettings = readDeadlineAlertSettings(account);
+        const deadlineResult = await reconcileTaskDeadlineAlerts(account, cachedTasks as unknown as DeadlineTask[], deadlineSettings);
+        window.dispatchEvent(new CustomEvent("gitgud:assistant-rule-schedule-status", { detail: {
+          ok: deadlineResult.ok, message: deadlineResult.reason ?? `Task deadline alerts reconciled (${deadlineResult.scheduled} scheduled, ${deadlineResult.cancelled} cancelled).`,
+        } }));
         const scheduledTriggers = ["DAY_START", "DAY_END", "WEEK_REVIEW"];
         const activeIds = new Set<string>(data.rules.filter((rule: { id: string; triggerType: string; enabled: boolean; expiresAt: string | null }) =>
           rule.enabled && (!rule.expiresAt || new Date(rule.expiresAt).getTime() > Date.now())).map((rule: { id: string }) => rule.id));
@@ -79,9 +85,11 @@ function MobileApp() {
     window.addEventListener("online", online);
     window.addEventListener("gitgud:assistant-rules-updated", updated);
     window.addEventListener("gitgud:account-snapshot-synced", snapshotSynced);
+    window.addEventListener("gitgud:task-deadline-settings-changed", updated);
     void syncRules();
     return () => { active = false; window.removeEventListener("online", online); window.removeEventListener("gitgud:assistant-rules-updated", updated);
-      window.removeEventListener("gitgud:account-snapshot-synced", snapshotSynced); void resume.then(handle => handle.remove()); };
+      window.removeEventListener("gitgud:account-snapshot-synced", snapshotSynced); window.removeEventListener("gitgud:task-deadline-settings-changed", updated);
+      void resume.then(handle => handle.remove()); };
   }, [account, dashboard]);
 
   useEffect(() => {
