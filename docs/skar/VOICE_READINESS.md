@@ -1,6 +1,6 @@
 # Skar voice readiness
 
-Updated: 2026-12-08
+Updated: 2026-12-10
 
 This records the Android-first voice lifecycle work and its acceptance boundary. It does not claim cross-app always-on recording, acoustic barge-in, or physical-device acceptance.
 
@@ -48,3 +48,9 @@ Cancellation stops speech or waiting; it does not reverse a committed task or de
 - Same-breath wake capture remains Vosk-based and bounded to one command transcript; the wake service releases its mic before the foreground recognizer takes ownership. Existing lifecycle, permission and session controls remain in place.
 - Acoustic barge-in is **not implemented**. Android `SpeechRecognizer` does not expose its captured PCM stream for application-controlled echo cancellation, while the current Vosk service is a separate microphone owner that intentionally stops during command/TTS handling. Concurrent recognition would risk self-trigger or mic contention. A safe implementation needs one capture owner, an explicit AEC/voice-activity pipeline and an authorization gate that can reject TTS-originated speech; this codebase does not yet have those components. No background/locked-device or acoustic-interruption claim is made.
 - Focused voice session tests cover stale/duplicate turns, visible interruption, missing confidence, approval confidence boundaries and invalid scores. These checks are software-level only; acoustic barge-in remains unverified and unavailable until a dedicated capture pipeline is designed and physically validated.
+
+## Accelerated implementation review — 2026-12-10
+
+- Reused behavior remains in place: one active session ID, bounded Vosk wake-to-command handoff, configurable recognition/silence endpoints, partial/final transcript handling, follow-up continuity, shared text/voice chat execution, confidence-gated spoken approval, receipt-grounded TTS and touch interruption.
+- This implementation milestone did not add a second recorder or claim acoustic barge-in. Current `SpeechRecognizer` does not expose its PCM capture to app-level echo cancellation; Vosk wake is a separate owner and is deliberately stopped during foreground dictation/TTS. True acoustic interruption needs a single-owner capture and AEC/VAD pipeline, echo-source rejection, audio-focus coordination and physical device validation.
+- Existing software tests cover lifecycle and confidence guards. No Android hardware, speaker/headset acoustics, wake rate, word loss, latency or battery measurement was made here. Physical acceptance remains deferred.

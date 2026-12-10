@@ -1,5 +1,13 @@
 # Skar 2.0 project handover
 
+## Accelerated remaining implementation — offline language, capability and voice phases — 2026-12-10
+
+- Phase 1 offline language support is carried by the existing deterministic parser, discourse/domain routing, versioned task-choice clarification and correction/negation guards. It improves common paraphrases without adding a mandatory model. It remains bounded English-pattern and lexical matching, not general semantic inference; ambiguous candidates still require a choice.
+- Phase 2 capability additions in this continuation are checkpointed: shared provider/routine music seek/shuffle/repeat (`a80c978`); versioned habit-occurrence skip/restore (`8f0149b`); account-scoped provider reminder creation (`6999980`). Prior phase work also exposes Fam analytics and provider reminder reads. The matrix/inventory now reflect these surfaces. Reminder cancellation stays on the owning device; server-side creation is not an OS schedule receipt.
+- Phase 3 voice retains the single-session controller, Vosk same-breath wake handoff, bounded endpoint settings, transcript finalization, confidence-gated spoken approvals and visible touch interruption. The current OS `SpeechRecognizer` path does not expose PCM for application AEC; running Vosk concurrently would create a second microphone owner and risks echo-triggering. Acoustic barge-in therefore remains unimplemented pending a single-owner capture design and physical validation. No Android hardware acceptance is claimed.
+- Focused evidence for these implementation phases: music/habit/reminder tests passed (41/41, 24/24, and 34/34 respectively); focused lint, TypeScript and JSON/whitespace checks passed. Reminder PostgreSQL integration could not run because `GITGUD_TEST_DATABASE_URL` is unavailable. No install, device test, provider request, production access, push or deployment occurred.
+- Acoustic barge-in remains unimplemented. The current Android path divides mic capture between OS `SpeechRecognizer` and Vosk wake `SpeechService`, while TTS has a separate audio-focus owner; it has no shared app-owned PCM/AEC interruption path. Implementing this requires a single-owner full-duplex capture design and physical acoustic validation. No competing recorder was added.
+
 ## Accelerated implementation — provider reminder creation — 2026-12-10
 
 - Added `create_reminder` to the existing provider capability registry. It reuses `createReminderForUser`, now shared with the authenticated reminder POST route, and preserves account ownership, future-time horizon, timezone validity, optional task ownership and idempotent `clientRequestId` replay.
