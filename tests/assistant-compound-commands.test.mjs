@@ -38,7 +38,7 @@ test("unsupported or unclear compound clauses fail closed", () => {
     focus: { kind: "start", minutes: 25 }, audio: { kind: "ambience", key: "rain", enabled: true },
   });
   assert.deepEqual(parseFocusAudioCommand("start focus and play Hiding In The Blue"), {
-    focus: { kind: "start", minutes: 25 }, audio: { kind: "music", action: "select", trackIndex: 0 },
+    focus: { kind: "start", minutes: 25 }, audio: { kind: "music", action: "select", trackIndex: 0, trackName: "Hiding In The Blue" },
   });
   assert.equal(parseFocusAudioCommand("start focus on DBMS and pause ambience"), null);
   assert.equal(parseFocusAudioCommand("start focus on DBMS and pause music and set volume to 20"), null);
