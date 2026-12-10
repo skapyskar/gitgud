@@ -166,6 +166,31 @@ test("compound offline task creation enqueues every validated record together wi
   assert.equal((await syncMod.getSyncStatus(userId)).pendingCount, 2);
 });
 
+test("offline compound metadata updates validate together and project all changes from the outbox", async () => {
+  const userId = "compound_update_user";
+  await dbMod.clearAccountData(userId);
+  await syncMod.hydrateLocalSnapshot(userId, { userProfile: { id: userId }, tasks: [
+    { id: "task-a", title: "Compiler revision", type: "BACKLOG", tier: "C", version: 3, isCompleted: false },
+    { id: "task-b", title: "DBMS notes", type: "DAILY", tier: "B", version: 4, isCompleted: false },
+  ] });
+  const mutations = await syncMod.enqueueOfflineTaskMutations(userId, [
+    { operation: "UPDATE_TASK", entityId: "task-a", payload: { expectedVersion: 3, tier: "A" } },
+    { operation: "UPDATE_TASK", entityId: "task-b", payload: { expectedVersion: 4, title: "Review query plans" } },
+  ]);
+  assert.equal(mutations.length, 2);
+  assert.ok(mutations[0].createdAt < mutations[1].createdAt);
+  const snapshot = await syncMod.getOfflineSnapshot(userId);
+  assert.deepEqual(snapshot.tasks.map(task => [task.id, task.title, task.tier]), [
+    ["task-a", "Compiler revision", "A"], ["task-b", "Review query plans", "B"],
+  ]);
+  const before = await dbMod.getOutbox(userId);
+  await assert.rejects(() => syncMod.enqueueOfflineTaskMutations(userId, [
+    { operation: "UPDATE_TASK", entityId: "task-a", payload: { tier: "S" } },
+    { operation: "DELETE_TASK", entityId: "task-b", payload: {} },
+  ]), /invalid compound task update/i);
+  assert.equal((await dbMod.getOutbox(userId)).length, before.length);
+});
+
 test("offline task projection keeps a skipped habit occurrence incomplete and can restore it", () => {
   const template = { id: "habit-1", title: "Gym", type: "WEEKLY", repeatDays: "1,3,5", tier: "A",
     isCompleted: false, completedFrequency: 0, version: 4 };

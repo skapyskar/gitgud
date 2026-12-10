@@ -43,6 +43,20 @@ test("offline structured interpretation accepts complete create compounds and re
   assert.equal(parseLocalCommand("Add revise OS and don't add buy a book"), null);
 });
 
+test("offline structured interpretation accepts exact multi-task rename and priority updates only", () => {
+  const text = "set Compiler revision to high priority and rename DBMS notes to Review query plans";
+  assert.deepEqual(parseLocalCommand(text), { kind: "compound", actions: [
+    { kind: "prioritize", target: "Compiler revision", tier: "A" },
+    { kind: "rename", target: "DBMS notes", title: "Review query plans" },
+  ] });
+  assert.deepEqual(interpretLocalRequest(text).entities, ["Compiler revision", "DBMS notes"]);
+  assert.equal(interpretLocalRequest(text).unresolvedClauses.length, 0);
+  assert.equal(parseLocalCommand("rename Compiler revision to Compiler review and make DBMS notes low priority and delete old notes"), null);
+  assert.equal(parseLocalCommand("set Compiler revision high priority and don't rename DBMS notes"), null);
+  assert.equal(interpretLocalRequest("set Compiler to high priority and rename missing to Review").intent, "compound");
+  assert.equal(interpretLocalRequest("set Compiler to high priority and rename missing to Review").unresolvedClauses.length, 0);
+});
+
 test("repeat-answer control recognizes natural variants without catching task repeats", () => {
   for (const phrase of ["repeat", "repeat that", "Skar repeat your last answer", "repeat the last response",
     "could you say that again?", "one more time", "what was that?", "what did you say?"]) {

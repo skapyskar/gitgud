@@ -3,7 +3,7 @@ type List = Day | "overdue" | "backlog" | "habits" | "all";
 type SearchList = "all" | "backlog" | "habits";
 
 export type LocalCommand =
-  | { kind: "compound"; actions: Array<Extract<LocalCommand, { kind: "create" }>> }
+  | { kind: "compound"; actions: Array<Extract<LocalCommand, { kind: "create" | "rename" | "prioritize" }>> }
   | { kind: "help" | "progress" | "next" | "greet" | "thanks" | "syncStatus" }
   | { kind: "list"; list: List }
   | { kind: "list"; list: "weekday"; weekday: number; nextWeek: boolean }
@@ -35,11 +35,14 @@ export function interpretLocalRequest(input: string): LocalInterpretation {
   const actions = clauses.map(parseLocalCommand);
   const unresolvedClauses = clauses.filter((_, index) => !actions[index]);
   const resolved = actions.filter((item): item is LocalCommand => item !== null);
-  const supported = resolved.length === clauses.length && resolved.length > 0 &&
-    resolved.every(item => item.kind === "create") && !/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(normalized);
+  const allCreates = resolved.length > 0 && resolved.every(item => item.kind === "create");
+  const allMetadataUpdates = resolved.length > 0 && resolved.every(item => item.kind === "rename" || item.kind === "prioritize");
+  const supported = resolved.length === clauses.length && resolved.length > 0 && clauses.length <= 4 &&
+    (allCreates || allMetadataUpdates) && !/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(normalized);
   const constraints = normalized.match(/\b(?:today|tomorrow|backlog|daily|weekly|every\s+[a-z, ]+)\b/gi) ?? [];
   const entities = resolved.flatMap(item => item.kind === "create" ? [item.title] : "target" in item ? [item.target] : []);
   if (supported) return { intent: resolved.length > 1 ? "compound" : "single", actions: resolved, unresolvedClauses: [], entities, constraints };
+  if (clauses.length > 1) return { intent: "unresolved", actions: [], unresolvedClauses: clauses, entities, constraints };
   return { intent: unresolvedClauses.length || clauses.length > 1 ? "unresolved" : "single",
     actions: unresolvedClauses.length ? [] : resolved, unresolvedClauses, entities, constraints };
 }
@@ -224,7 +227,10 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   if (clauses.length > 1) {
     if (/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(command)) return null;
     const actions = clauses.map(parseLocalCommand);
-    if (actions.every((item): item is Extract<LocalCommand, { kind: "create" }> => item?.kind === "create")) {
+    const allCreates = actions.every((item): item is Extract<LocalCommand, { kind: "create" }> => item?.kind === "create");
+    const allMetadataUpdates = actions.every((item): item is Extract<LocalCommand, { kind: "rename" | "prioritize" }> =>
+      item?.kind === "rename" || item?.kind === "prioritize");
+    if (clauses.length <= 4 && (allCreates || allMetadataUpdates)) {
       return { kind: "compound", actions };
     }
     return null;
@@ -388,8 +394,8 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   if (move) return { kind: "move", target: unquote(move[1]), day: move[2].toLowerCase() as Day };
   const rename = command.match(/^rename (.+?) to (.+)$/i);
   if (rename) return { kind: "rename", target: unquote(rename[1]), title: unquote(rename[2]) };
-  const priority = command.match(/^set (.+) to (urgent|high|medium|low) priority$/i) ??
-    command.match(/^make (.+) (urgent|high|medium|low)(?: priority)?$/i);
+  const priority = command.match(/^set (.+?) to (urgent|high|medium|low) priority$/i) ??
+    command.match(/^make (.+?) (urgent|high|medium|low)(?: priority)?$/i);
   if (priority) {
     const tiers = { urgent: "S", high: "A", medium: "B", low: "C" } as const;
     return { kind: "prioritize", target: unquote(priority[1]), tier: tiers[priority[2].toLowerCase() as keyof typeof tiers] };

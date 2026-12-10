@@ -46,6 +46,11 @@ test("a fully understood habit plus backlog request stays on the offline path", 
   assert.equal(parseLocalCommand(text)?.kind, "compound");
 });
 
+test("fully resolved multi-task metadata updates stay offline while unsupported compounds route away", () => {
+  assert.equal(route("set Compiler revision to high priority and rename DBMS notes to Review query plans").route, "local");
+  assert.equal(route("rename Compiler revision to Compiler review and make DBMS notes low priority and delete old notes").route, "online");
+});
+
 test("a new request is not trapped by a pending choice; a genuine answer remains local", () => {
   assert.equal(route("show my backlog", { hasPendingChoices: true }).route, "online");
   assert.equal(route("the second one", { history: ["Which task did you mean?"], hasPendingChoices: true }).route, "local");

@@ -185,6 +185,44 @@ export async function enqueueOfflineTaskCreations(userId: string, tasks: Array<{
   return mutations;
 }
 
+/** Atomically enqueue a bounded, fully validated set of account-scoped task metadata updates. */
+export async function enqueueOfflineTaskMutations(userId: string, updates: Array<{
+  operation: "UPDATE_TASK"; entityId: string; payload: Record<string, unknown>;
+}>): Promise<OutboxMutation[]> {
+  if (!userId || !updates.length || updates.length > 4 ||
+    updates.some(update => update.operation !== "UPDATE_TASK" || !update.entityId.trim() ||
+      !Number.isSafeInteger(update.payload.expectedVersion) ||
+      Object.keys(update.payload).some(key => !["expectedVersion", "title", "tier"].includes(key)) ||
+      (update.payload.title !== undefined && (typeof update.payload.title !== "string" || !update.payload.title.trim() || update.payload.title.length > 200)) ||
+      (update.payload.tier !== undefined && !["S", "A", "B", "C"].includes(String(update.payload.tier)))) ||
+    new Set(updates.map(update => update.entityId)).size !== updates.length) {
+    throw new Error("Invalid compound task update.");
+  }
+  const now = Date.now();
+  const mutations: OutboxMutation[] = updates.map((update, index) => ({
+    clientMutationId: generateMutationId(), operation: update.operation, entityType: "TASK", entityId: update.entityId,
+    payload: { ...update.payload }, createdAt: now + index, retries: 0,
+  }));
+  await localTransaction(userId, ["meta", "outbox"], "readwrite", tx => {
+    const meta = tx.objectStore("meta");
+    const outbox = tx.objectStore("outbox");
+    const sequence = meta.get("lastEnqueuedAt");
+    sequence.onsuccess = () => {
+      const first = Math.max(now, Number(sequence.result?.value ?? 0) + 1);
+      mutations.forEach((mutation, index) => {
+        mutation.createdAt = first + index;
+        outbox.put(mutation);
+      });
+      meta.put({ key: "lastEnqueuedAt", value: first + mutations.length - 1 });
+    };
+    return () => undefined;
+  });
+  const offlineSince = await getMeta<number>(userId, "offlineSince");
+  if (!offlineSince) await setMeta(userId, "offlineSince", now);
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
+  return mutations;
+}
+
 export async function hydrateLocalSnapshot(
   userId: string,
   data: {

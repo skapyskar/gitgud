@@ -8,7 +8,7 @@ import { formatOfflineTaskDetails, formatTaskScheduleDetails, rankOfflineTaskTit
 import { describeLocalMutation } from "@/lib/assistant/mutationOutcome";
 import { getOfflineSnapshot, getSyncStatus } from "@/lib/offline/syncEngine";
 import { getOutbox } from "@/lib/offline/db";
-import { completeTask, createTask, createTasks, deleteTask, getActiveOfflineUserId, setHabitOccurrenceSkipped, uncompleteTask, updateTask } from "./taskApi";
+import { completeTask, createTask, createTasks, deleteTask, getActiveOfflineUserId, setHabitOccurrenceSkipped, uncompleteTask, updateTask, updateTasks } from "./taskApi";
 
 export type DeleteProposal = { taskId: string; title: string; version: number; expiresAt: number };
 export type TaskChoice = { taskId: string; title: string; label: string; version: number };
@@ -140,17 +140,46 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
     return { text: describeLocalMutation(result, `Saved “${command.title}” ${destination}.`, reviewSync), taskId: result?.task.id };
   }
   if (command.kind === "compound") {
-    const payloads = command.actions.map(action => {
+    if (command.actions.every(action => action.kind === "create")) {
+      const payloads = command.actions.map(action => {
       const fields = action.list === "backlog" ? { type: "BACKLOG" } :
         action.list === "daily habit" || action.list === "weekly habit" ?
           { type: "WEEKLY", repeatDays: action.repeatDays ?? "0,1,2,3,4,5,6" } :
           { type: "DAILY", scheduledDate: (action.list === "tomorrow" ? tomorrow : dayStart(now)).toISOString() };
       return { title: action.title, ...fields };
-    });
-    const result = await createTasks(payloads);
-    if (!result) return { text: "I couldn’t queue the complete set of tasks on this account, so no task was added." };
-    const lines = command.actions.map(action => `• “${action.title}” (${action.list === "backlog" ? "Backlog" : action.list === "daily habit" || action.list === "weekly habit" ? "habit" : action.list})`);
-    return { text: `Queued ${command.actions.length} items on this device. They’ll sync individually when the connection is available; check sync status for server confirmation.\n${lines.join("\n")}` };
+      });
+      const result = await createTasks(payloads);
+      if (!result) return { text: "I couldn’t queue the complete set of tasks on this account, so no task was added." };
+      const lines = command.actions.map(action => action.kind === "create" ?
+        `• “${action.title}” (${action.list === "backlog" ? "Backlog" : action.list === "daily habit" || action.list === "weekly habit" ? "habit" : action.list})` : "");
+      return { text: `Queued ${command.actions.length} items on this device. They’ll sync individually when the connection is available; check sync status for server confirmation.\n${lines.join("\n")}` };
+    }
+    if (command.actions.every(action => action.kind === "rename" || action.kind === "prioritize")) {
+      const grouped = new Map<string, { task: TaskRecord; fields: { title?: string; tier?: "S" | "A" | "B" | "C" } }>();
+      for (const action of command.actions) {
+        const target = normalized(action.target);
+        const matches = tasks.filter(task => normalized(task.title) === target);
+        if (matches.length !== 1) return { text: `I couldn’t uniquely match “${action.target}”. No changes were queued. Use the exact title for each task.` };
+        const task = matches[0];
+        const entry = grouped.get(task.id) ?? { task, fields: {} };
+        const key = action.kind === "rename" ? "title" : "tier";
+        const value = action.kind === "rename" ? action.title.trim() : action.tier;
+        if (key === "title" && entry.fields.title !== undefined && entry.fields.title !== value ||
+            key === "tier" && entry.fields.tier !== undefined && entry.fields.tier !== value) {
+          return { text: `I heard conflicting changes for “${task.title}”. Nothing was changed.` };
+        }
+        if (key === "title") entry.fields.title = value as string;
+        else entry.fields.tier = value as "S" | "A" | "B" | "C";
+        grouped.set(task.id, entry);
+      }
+      const changes = [...grouped.values()].map(({ task, fields }) => ({ taskId: task.id, expectedVersion: task.version, ...fields }));
+      const result = await updateTasks(changes);
+      if (!result) return { text: "I couldn’t queue all of those changes against the latest task versions, so nothing was changed." };
+      const lines = [...grouped.values()].map(({ task, fields }) =>
+        `• “${task.title}”${fields.title ? ` → “${fields.title}”` : ""}${fields.tier ? ` · tier ${fields.tier}` : ""}`);
+      return { text: `${describeLocalMutation(result, `Queued updates for ${grouped.size} tasks.`, reviewSync)}\n${lines.join("\n")}` };
+    }
+    return { text: "I couldn’t safely interpret every part of that request, so I made no changes." };
   }
   if (!("target" in command)) return { text: COMMAND_HELP };
   const target = normalized(command.target);

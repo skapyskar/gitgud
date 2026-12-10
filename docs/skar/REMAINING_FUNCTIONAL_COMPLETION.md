@@ -4,15 +4,15 @@ This is the phase checkpoint ledger for the implementation goal that began after
 
 ## Phase 1 — Offline intelligence checkpoint
 
-Implemented a bounded structured interpretation surface in `localCommands.ts` (intent class, complete actions, entities, constraints and unresolved clauses), plus fully-understood create-only compounds. Local routing sends those compounds through the existing offline assistant. The existing account-scoped task API queues all proposed records in one IndexedDB transaction, with distinct mutation IDs and ordered timestamps; sync remains individually idempotent, so no global server atomicity is claimed. Negated requests, unsupported actions and mixed/destructive compounds are not executed by this path.
+Implemented a bounded structured interpretation surface in `localCommands.ts` (intent class, complete actions, entities, constraints and unresolved clauses), plus fully-understood create compounds and rename/priority metadata-update compounds. Local routing sends supported compounds through the existing offline assistant. Account-scoped APIs queue each full batch in one IndexedDB transaction, with distinct mutation IDs, version checks and ordered timestamps; sync remains individually idempotent, so no global server atomicity is claimed. Offline metadata compounds require every task title to resolve uniquely against the current cached account snapshot; missing, ambiguous, conflicting, negated, unsupported and mixed/destructive clauses queue nothing.
 
-Focused verification at this checkpoint: local language, local routing, and offline/outbox tests passed (48 tests); TypeScript `--noEmit` passed. This is deterministic local-path evidence, not broad natural-language intelligence acceptance.
+Focused verification at this checkpoint: local language, local routing, and offline/outbox tests passed (51 tests); TypeScript `--noEmit`, focused ESLint and `git diff --check` passed. This is deterministic local-path evidence, not broad natural-language intelligence acceptance.
 
 ## Remaining phases
 
 | Phase | Status | Boundary / next action |
 |---|---|---|
-| 1. Offline intelligence | Implemented, checkpointed as `c9cd289` | Structured local interpretation and fully understood create-only compounds use the existing offline assistant and transactional local outbox batch. More complex compound mutations still require online planning or clarification. |
+| 1. Offline intelligence | Implemented, checkpointed as `c9cd289` and `PHASE1_SHA` | Structured local interpretation supports fully understood create and rename/priority compounds through the existing offline assistant and transactional local outbox batches. Other compound mutations still require online planning or clarification. |
 | 2. Conversational reasoning | Implemented, checkpointed as `2b2cfb9` | Conversational reminder cancellation requires an exact unique active reminder title and the owning Android device's notification IDs. Missing, ambiguous, unknown, or unsupported items do not mutate. Android effects remain hardware-dependent. |
 | 3. Capability completion | Implemented bounded batch, checkpointed as `284e91f` (plus `c9cd289`, `2b2cfb9`) | Added exact canonical music search/selection to the shared provider/routine device contract. Existing task/habit lifecycle, navigation/theme controls, progress/Fam analytics, and sync status/recovery controls remain on their established paths. Restricted security/Fam administration and unsupported cross-device/device actions remain explicit. |
 | 4. Intelligent scheduling | Implemented, checkpointed as `74fbb0a` | Deterministic preview uses deadlines, priority, allocated duration, saved weekly availability/date overrides, and dated plus recurring commitments. Optional task-linked Focus suggestions are previews only and never start timers. Application remains approval-gated and revalidates conflicts/windows. |
@@ -53,6 +53,10 @@ No new native voice feature was changed in this remaining-completion pass. The e
 ## Phase 7 checkpoint — reduce passive sync polling
 
 The visible dashboard sync badge now reconciles in the background every 60 seconds rather than every 30 seconds. Initial sync, online/reconnect, tab visibility return, and explicit user sync still reconcile immediately; offline/hidden periods only refresh local status. Passive cross-device updates may therefore appear up to one minute later than before. Focused component diff review only; final full lint/typecheck/regression remains scheduled for closure.
+
+## Phase 1 continuation — offline multi-task metadata updates
+
+The local interpreter accepts bounded compounds composed entirely of exact rename and/or priority clauses. At execution, every target must match exactly one current cached task; multiple operations on one task are merged only when the changed fields do not conflict. The task API checks active-account identity and each expected version before atomically appending the complete update batch to IndexedDB. The UI projection reflects queued updates immediately; the response labels them as queued, and the existing sync engine sends each idempotent mutation separately. No online or server-wide transaction is implied. Creation compounds remain supported; unsupported/mixed/negated compounds remain unresolved with no partial local write. Focused verification: 51 local-language, routing and offline/outbox tests, TypeScript, ESLint and whitespace checks passed. This is deterministic offline execution evidence only.
 
 ## Evidence and repository preservation
 

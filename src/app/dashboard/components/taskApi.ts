@@ -2,7 +2,7 @@
 
 import { calendarDateInput, dayKey, dayStart } from "@/lib/dates";
 import type { RewardEvent } from "../../components/RewardLayer";
-import { enqueueOfflineMutation, enqueueOfflineTaskCreations, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
+import { enqueueOfflineMutation, enqueueOfflineTaskCreations, enqueueOfflineTaskMutations, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
 
 let activeOfflineUserId: string | null = null;
 export function setActiveOfflineUserId(userId: string | null) {
@@ -105,6 +105,38 @@ export function deleteTask(taskId: string, expectedVersion?: number) {
 
 export function updateTask(payload: Record<string, unknown> & { taskId: string }) {
   return call("UPDATE_TASK", payload, payload.taskId, { success: true });
+}
+
+export async function updateTasks(changes: Array<Record<string, unknown> & { taskId: string }>) {
+  if (!changes.length || changes.length > 4 || new Set(changes.map(change => change.taskId)).size !== changes.length ||
+    changes.some(change => Object.keys(change).some(key => !["taskId", "expectedVersion", "title", "tier"].includes(key)) ||
+      (change.title !== undefined && (typeof change.title !== "string" || !change.title.trim() || change.title.length > 200)) ||
+      (change.tier !== undefined && !["S", "A", "B", "C"].includes(String(change.tier))) ||
+      typeof change.taskId !== "string" || !Number.isSafeInteger(change.expectedVersion))) return null;
+  const userId = activeOfflineUserId;
+  if (!userId) return null;
+  const snapshot = await getOfflineSnapshot(userId);
+  if (activeOfflineUserId !== userId || snapshot.userProfile?.id !== userId) return null;
+  const validatedChanges = changes.map(change => ({
+    taskId: change.taskId as string,
+    expectedVersion: change.expectedVersion as number,
+    ...(typeof change.title === "string" ? { title: change.title } : {}),
+    ...(change.tier === "S" || change.tier === "A" || change.tier === "B" || change.tier === "C" ? { tier: change.tier } : {}),
+  }));
+  const updates = validatedChanges.map((change): { operation: "UPDATE_TASK"; entityId: string; payload: Record<string, unknown> } | null => {
+    const task = snapshot.tasks.find(row => row.id === change.taskId);
+    if (!task || task.version !== change.expectedVersion || !Number.isSafeInteger(task.version)) return null;
+    return { operation: "UPDATE_TASK" as const, entityId: String(task.id),
+      payload: { expectedVersion: task.version,
+        ...(typeof change.title === "string" && { title: change.title.trim() }),
+        ...(change.tier !== undefined && { tier: change.tier }) } };
+  });
+  if (updates.some(update => update === null)) return null;
+  const mutations = await enqueueOfflineTaskMutations(userId, updates.filter((update): update is NonNullable<typeof update> => update !== null));
+  if (activeOfflineUserId !== userId) return null;
+  if (navigator.onLine) void synchronizeNow(userId).catch(() => {});
+  return { success: true, syncState: "queued" as const, taskIds: updates.map(update => update!.entityId),
+    mutationIds: mutations.map(mutation => mutation.clientMutationId) };
 }
 
 export function setHabitOccurrenceSkipped(payload: { taskId: string; instanceId: string; skipped: boolean; occurrenceDate?: Date }) {
