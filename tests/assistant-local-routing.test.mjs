@@ -65,6 +65,12 @@ test("a new request is not trapped by a pending choice; a genuine answer remains
   assert.equal(route("cancel", { hasPendingChoices: true }).route, "local");
 });
 
+test("contextual task corrections stay local and are limited to the current selection", () => {
+  const text = "Make the one task you just found high priority";
+  assert.equal(route(text).route, "local");
+  assert.equal(parseLocalCommand(text)?.kind, "prioritize");
+});
+
 test("incomplete move clarification does not consume unrelated requests or chained actions", () => {
   assert.equal(localCommandRoute("Could you put it off?", null, { onlineEnabled: true, hasIncompleteMoveTarget: true }).route, "local");
   assert.equal(route("show my backlog", { hasIncompleteMoveTarget: true }).route, "local");

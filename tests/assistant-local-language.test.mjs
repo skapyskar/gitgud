@@ -421,6 +421,18 @@ test("spoken ordinal references resolve all five displayed task choices", () => 
   assert.equal(taskReference("sixth"), null);
 });
 
+test("natural references to a just-found or just-created task use only current selection", () => {
+  for (const phrase of ["the one task you just found", "that task you found", "the task I just created",
+    "the one you just showed me", "the task we just mentioned"]) {
+    assert.equal(taskReference(phrase), "current", phrase);
+  }
+  assert.equal(taskReference("a task about compiler work"), null);
+  assert.equal(taskReference("the task I mentioned last week"), null);
+  const correction = parseLocalCommand("Make the one task you just found high priority");
+  assert.deepEqual(correction, { kind: "prioritize", target: "the one task you just found", tier: "A" });
+  assert.equal(taskReference(correction.target), "current");
+});
+
 test("offline fast path refuses to partially execute chained or negated requests", () => {
   assert.equal(parseLocalCommand("add reading and then move DBMS to tomorrow"), null);
   assert.equal(parseLocalCommand("don't complete the assignment"), null);

@@ -460,6 +460,7 @@ export type TaskCommand = Extract<LocalCommand, { target: string }>;
 export function taskReference(text: string) {
   const value = normalizeUtterance(text).toLowerCase();
   if (/^(?:it|this|that)(?: (?:task|quest|one))?$/.test(value)) return "current";
+  if (/^(?:(?:the )?(?:one(?: (?:task|quest))?|task|quest)(?: (?:that|which))?(?: (?:you|i|we))?(?: just)? (?:found|created|mentioned|showed|selected)(?: me)?|that (?:one(?: (?:task|quest))?|task|quest)(?: (?:you|i|we))?(?: just)? (?:found|created|mentioned|showed|selected))$/.test(value)) return "current";
   if (/^(?:(?:the )?first(?: one)?|(?:option|number) (?:1|one))$/.test(value)) return 0;
   if (/^(?:(?:the )?second(?: one)?|(?:option|number) (?:2|two))$/.test(value)) return 1;
   if (/^(?:(?:the )?third(?: one)?|(?:option|number) (?:3|three))$/.test(value)) return 2;
