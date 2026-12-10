@@ -102,7 +102,7 @@ The audit enumerates **7 page routes, 57 API route files / 76 exported methods, 
 | Memory and conversations | Consent-gated preference UI/API, scoped provider context, optional session sync | Local context plus optional account server sync | No general episodic memory capability; interactive controls do not fully sync |
 | Navigation, appearance, settings, voice | Local explicit navigation/theme/toggles; provider settings remain UI-controlled | Local UI plus account settings server | Wallpaper upload, arbitrary settings, credentials and security changes remain manual/restricted |
 | Authentication and account security | Sensitive identity/security actions are intentionally denied | Authenticated server / mobile exchange | No assistant credential, payment or account-deletion executor |
-| Synchronization | Local outbox inspection | Local queue and authenticated sync server | Assistant cannot retry or resolve sync conflicts |
+| Synchronization | Local outbox inspection and explicit retry of eligible queued changes; conflict/rejection summary with review guidance | Local account queue and existing authenticated sync server | Retry never forces or silently retries conflicted/rejected operations; those stay in the sync panel. A retry may still leave transiently delayed items queued. |
 | Native bridges | Speech, OCR, audio, theme, share, API and wake-service transports catalogued | Android-only where bridged | These bridges are transports/local affordances, not universal model-callable capabilities; hardware validation remains separate |
 
 ### Prioritized gap selection (maximum eight)

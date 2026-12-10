@@ -12,7 +12,7 @@ Focused verification at this checkpoint: local language, local routing, and offl
 
 | Phase | Status | Boundary / next action |
 |---|---|---|
-| 1. Offline intelligence | Implemented, checkpointed as `c9cd289` and `PHASE1_SHA` | Structured local interpretation supports fully understood create and rename/priority compounds through the existing offline assistant and transactional local outbox batches. Other compound mutations still require online planning or clarification. |
+| 1. Offline intelligence | Implemented, checkpointed as `c9cd289` and `8c3bc7d` | Structured local interpretation supports fully understood create and rename/priority compounds through the existing offline assistant and transactional local outbox batches. Other compound mutations still require online planning or clarification. |
 | 2. Conversational reasoning | Implemented, checkpointed as `2b2cfb9` | Conversational reminder cancellation requires an exact unique active reminder title and the owning Android device's notification IDs. Missing, ambiguous, unknown, or unsupported items do not mutate. Android effects remain hardware-dependent. |
 | 3. Capability completion | Implemented bounded batch, checkpointed as `284e91f` (plus `c9cd289`, `2b2cfb9`) | Added exact canonical music search/selection to the shared provider/routine device contract. Existing task/habit lifecycle, navigation/theme controls, progress/Fam analytics, and sync status/recovery controls remain on their established paths. Restricted security/Fam administration and unsupported cross-device/device actions remain explicit. |
 | 4. Intelligent scheduling | Implemented, checkpointed as `74fbb0a` | Deterministic preview uses deadlines, priority, allocated duration, saved weekly availability/date overrides, and dated plus recurring commitments. Optional task-linked Focus suggestions are previews only and never start timers. Application remains approval-gated and revalidates conflicts/windows. |
@@ -57,6 +57,12 @@ The visible dashboard sync badge now reconciles in the background every 60 secon
 ## Phase 1 continuation — offline multi-task metadata updates
 
 The local interpreter accepts bounded compounds composed entirely of exact rename and/or priority clauses. At execution, every target must match exactly one current cached task; multiple operations on one task are merged only when the changed fields do not conflict. The task API checks active-account identity and each expected version before atomically appending the complete update batch to IndexedDB. The UI projection reflects queued updates immediately; the response labels them as queued, and the existing sync engine sends each idempotent mutation separately. No online or server-wide transaction is implied. Creation compounds remain supported; unsupported/mixed/negated compounds remain unresolved with no partial local write. Focused verification: 51 local-language, routing and offline/outbox tests, TypeScript, ESLint and whitespace checks passed. This is deterministic offline execution evidence only.
+
+## Phase 3 continuation — explicit synchronization recovery
+
+The local assistant now recognizes explicit “try syncing my changes again”/“retry upload tasks” requests and calls the existing account-scoped `synchronizeNow` path. Offline state is reported without attempting a request. Before syncing, any rejected or conflict-marked outbox item blocks the retry and directs the user to review it in the sync panel; the assistant does not force, delete, or silently rebase conflicts. After the attempt, it checks the queue again and reports synced, still pending, or needs review. The response does not expose transport/server error text. Focused language/routing/offline tests, TypeScript, ESLint, and whitespace checks pass. This verifies the assistant route's deterministic policy and existing sync engine integration at software level, not a live server recovery journey.
+
+Checkpoint `8c3bc7d` captures offline compound metadata updates and the capability matrix/phase ledger. The synchronization-recovery continuation is being checkpointed separately.
 
 ## Evidence and repository preservation
 

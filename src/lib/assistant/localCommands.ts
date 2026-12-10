@@ -4,7 +4,7 @@ type SearchList = "all" | "backlog" | "habits";
 
 export type LocalCommand =
   | { kind: "compound"; actions: Array<Extract<LocalCommand, { kind: "create" | "rename" | "prioritize" }>> }
-  | { kind: "help" | "progress" | "next" | "greet" | "thanks" | "syncStatus" }
+  | { kind: "help" | "progress" | "next" | "greet" | "thanks" | "syncStatus" | "retrySync" }
   | { kind: "list"; list: List }
   | { kind: "list"; list: "weekday"; weekday: number; nextWeek: boolean }
   | { kind: "search"; query: string; list: SearchList | "today" | "tomorrow" | "overdue";
@@ -55,6 +55,7 @@ export const COMMAND_HELP = [
   "Find tasks about networks, or search the backlog for project notes (works offline on this device).",
   "Filter or sort cached tasks: “show completed tasks,” “show S-tier tasks,” or “sort my tasks by deadline.”",
   "Ask “what hasn't synced?” to review locally queued task changes.",
+  "If the connection is back, ask “try syncing my changes again.” Conflicts still need review in the sync panel.",
   "Add a task called Finish assignment for tomorrow, create a daily habit called Read, or create a habit called Gym every Monday, Wednesday, Friday.",
   "Change habit Gym to Mondays and Wednesdays, weekdays, or weekends to update its repeat days.",
   "Move Finish assignment to tomorrow, complete Finish assignment, or undo completion of Finish assignment.",
@@ -276,6 +277,9 @@ export function parseLocalCommand(input: string): LocalCommand | null {
   if (/^(?:what(?:['’]s| is) overdue|am i behind on anything|which tasks are late)$/i.test(command)) return { kind: "list", list: "overdue" };
   if (/^(?:(?:what(?:['’]s| is| do i have) (?:left )?(?:for )?today)|(?:show|list) (?:me )?(?:my )?(?:today['’]s tasks|tasks (?:for )?today))$/i.test(command)) {
     return { kind: "list", list: "today" };
+  }
+  if (/^(?:(?:try|retry) (?:sync(?:ing)?|upload(?:ing)?) (?:my )?(?:changes|tasks)(?: again)?|sync (?:my )?(?:pending )?(?:changes|tasks) again|upload (?:my )?(?:pending )?(?:changes|tasks))$/i.test(command)) {
+    return { kind: "retrySync" };
   }
   const inferredAgenda = inferAgendaRead(command);
   if (inferredAgenda) return inferredAgenda;

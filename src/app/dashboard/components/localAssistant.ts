@@ -6,7 +6,7 @@ import { formatProgressSummary } from "@/lib/gamification";
 import { formatPendingSyncSummary } from "@/lib/assistant/syncStatus";
 import { formatOfflineTaskDetails, formatTaskScheduleDetails, rankOfflineTaskTitleCandidates, recommendNextOfflineTask, searchOfflineTasks } from "@/lib/assistant/localTaskSearch";
 import { describeLocalMutation } from "@/lib/assistant/mutationOutcome";
-import { getOfflineSnapshot, getSyncStatus } from "@/lib/offline/syncEngine";
+import { getOfflineSnapshot, getSyncStatus, synchronizeNow } from "@/lib/offline/syncEngine";
 import { getOutbox } from "@/lib/offline/db";
 import { completeTask, createTask, createTasks, deleteTask, getActiveOfflineUserId, setHabitOccurrenceSkipped, uncompleteTask, updateTask, updateTasks } from "./taskApi";
 
@@ -58,6 +58,22 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
     const text = formatPendingSyncSummary(outbox, tasks);
     return { text: outbox.length === 0 && status.state !== "synced" ?
       `There are no queued task changes. Sync status: ${status.state.replaceAll("_", " ")}.` : text };
+  }
+  if (command.kind === "retrySync") {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return { text: "This device is offline. Your changes remain saved here; reconnect, then ask me to sync again." };
+    const before = await getSyncStatus(userId);
+    if (before.conflicts.length) return { text: `${before.conflicts.length} queued change${before.conflicts.length === 1 ? " needs" : "s need"} review in the sync panel. I left conflicted or rejected changes untouched.` };
+    if (before.pendingCount === 0) return { text: "There are no queued changes to sync; this device is up to date." };
+    try {
+      await synchronizeNow(userId);
+      if (getActiveOfflineUserId() !== userId) return { text: "The active account changed before sync finished. Open the sync panel to check the current account." };
+      const after = await getSyncStatus(userId);
+      if (after.state === "synced") return { text: "Your queued changes have synced." };
+      if (after.conflicts.length) return { text: `${after.conflicts.length} queued change${after.conflicts.length === 1 ? " needs" : "s need"} review in the sync panel. I did not retry those conflicts.` };
+      return { text: `${after.pendingCount} change${after.pendingCount === 1 ? " is" : "s are"} still waiting to sync. Check the sync panel for its current status.` };
+    } catch {
+      return { text: "I couldn’t finish syncing. Your local changes are still saved; check the sync panel before trying again." };
+    }
   }
   if (command.kind === "progress") {
     const sync = await getSyncStatus(userId);

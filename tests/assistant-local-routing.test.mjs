@@ -51,6 +51,12 @@ test("fully resolved multi-task metadata updates stay offline while unsupported 
   assert.equal(route("rename Compiler revision to Compiler review and make DBMS notes low priority and delete old notes").route, "online");
 });
 
+test("an explicit sync retry stays local while ambiguous recovery language does not", () => {
+  assert.equal(route("try syncing my changes again").route, "local");
+  assert.equal(route("what hasn't synced").route, "local");
+  assert.equal(route("automatically fix all my sync problems").route, "online");
+});
+
 test("a new request is not trapped by a pending choice; a genuine answer remains local", () => {
   assert.equal(route("show my backlog", { hasPendingChoices: true }).route, "online");
   assert.equal(route("the second one", { history: ["Which task did you mean?"], hasPendingChoices: true }).route, "local");

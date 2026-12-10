@@ -193,6 +193,14 @@ test("offline sync status recognizes queue and conflict questions", () => {
   assert.deepEqual(parseLocalCommand("show my tasks"), { kind: "list", list: "all" });
 });
 
+test("offline sync recovery requires an explicit retry request", () => {
+  for (const text of ["try syncing my changes again", "retry upload tasks", "sync my pending changes again"]) {
+    assert.deepEqual(parseLocalCommand(text), { kind: "retrySync" });
+  }
+  assert.equal(parseLocalCommand("what hasn't synced")?.kind, "syncStatus");
+  assert.equal(parseLocalCommand("sync my changes automatically forever"), null);
+});
+
 test("offline backlog intent resolves varied read phrasing while mutations stay unresolved", () => {
   for (const phrase of [
     "What work is waiting in my backlog?",
