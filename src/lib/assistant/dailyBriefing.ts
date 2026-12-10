@@ -44,8 +44,20 @@ function validTimestamp(value: unknown) {
   return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY;
 }
 
-function shortTaskNames(tasks: readonly BriefingTask[]) {
-  const names = tasks.map(task => typeof task.title === "string" ? task.title.trim().slice(0, 34) : "")
+function shortTaskNames(tasks: readonly BriefingTask[], timeZone: string, includeDeadlineTime = false) {
+  const names = tasks.map(task => {
+    if (typeof task.title !== "string") return "";
+    const title = task.title.trim().slice(0, includeDeadlineTime ? 28 : 34);
+    if (!title || !includeDeadlineTime) return title;
+    const value = task.deadlineTime ?? task.deadline;
+    const isCalendarDate = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const parsed = new Date(String(value ?? ""));
+    const dateOnlyMidnight = task.deadlineTime == null && Number.isFinite(parsed.getTime()) &&
+      parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0 && parsed.getUTCMilliseconds() === 0;
+    if (isCalendarDate || dateOnlyMidnight || !Number.isFinite(parsed.getTime())) return title;
+    const time = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(parsed);
+    return `${title} at ${time}`;
+  })
     .filter(Boolean).slice(0, 2);
   const remainder = tasks.length - names.length;
   return `${names.join(", ")}${remainder > 0 ? `, and ${remainder} more` : ""}`;
@@ -99,8 +111,8 @@ export function createTodayBriefing(tasks: readonly BriefingTask[], now = new Da
   const plan = [taskCount ? `${taskCount} ${taskCount === 1 ? "task" : "tasks"}` : "", habitCount ? `${habitCount} ${habitCount === 1 ? "habit" : "habits"}` : ""]
     .filter(Boolean).join(" and ");
   const parts = [plan ? `${plan} planned today` : "No tasks are scheduled today",
-    overdue.length ? `${overdue.length} overdue${shortTaskNames(overdue) ? `: ${shortTaskNames(overdue)}` : ""}` : "",
-    dueToday.length ? `Due today: ${shortTaskNames(dueToday)}` : ""]
+    overdue.length ? `${overdue.length} overdue${shortTaskNames(overdue, timeZone) ? `: ${shortTaskNames(overdue, timeZone)}` : ""}` : "",
+    dueToday.length ? `Due today: ${shortTaskNames(dueToday, timeZone, true)}` : ""]
     .filter(Boolean);
   if (typeof nextCommitment?.title === "string" && nextCommitment.title.trim()) {
     const time = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(String(nextCommitment.plannedStartTime)));

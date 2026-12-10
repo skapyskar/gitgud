@@ -86,7 +86,7 @@ test("morning briefing counts deadline calendar dates in the rule timezone witho
     { id: "due-only", type: "BACKLOG", title: "Pay bill", deadlineTime: "2026-12-09T21:00:00Z" },
     { id: "yesterday-local", type: "DAILY", title: "Past item", deadlineTime: "2026-12-09T17:30:00Z" },
   ], now, "Asia/Kolkata");
-  assert.equal(summary, "2 tasks planned today. 1 overdue: Past item. Due today: Submit form, Pay bill. First up: Submit form.");
+  assert.equal(summary, "2 tasks planned today. 1 overdue: Past item. Due today: Submit form at 01:30, Pay bill at 02:30. First up: Submit form.");
 });
 
 test("morning briefing treats date-only deadlines as local calendar days and includes overdue backlog", () => {
