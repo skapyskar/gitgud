@@ -6,7 +6,7 @@ export type LocalRouteDecision = "local" | "online" | "clarify";
 
 const LOCAL_COMMAND_CAPABILITIES: Partial<Record<LocalCommand["kind"], string[]>> = {
   list: ["search_tasks"], search: ["search_tasks"], next: ["search_tasks"], progress: ["get_productivity"],
-  create: ["create_task"], complete: ["complete_task"], undo: ["uncomplete_task"],
+  create: ["create_task"], compound: ["create_task"], complete: ["complete_task"], undo: ["uncomplete_task"],
   move: ["update_task"], repeat: ["update_task"], skipOccurrence: ["update_task"], restoreOccurrence: ["update_task"],
   rename: ["update_task"], prioritize: ["update_task"], delete: ["delete_task"], details: ["search_tasks"],
 };
@@ -18,7 +18,7 @@ const PROVIDER_DOMAINS = new Set<string>(Object.values(ASSISTANT_CAPABILITY_META
   .flatMap(capability => capability.contextDomains).filter(domain => !LOCAL_DOMAINS.has(domain)));
 
 const MUTATING_COMMANDS = new Set<LocalCommand["kind"]>([
-  "create", "complete", "undo", "move", "repeat", "skipOccurrence", "restoreOccurrence", "rename", "prioritize", "delete",
+  "create", "compound", "complete", "undo", "move", "repeat", "skipOccurrence", "restoreOccurrence", "rename", "prioritize", "delete",
 ]);
 
 function memoryOrPreferenceRequest(input: string) {
@@ -31,6 +31,7 @@ export function isPreferenceManagementMutation(input: string) {
 }
 
 function compoundMutation(input: string, command: LocalCommand) {
+  if (command.kind === "compound") return false;
   if (!MUTATING_COMMANDS.has(command.kind)) return false;
   // A selected-day habit is one action; its weekday conjunction is recurrence data.
   if (command.kind === "create" && (command.list === "daily habit" || command.list === "weekly habit")) {

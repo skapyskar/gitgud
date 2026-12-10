@@ -2,7 +2,7 @@
 
 import { calendarDateInput, dayKey, dayStart } from "@/lib/dates";
 import type { RewardEvent } from "../../components/RewardLayer";
-import { enqueueOfflineMutation, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
+import { enqueueOfflineMutation, enqueueOfflineTaskCreations, generateMutationId, getOfflineSnapshot, synchronizeNow } from "@/lib/offline/syncEngine";
 
 let activeOfflineUserId: string | null = null;
 export function setActiveOfflineUserId(userId: string | null) {
@@ -62,6 +62,25 @@ export function createTask(payload: Record<string, unknown>) {
   return call<{ success: boolean; task: { id: string } }>(
     "CREATE_TASK", { ...payload, id: tempId }, tempId, { success: true, task: { id: tempId } }
   );
+}
+
+export async function createTasks(payloads: Record<string, unknown>[]) {
+  if (!payloads.length || payloads.some(payload => typeof payload.title !== "string" || !payload.title.trim() || payload.title.length > 200)) return null;
+  const userId = activeOfflineUserId;
+  if (!userId) return null;
+  const snapshot = await getOfflineSnapshot(userId);
+  if (activeOfflineUserId !== userId || snapshot.userProfile?.id !== userId) return null;
+  const tasks = payloads.map(payload => {
+    const id = typeof payload.id === "string" ? payload.id : `local_${generateMutationId()}`;
+    return { id, payload: { ...payload, id,
+      ...(Object.hasOwn(payload, "scheduledDate") && { scheduledDate: calendarDateInput(payload.scheduledDate) }),
+      ...(Object.hasOwn(payload, "plannedDate") && { plannedDate: calendarDateInput(payload.plannedDate) }),
+    } };
+  });
+  const mutations = await enqueueOfflineTaskCreations(userId, tasks);
+  if (activeOfflineUserId !== userId) return null;
+  if (navigator.onLine) void synchronizeNow(userId).catch(() => {});
+  return { success: true, syncState: "queued" as const, tasks: tasks.map(task => ({ id: task.id })), mutationIds: mutations.map(item => item.clientMutationId) };
 }
 
 export function completeTask(payload: {

@@ -29,11 +29,10 @@ test("complete single-action commands stay on the offline fast path", () => {
   assert.equal(route("create a habit called reading every Monday and Wednesday").route, "local");
 });
 
-test("routines, multi-task requests, compound mutations, and preference management do not become one local task", () => {
+test("routines, unsupported multi-action requests, and preference management do not become one local task", () => {
   for (const text of [
     "create a study routine that finds my highest priority task and starts a focus session",
     "create two tasks: revise OS for today and learn Docker for my backlog",
-    "add a habit called reading every weekday and put buy a book into my backlog",
     "remove that saved preference",
   ]) {
     assert.notEqual(parseLocalCommand(text)?.kind, "create", text);
@@ -41,9 +40,10 @@ test("routines, multi-task requests, compound mutations, and preference manageme
   }
 });
 
-test("a compound habit plus backlog request without recurrence markers reaches the provider", () => {
+test("a fully understood habit plus backlog request stays on the offline path", () => {
   const text = "Create a 25-minute reading habit and add buy a book to my backlog";
-  assert.equal(route(text).route, "online");
+  assert.equal(route(text).route, "local");
+  assert.equal(parseLocalCommand(text)?.kind, "compound");
 });
 
 test("a new request is not trapped by a pending choice; a genuine answer remains local", () => {

@@ -157,6 +157,34 @@ export async function enqueueOfflineMutation(
   return mut;
 }
 
+/** Enqueue a fully validated set of new tasks atomically in the local account outbox. */
+export async function enqueueOfflineTaskCreations(userId: string, tasks: Array<{ id: string; payload: Record<string, unknown> }>): Promise<OutboxMutation[]> {
+  if (!tasks.length) return [];
+  const now = Date.now();
+  const mutations = tasks.map(({ id, payload }, index): OutboxMutation => ({
+    clientMutationId: generateMutationId(), operation: "CREATE_TASK", entityType: "TASK", entityId: id,
+    payload: { ...payload, id }, createdAt: now + index, retries: 0,
+  }));
+  await localTransaction(userId, ["meta", "outbox"], "readwrite", tx => {
+    const meta = tx.objectStore("meta");
+    const outbox = tx.objectStore("outbox");
+    const sequence = meta.get("lastEnqueuedAt");
+    sequence.onsuccess = () => {
+      const first = Math.max(now, Number(sequence.result?.value ?? 0) + 1);
+      mutations.forEach((mutation, index) => {
+        mutation.createdAt = first + index;
+        outbox.put(mutation);
+      });
+      meta.put({ key: "lastEnqueuedAt", value: first + mutations.length - 1 });
+    };
+    return () => undefined;
+  });
+  const offlineSince = await getMeta<number>(userId, "offlineSince");
+  if (!offlineSince) await setMeta(userId, "offlineSince", now);
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
+  return mutations;
+}
+
 export async function hydrateLocalSnapshot(
   userId: string,
   data: {

@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { isContinueSpeakingRequest, isReminderListRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, resolveWeekdayDate, taskReference } = await import("../src/lib/assistant/localCommands.ts");
+const { interpretLocalRequest, isContinueSpeakingRequest, isReminderListRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, resolveWeekdayDate, taskReference } = await import("../src/lib/assistant/localCommands.ts");
 const { formatPendingSyncSummary } = await import("../src/lib/assistant/syncStatus.ts");
 const { formatOfflineTaskDetails, formatTaskScheduleDetails, rankOfflineTaskTitleCandidates, recommendNextOfflineTask, searchOfflineTasks } = await import("../src/lib/assistant/localTaskSearch.ts");
 const themes = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../src/app/components/themes.json", import.meta.url), "utf8"));
@@ -29,6 +29,18 @@ test("offline commands recognize common natural variants without changing their 
     { kind: "complete", target: "revise operating systems" });
   assert.deepEqual(parseLocalCommand("finish read chapter 4"),
     { kind: "complete", target: "read chapter 4" });
+});
+
+test("offline structured interpretation accepts complete create compounds and rejects any unresolved or negated clause", () => {
+  const parsed = parseLocalCommand("Create a daily habit called Reading and add Buy a notebook to my backlog");
+  assert.deepEqual(parsed, { kind: "compound", actions: [
+    { kind: "create", title: "Reading", list: "daily habit" },
+    { kind: "create", title: "Buy a notebook", list: "backlog" },
+  ] });
+  assert.deepEqual(interpretLocalRequest("Create a daily habit called Reading and add Buy a notebook to my backlog").entities,
+    ["Reading", "Buy a notebook"]);
+  assert.equal(parseLocalCommand("Add revise OS and delete my old assignment"), null);
+  assert.equal(parseLocalCommand("Add revise OS and don't add buy a book"), null);
 });
 
 test("repeat-answer control recognizes natural variants without catching task repeats", () => {

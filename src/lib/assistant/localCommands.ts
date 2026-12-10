@@ -3,6 +3,7 @@ type List = Day | "overdue" | "backlog" | "habits" | "all";
 type SearchList = "all" | "backlog" | "habits";
 
 export type LocalCommand =
+  | { kind: "compound"; actions: Array<Extract<LocalCommand, { kind: "create" }>> }
   | { kind: "help" | "progress" | "next" | "greet" | "thanks" | "syncStatus" }
   | { kind: "list"; list: List }
   | { kind: "list"; list: "weekday"; weekday: number; nextWeek: boolean }
@@ -17,6 +18,31 @@ export type LocalCommand =
   | { kind: "rename"; target: string; title: string }
   | { kind: "prioritize"; target: string; tier: "S" | "A" | "B" | "C" }
   | { kind: "complete" | "undo" | "delete"; target: string };
+
+export type LocalInterpretation = {
+  intent: "single" | "compound" | "unresolved";
+  actions: LocalCommand[];
+  unresolvedClauses: string[];
+  entities: string[];
+  constraints: string[];
+};
+
+/** Parse a bounded compound request only when every clause independently maps to a supported command. */
+export function interpretLocalRequest(input: string): LocalInterpretation {
+  const normalized = normalizeUtterance(input);
+  const clauses = normalized.split(/\s*(?:;|\bthen\b|\band also\b|\balso\b|\bplus\b|\band\s+(?=(?:add|create|make|new|put|drop|save|move|complete|finish|rename|delete|remove|set|change|skip|restore)\b))\s*/i)
+    .map(part => part.trim()).filter(Boolean);
+  const actions = clauses.map(parseLocalCommand);
+  const unresolvedClauses = clauses.filter((_, index) => !actions[index]);
+  const resolved = actions.filter((item): item is LocalCommand => item !== null);
+  const supported = resolved.length === clauses.length && resolved.length > 0 &&
+    resolved.every(item => item.kind === "create") && !/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(normalized);
+  const constraints = normalized.match(/\b(?:today|tomorrow|backlog|daily|weekly|every\s+[a-z, ]+)\b/gi) ?? [];
+  const entities = resolved.flatMap(item => item.kind === "create" ? [item.title] : "target" in item ? [item.target] : []);
+  if (supported) return { intent: resolved.length > 1 ? "compound" : "single", actions: resolved, unresolvedClauses: [], entities, constraints };
+  return { intent: unresolvedClauses.length || clauses.length > 1 ? "unresolved" : "single",
+    actions: unresolvedClauses.length ? [] : resolved, unresolvedClauses, entities, constraints };
+}
 
 export const COMMAND_HELP = [
   "Show today's tasks, show overdue tasks, or ask “What should I work on next?”",
@@ -184,6 +210,16 @@ export function isReminderListRequest(input: string) {
 
 export function parseLocalCommand(input: string): LocalCommand | null {
   const command = normalizeUtterance(input);
+  const clauses = command.split(/\s*(?:;|\bthen\b|\band also\b|\balso\b|\bplus\b|\band\s+(?=(?:add|create|make|new|put|drop|save|move|complete|finish|rename|delete|remove|set|change|skip|restore)\b))\s*/i)
+    .map(part => part.trim()).filter(Boolean);
+  if (clauses.length > 1) {
+    if (/\b(?:don't|do not|never|without|except|unless|but)\b/i.test(command)) return null;
+    const actions = clauses.map(parseLocalCommand);
+    if (actions.every((item): item is Extract<LocalCommand, { kind: "create" }> => item?.kind === "create")) {
+      return { kind: "compound", actions };
+    }
+    return null;
+  }
   // A backlog-scoped lifecycle request needs entity resolution; never treat the
   // whole phrase as a task title for a destructive local fast path.
   if (/\b(?:backlog|brain dump)\b/i.test(command) &&

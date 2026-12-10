@@ -8,7 +8,7 @@ import { formatOfflineTaskDetails, formatTaskScheduleDetails, rankOfflineTaskTit
 import { describeLocalMutation } from "@/lib/assistant/mutationOutcome";
 import { getOfflineSnapshot, getSyncStatus } from "@/lib/offline/syncEngine";
 import { getOutbox } from "@/lib/offline/db";
-import { completeTask, createTask, deleteTask, getActiveOfflineUserId, setHabitOccurrenceSkipped, uncompleteTask, updateTask } from "./taskApi";
+import { completeTask, createTask, createTasks, deleteTask, getActiveOfflineUserId, setHabitOccurrenceSkipped, uncompleteTask, updateTask } from "./taskApi";
 
 export type DeleteProposal = { taskId: string; title: string; version: number; expiresAt: number };
 export type TaskChoice = { taskId: string; title: string; label: string; version: number };
@@ -138,6 +138,19 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
         `for ${command.list}`;
     const result = await createTask({ title: command.title, ...fields });
     return { text: describeLocalMutation(result, `Saved “${command.title}” ${destination}.`, reviewSync), taskId: result?.task.id };
+  }
+  if (command.kind === "compound") {
+    const payloads = command.actions.map(action => {
+      const fields = action.list === "backlog" ? { type: "BACKLOG" } :
+        action.list === "daily habit" || action.list === "weekly habit" ?
+          { type: "WEEKLY", repeatDays: action.repeatDays ?? "0,1,2,3,4,5,6" } :
+          { type: "DAILY", scheduledDate: (action.list === "tomorrow" ? tomorrow : dayStart(now)).toISOString() };
+      return { title: action.title, ...fields };
+    });
+    const result = await createTasks(payloads);
+    if (!result) return { text: "I couldn’t queue the complete set of tasks on this account, so no task was added." };
+    const lines = command.actions.map(action => `• “${action.title}” (${action.list === "backlog" ? "Backlog" : action.list === "daily habit" || action.list === "weekly habit" ? "habit" : action.list})`);
+    return { text: `Queued ${command.actions.length} items on this device. They’ll sync individually when the connection is available; check sync status for server confirmation.\n${lines.join("\n")}` };
   }
   if (!("target" in command)) return { text: COMMAND_HELP };
   const target = normalized(command.target);

@@ -149,6 +149,23 @@ test("offline enqueue persists task locally, survives simulated restart, and cle
   assert.equal(snapBAfter.tasks[0].title, "User B private task");
 });
 
+test("compound offline task creation enqueues every validated record together with ordered stable receipts", async () => {
+  const userId = "compound_user";
+  await dbMod.clearAccountData(userId);
+  const items = [
+    { id: "local_habit", payload: { title: "Reading", type: "WEEKLY", repeatDays: "1,3,5" } },
+    { id: "local_backlog", payload: { title: "Buy a notebook", type: "BACKLOG" } },
+  ];
+  const rows = await syncMod.enqueueOfflineTaskCreations(userId, items);
+  assert.equal(rows.length, 2);
+  assert.ok(rows[0].createdAt < rows[1].createdAt);
+  assert.deepEqual(rows.map(row => row.payload.title), ["Reading", "Buy a notebook"]);
+  assert.equal(new Set(rows.map(row => row.clientMutationId)).size, 2);
+  const snapshot = await syncMod.getOfflineSnapshot(userId);
+  assert.deepEqual(snapshot.tasks.map(task => task.title), ["Reading", "Buy a notebook"]);
+  assert.equal((await syncMod.getSyncStatus(userId)).pendingCount, 2);
+});
+
 test("offline task projection keeps a skipped habit occurrence incomplete and can restore it", () => {
   const template = { id: "habit-1", title: "Gym", type: "WEEKLY", repeatDays: "1,3,5", tier: "A",
     isCompleted: false, completedFrequency: 0, version: 4 };
