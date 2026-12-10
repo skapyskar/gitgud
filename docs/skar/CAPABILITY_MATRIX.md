@@ -1,6 +1,6 @@
 # Skar capability matrix
 
-Status: source-reviewed 2026-12-08, application coverage remains partial. The machine-readable [capability inventory](./capability-inventory.json) includes the canonical online/local entries, domain coverage matrix, exported API route methods, page routes, and native bridge inventory. A source mapping is not an E2E claim; each evidence statement distinguishes automated route/database checks from browser, physical-device, and live-provider verification.
+Status: source-reviewed 2026-12-10, application coverage remains partial. The machine-readable [capability inventory](./capability-inventory.json) includes the canonical online/local entries, domain coverage matrix, exported API route methods, page routes, and native bridge inventory. A source mapping is not an E2E claim; each evidence statement distinguishes automated route/database checks from browser, physical-device, and live-provider verification.
 
 Each online capability now declares its required user-data context domains in the registry and machine-readable inventory. The provider uses those declarations to filter model tools, and the server executor repeats the same check before accessing data or mutating state; requests without the required selected context fail closed.
 

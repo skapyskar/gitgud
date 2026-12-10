@@ -493,6 +493,19 @@
       ]
     },
     {
+      "id": "tasks.recommend-next.offline",
+      "mode": "local-device",
+      "risk": "read",
+      "policy": "account-scoped-cached-projection",
+      "status": "implemented",
+      "limitations": [
+        "ranks cached open work by overdue state, today's schedule, upcoming dates, and backlog",
+        "uses local calendar dates, then deadline/date, planned start, tier, and title as deterministic ranking inputs",
+        "excludes completed and skipped tasks and does not mutate application state",
+        "cached projections may be stale or incomplete; recommendations are advisory and not a constraint solver"
+      ]
+    },
+    {
       "id": "productivity.summary.offline",
       "mode": "local-device",
       "risk": "read",
