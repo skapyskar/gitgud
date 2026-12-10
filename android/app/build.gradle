@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "com.gitgud.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 7
-        versionName "1.2.4"
+        versionCode 8
+        versionName "3.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         def targetAbi = System.getenv('GITGUD_ANDROID_ABI')
         if (targetAbi) {
@@ -30,12 +30,6 @@ android {
         }
     }
     buildTypes {
-        debug {
-            if (project.hasProperty('gitgudPhysicalAcceptance')) {
-                applicationIdSuffix ".physicaltest"
-                versionNameSuffix "-physical-test"
-            }
-        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
