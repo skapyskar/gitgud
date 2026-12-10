@@ -53,7 +53,7 @@ test("opt-in daily briefing uses the account-local date and cached open tasks on
     { id: "past", type: "DAILY", title: "Old task", scheduledDate: "2026-12-09T00:00:00.000Z" },
     { id: "backlog", type: "BACKLOG", title: "Later" },
   ], now, "Asia/Kolkata");
-  assert.equal(summary, "1 task and 1 habit planned today. 1 overdue. First up: Study systems.");
+  assert.equal(summary, "1 task and 1 habit planned today. 1 overdue: Old task. First up: Study systems.");
   assert.equal(renderAssistantRuleBody(`Good morning. ${TODAY_BRIEFING_TOKEN}`, "DAY_START", [
     { id: "today", type: "DAILY", title: "Study systems", tier: "S", scheduledDate: "2026-12-10T00:00:00.000Z" },
   ], now, "Asia/Kolkata"), "Good morning. 1 task planned today. First up: Study systems.");
@@ -76,7 +76,7 @@ test("scheduled weekly briefings are computed for each occurrence date, not the 
     { type: "DAILY", title: "Monday task", tier: "A", scheduledDate: "2026-12-14T00:00:00Z" },
     { type: "WEEKLY", title: "Monday habit", tier: "S", repeatDays: "1" },
   ], new Date("2026-12-14T02:30:00Z"), "Asia/Kolkata");
-  assert.equal(rendered, "1 task and 1 habit planned today. 1 overdue. First up: Monday habit.");
+  assert.equal(rendered, "1 task and 1 habit planned today. 1 overdue: Thursday task. First up: Monday habit.");
 });
 
 test("morning briefing counts deadline calendar dates in the rule timezone without duplicates", () => {
@@ -86,7 +86,7 @@ test("morning briefing counts deadline calendar dates in the rule timezone witho
     { id: "due-only", type: "BACKLOG", title: "Pay bill", deadlineTime: "2026-12-09T21:00:00Z" },
     { id: "yesterday-local", type: "DAILY", title: "Past item", deadlineTime: "2026-12-09T17:30:00Z" },
   ], now, "Asia/Kolkata");
-  assert.equal(summary, "2 tasks planned today. 1 overdue. First up: Submit form.");
+  assert.equal(summary, "2 tasks planned today. 1 overdue: Past item. Due today: Submit form, Pay bill. First up: Submit form.");
 });
 
 test("morning briefing treats date-only deadlines as local calendar days and includes overdue backlog", () => {
@@ -95,7 +95,17 @@ test("morning briefing treats date-only deadlines as local calendar days and inc
     { id: "old-backlog", type: "BACKLOG", title: "Pay bill", deadline: "2026-12-09T00:00:00.000Z" },
     { id: "due-today", type: "BACKLOG", title: "Submit form", deadline: "2026-12-10T00:00:00.000Z", allocatedDuration: 35 },
   ], now, "Asia/Kolkata");
-  assert.equal(summary, "1 task planned today. 1 overdue. First up: Submit form. Optional Focus: 35 min for Submit form.");
+  assert.equal(summary, "1 task planned today. 1 overdue: Pay bill. Due today: Submit form. First up: Submit form. Optional Focus: 35 min for Submit form.");
+});
+
+test("opt-in morning briefing names due items and the next local scheduled commitment", () => {
+  const now = new Date("2026-12-10T02:00:00Z"); // 07:30 in Asia/Kolkata.
+  const summary = createTodayBriefing([
+    { id: "late", type: "BACKLOG", title: "Pay bill", deadline: "2026-12-09T00:00:00.000Z" },
+    { id: "due", type: "DAILY", title: "Submit form", scheduledDate: "2026-12-10T00:00:00.000Z", deadline: "2026-12-10T00:00:00.000Z", allocatedDuration: 35 },
+    { id: "class", type: "DAILY", title: "Lab", scheduledDate: "2026-12-10T00:00:00.000Z", plannedStartTime: "2026-12-10T04:00:00.000Z" },
+  ], now, "Asia/Kolkata");
+  assert.equal(summary, "2 tasks planned today. 1 overdue: Pay bill. Due today: Submit form. Next: Lab at 09:30. Optional Focus: 35 min for Submit form.");
 });
 
 test("event policy honors matching triggers, day/time window, quiet hours, daily cap, and expiry", () => {

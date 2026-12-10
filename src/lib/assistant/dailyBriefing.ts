@@ -44,6 +44,13 @@ function validTimestamp(value: unknown) {
   return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY;
 }
 
+function shortTaskNames(tasks: readonly BriefingTask[]) {
+  const names = tasks.map(task => typeof task.title === "string" ? task.title.trim().slice(0, 34) : "")
+    .filter(Boolean).slice(0, 2);
+  const remainder = tasks.length - names.length;
+  return `${names.join(", ")}${remainder > 0 ? `, and ${remainder} more` : ""}`;
+}
+
 export function createTodayBriefing(tasks: readonly BriefingTask[], now = new Date(), timeZone = "UTC") {
   const today = localDateKey(now, timeZone);
   const todayWeekday = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(now);
@@ -57,6 +64,7 @@ export function createTodayBriefing(tasks: readonly BriefingTask[], now = new Da
     (scheduledDateKey(task.scheduledDate) === today || deadlineDay(task) === today));
   const activeHabits = openTasks.filter(task => task.type === "WEEKLY" && String(task.repeatDays ?? "").split(",").includes(String(weekdayIndex)) &&
     !(typeof task.id === "string" && todayInstances.has(task.id)));
+  const dueToday = openTasks.filter(task => task.type !== "WEEKLY" && deadlineDay(task) === today);
   const overdue = openTasks.filter(task => {
     if (task.type === "WEEKLY") return false;
     const explicitDeadline = task.deadlineTime !== undefined && task.deadlineTime !== null && task.deadlineTime !== ""
@@ -79,16 +87,28 @@ export function createTodayBriefing(tasks: readonly BriefingTask[], now = new Da
     validTimestamp(a.plannedStartTime ?? a.deadlineTime ?? a.deadline) - validTimestamp(b.plannedStartTime ?? b.deadlineTime ?? b.deadline) ||
     priority(a) - priority(b) ||
     String(a.title ?? "").localeCompare(String(b.title ?? "")))[0];
+  const nextCommitment = [...scheduledToday, ...activeHabits]
+    .filter(task => {
+      const startsAt = validTimestamp(task.plannedStartTime);
+      return Number.isFinite(startsAt) && startsAt > now.getTime() && localDateKey(new Date(startsAt), timeZone) === today;
+    })
+    .sort((a, b) => validTimestamp(a.plannedStartTime) - validTimestamp(b.plannedStartTime))[0];
   const taskCount = scheduledToday.length;
   const habitCount = activeHabits.length;
   if (!taskCount && !habitCount && !overdue.length) return "Nothing is scheduled yet.";
   const plan = [taskCount ? `${taskCount} ${taskCount === 1 ? "task" : "tasks"}` : "", habitCount ? `${habitCount} ${habitCount === 1 ? "habit" : "habits"}` : ""]
     .filter(Boolean).join(" and ");
-  const parts = [plan ? `${plan} planned today` : "No tasks are scheduled today", overdue.length ? `${overdue.length} overdue` : ""]
+  const parts = [plan ? `${plan} planned today` : "No tasks are scheduled today",
+    overdue.length ? `${overdue.length} overdue${shortTaskNames(overdue) ? `: ${shortTaskNames(overdue)}` : ""}` : "",
+    dueToday.length ? `Due today: ${shortTaskNames(dueToday)}` : ""]
     .filter(Boolean);
+  if (typeof nextCommitment?.title === "string" && nextCommitment.title.trim()) {
+    const time = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(String(nextCommitment.plannedStartTime)));
+    parts.push(`Next: ${nextCommitment.title.trim().slice(0, 34)} at ${time}`);
+  }
   if (typeof first?.title === "string" && first.title.trim()) {
     const title = first.title.trim().slice(0, 80);
-    parts.push(`First up: ${title}`);
+    if (!nextCommitment) parts.push(`First up: ${title}`);
     const estimate = Number(first.allocatedDuration);
     if (Number.isFinite(estimate) && estimate > 0) parts.push(`Optional Focus: ${Math.min(180, Math.max(1, Math.round(estimate)))} min for ${title}`);
   }
