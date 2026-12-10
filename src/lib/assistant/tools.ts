@@ -261,8 +261,11 @@ export const ASSISTANT_TOOLS: ToolSchema[] = [
   },
   {
     name: "plan_schedule",
-    description: "Preview a deterministic, non-overlapping schedule plan for remaining incomplete tasks across the requested number of upcoming days (1 to 14). Uses daily availability windows and existing daily and recurring commitments. Does not change tasks.",
-    parameters: { type: "object", properties: { days: { type: "integer", minimum: 1, maximum: 14, description: "Number of upcoming days to plan; defaults to 1." } } },
+    description: "Preview a deterministic, non-overlapping schedule plan for remaining incomplete tasks across the requested number of upcoming days (1 to 14). Uses daily availability windows and existing daily and recurring commitments. A preferred time of day is a soft preference: it is used when a task fits there, and otherwise the planner falls back to any hard-available slot before the deadline. Does not change tasks.",
+    parameters: { type: "object", properties: {
+      days: { type: "integer", minimum: 1, maximum: 14, description: "Number of upcoming days to plan; defaults to 1." },
+      preferredTimeOfDay: { type: "string", enum: ["morning", "afternoon", "evening"], description: "Optional user-stated or clearly saved time-of-day preference. Never infer this preference." },
+    } },
   },
   {
     name: "apply_schedule_plan",
@@ -747,6 +750,10 @@ export async function executeAssistantTool(
     case "plan_schedule": {
       const days = args.days === undefined ? 1 : Number(args.days);
       if (!Number.isInteger(days) || days < 1 || days > 14) return { ok: false, result: { error: "Choose between one and fourteen days" } };
+      const preferredTimeOfDay = args.preferredTimeOfDay;
+      if (preferredTimeOfDay !== undefined && !["morning", "afternoon", "evening"].includes(String(preferredTimeOfDay))) {
+        return { ok: false, result: { error: "Choose morning, afternoon, or evening as the optional time preference" } };
+      }
       const windows = scene.availabilityProfile
         ? expandWeeklyAvailability(scene.availabilityProfile, new Date(), days)
         : scene.availabilityWindows?.slice(0, days) ?? (scene.availability ? [scene.availability] : []);
@@ -769,7 +776,7 @@ export async function executeAssistantTool(
       const occupied = [...busy.map(b => ({ start: b.plannedStartTime!.toISOString(), end: b.plannedEndTime!.toISOString() })),
         ...expandWeeklyOccupancy(recurring as Array<{ plannedStartTime: Date; plannedEndTime: Date; repeatDays: string | null }>, windows, scene.timeZone ?? "UTC")];
       const tasks = candidateTasks.slice(0, 100);
-      result = { previewOnly: true, ...planAcrossWindows(tasks, occupied, windows, Date.now(), scene.timeZone ?? "UTC"),
+      result = { previewOnly: true, ...planAcrossWindows(tasks, occupied, windows, Date.now(), scene.timeZone ?? "UTC", preferredTimeOfDay as "morning" | "afternoon" | "evening" | undefined),
         days, timeZone: scene.timeZone ?? "UTC", additionalTasksMayExist: candidateTasks.length > tasks.length };
       break;
     }

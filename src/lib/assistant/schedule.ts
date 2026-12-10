@@ -12,6 +12,8 @@ export interface Candidate {
   allocatedDuration: number | null;
 }
 
+export type PreferredTimeOfDay = "morning" | "afternoon" | "evening";
+
 export function validateScheduleSlots(slots: ScheduleSlot[]): { valid: boolean; reason?: string } {
   const parsed = slots.map(slot => ({ taskId: slot.taskId, startMs: Date.parse(slot.start), endMs: Date.parse(slot.end) }))
     .sort((a, b) => a.startMs - b.startMs);
@@ -99,7 +101,8 @@ export function expandWeeklyOccupancy(recurring: RecurringWindow[], windows: Tim
   return result;
 }
 
-export function planAcrossWindows(tasks: Candidate[], occupied: TimeWindow[], windows: TimeWindow[], now = Date.now(), timeZone = "UTC") {
+export function planAcrossWindows(tasks: Candidate[], occupied: TimeWindow[], windows: TimeWindow[], now = Date.now(), timeZone = "UTC",
+  preferredTimeOfDay?: PreferredTimeOfDay) {
   if (!Array.isArray(windows) || windows.length < 1 || windows.length > 14) {
     throw new Error("Choose between one and fourteen daily availability windows");
   }
@@ -121,9 +124,10 @@ export function planAcrossWindows(tasks: Candidate[], occupied: TimeWindow[], wi
     const bDeadline = deadlineFor(b.task, timeZone);
     return aDeadline - bDeadline || priority(a.task.tier) - priority(b.task.tier) || a.index - b.index;
   });
-  const proposedSchedule: Array<{ taskId: string; title: string; tier: string; start: string; end: string; durationMinutes: number }> = [];
+  const proposedSchedule: Array<{ taskId: string; title: string; tier: string; start: string; end: string; durationMinutes: number; preferenceMatched?: boolean }> = [];
   const focusRecommendations: Array<{ taskId: string; title: string; minutes: number; scheduledStart: string }> = [];
   const unscheduled: Array<{ taskId: string; title: string; reason: string }> = [];
+  const preferredWindows = preferredTimeOfDay ? windowsForPreferredTime(orderedWindows.map(item => ({ start: item.start, end: item.end })), timeZone, preferredTimeOfDay) : [];
   for (const { task } of orderedTasks) {
     if (proposedSchedule.length >= 30) {
       unscheduled.push({ taskId: task.id, title: task.title, reason: "This preview is limited to 30 task changes; request another batch" });
@@ -133,26 +137,20 @@ export function planAcrossWindows(tasks: Candidate[], occupied: TimeWindow[], wi
     const deadline = deadlineFor(task, timeZone);
     let placed: { start: number; end: number } | null = null;
     if (Number.isFinite(duration) && duration > 0 && duration <= 24 * 60 * 60_000) {
-      for (const { start, end } of orderedWindows) {
-        let time = Math.ceil(Math.max(now, start) / 60_000) * 60_000;
-        for (const [busyStart, busyEnd] of blocks) {
-          if (time + duration <= busyStart) break;
-          if (time < busyEnd) time = Math.ceil(busyEnd / 60_000) * 60_000;
-        }
-        if (time + duration <= Math.min(end, deadline)) {
-          placed = { start: time, end: time + duration };
-          break;
-        }
-      }
+      if (preferredTimeOfDay) placed = findInWindows(preferredWindows, blocks, duration, deadline, now);
+      if (!placed) placed = findInWindows(orderedWindows, blocks, duration, deadline, now);
     }
     if (!placed) {
-      unscheduled.push({ taskId: task.id, title: task.title, reason: "No available contiguous time before its deadline" });
+      unscheduled.push({ taskId: task.id, title: task.title, reason: explainUnscheduled(duration, now, deadline, orderedWindows) });
       continue;
     }
     const start = new Date(placed.start).toISOString();
     const end = new Date(placed.end).toISOString();
     const durationMinutes = duration / 60_000;
-    proposedSchedule.push({ taskId: task.id, title: task.title, tier: task.tier, start, end, durationMinutes });
+    const localHour = zonedParts(new Date(placed.start), timeZone).hour;
+    const preferenceMatched = preferredTimeOfDay ? matchesPreferredHour(localHour, preferredTimeOfDay) : undefined;
+    proposedSchedule.push({ taskId: task.id, title: task.title, tier: task.tier, start, end, durationMinutes,
+      ...(preferenceMatched !== undefined && { preferenceMatched }) });
     focusRecommendations.push({ taskId: task.id, title: task.title, minutes: Math.min(180, Math.max(1, Math.round(durationMinutes))), scheduledStart: start });
     blocks.push([placed.start, placed.end + 10 * 60_000]);
     blocks.sort((a, b) => a[0] - b[0]);
@@ -160,8 +158,57 @@ export function planAcrossWindows(tasks: Candidate[], occupied: TimeWindow[], wi
   return { windows: orderedWindows.map(({ window }) => window), proposedSchedule, unscheduled, focusRecommendations, breakMinutes: 10 };
 }
 
-export function planWithinWindow(tasks: Candidate[], occupied: TimeWindow[], window: TimeWindow, now = Date.now(), timeZone = "UTC") {
-  const result = planAcrossWindows(tasks, occupied, [window], now, timeZone);
+export function planWithinWindow(tasks: Candidate[], occupied: TimeWindow[], window: TimeWindow, now = Date.now(), timeZone = "UTC",
+  preferredTimeOfDay?: PreferredTimeOfDay) {
+  const result = planAcrossWindows(tasks, occupied, [window], now, timeZone, preferredTimeOfDay);
   return { window, proposedSchedule: result.proposedSchedule, unscheduled: result.unscheduled,
     focusRecommendations: result.focusRecommendations, breakMinutes: result.breakMinutes };
+}
+
+function findInWindows(windows: Array<{ start: number; end: number }>, blocks: Array<[number, number]>, duration: number,
+  deadline: number, now: number) {
+  for (const { start, end } of windows) {
+    let time = Math.ceil(Math.max(now, start) / 60_000) * 60_000;
+    for (const [busyStart, busyEnd] of blocks) {
+      if (time + duration <= busyStart) break;
+      if (time < busyEnd) time = Math.ceil(busyEnd / 60_000) * 60_000;
+    }
+    if (time + duration <= Math.min(end, deadline)) return { start: time, end: time + duration };
+  }
+  return null;
+}
+
+function windowsForPreferredTime(windows: Array<{ start: number; end: number }>, timeZone: string, preference: PreferredTimeOfDay) {
+  const [startHour, endHour] = preference === "morning" ? [6, 12] : preference === "afternoon" ? [12, 17] : [17, 22];
+  const result: Array<{ start: number; end: number }> = [];
+  for (const window of windows) {
+    const first = zonedParts(new Date(window.start), timeZone);
+    const last = zonedParts(new Date(window.end - 1), timeZone);
+    const firstDay = Date.UTC(first.year, first.month - 1, first.day);
+    const lastDay = Date.UTC(last.year, last.month - 1, last.day);
+    for (let day = firstDay; day <= lastDay; day += 86_400_000) {
+      const date = new Date(day);
+      const localDate = { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+      const preferredStart = zonedInstant({ ...localDate, hour: startHour, minute: 0 }, timeZone);
+      const preferredEnd = zonedInstant({ ...localDate, hour: endHour, minute: 0 }, timeZone);
+      if (preferredStart === null || preferredEnd === null) continue;
+      const start = Math.max(window.start, preferredStart);
+      const end = Math.min(window.end, preferredEnd);
+      if (end > start) result.push({ start, end });
+    }
+  }
+  return result.sort((a, b) => a.start - b.start);
+}
+
+function matchesPreferredHour(hour: number, preference: PreferredTimeOfDay) {
+  return preference === "morning" ? hour >= 6 && hour < 12 : preference === "afternoon" ? hour >= 12 && hour < 17 : hour >= 17 && hour < 22;
+}
+
+function explainUnscheduled(duration: number, now: number, deadline: number, windows: Array<{ start: number; end: number }>) {
+  if (!Number.isFinite(duration) || duration <= 0 || duration > 24 * 60 * 60_000) return "Its estimated duration is invalid or exceeds one day; update the estimate before scheduling";
+  if (deadline <= now) return "Its deadline has passed; review or reschedule the deadline first";
+  const candidates = windows.map(({ start, end }) => ({ start: Math.max(start, now), end: Math.min(end, deadline) })).filter(item => item.end > item.start);
+  if (!candidates.length) return "There is no remaining available time before its deadline";
+  if (candidates.every(item => item.end - item.start < duration)) return "Every remaining availability window is shorter than its estimated duration";
+  return "Existing commitments and required 10-minute recovery breaks leave no contiguous slot before its deadline";
 }

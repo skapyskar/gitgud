@@ -88,6 +88,28 @@ test("planner rejects invalid or overlapping windows", () => {
   assert.throws(() => planAcrossWindows([], [], [{ start: "bad", end: "2026-12-07T10:00:00Z" }]), /valid/);
 });
 
+test("soft time-of-day preference is honored when possible and falls back within hard availability", () => {
+  const tasks = [{ id: "a", title: "Read", tier: "A", deadline: null, allocatedDuration: 60 }];
+  const windows = [{ start: "2026-12-07T09:00:00Z", end: "2026-12-07T17:00:00Z" }];
+  const afternoon = planAcrossWindows(tasks, [], windows, Date.parse("2026-12-07T08:00:00Z"), "UTC", "afternoon");
+  assert.equal(afternoon.proposedSchedule[0].start, "2026-12-07T12:00:00.000Z");
+  assert.equal(afternoon.proposedSchedule[0].preferenceMatched, true);
+  const evening = planAcrossWindows(tasks, [], windows, Date.parse("2026-12-07T08:00:00Z"), "UTC", "evening");
+  assert.equal(evening.proposedSchedule[0].start, "2026-12-07T09:00:00.000Z");
+  assert.equal(evening.proposedSchedule[0].preferenceMatched, false);
+});
+
+test("unscheduled explanations distinguish passed deadlines from commitment and duration conflicts", () => {
+  const now = Date.parse("2026-12-07T08:00:00Z");
+  const window = [{ start: "2026-12-07T09:00:00Z", end: "2026-12-07T13:00:00Z" }];
+  const passed = planAcrossWindows([{ id: "old", title: "Past due", tier: "A", deadline: instant("2026-12-07T07:00:00Z"), allocatedDuration: 30 }], [], window, now);
+  assert.match(passed.unscheduled[0].reason, /deadline has passed/i);
+  const blocked = planAcrossWindows([{ id: "busy", title: "Blocked", tier: "A", deadline: null, allocatedDuration: 45 }], window, window, now);
+  assert.match(blocked.unscheduled[0].reason, /commitments/i);
+  const long = planAcrossWindows([{ id: "long", title: "Too long", tier: "A", deadline: null, allocatedDuration: 300 }], [], window, now);
+  assert.match(long.unscheduled[0].reason, /shorter than its estimated duration/i);
+});
+
 test("weekly recurring timetable blocks expand into matching local weekdays", () => {
   const recurring = [{ plannedStartTime: instant("2026-12-07T10:00:00Z"),
     plannedEndTime: instant("2026-12-07T11:00:00Z"), repeatDays: "1,3" }];
