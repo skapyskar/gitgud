@@ -6,6 +6,7 @@
 - Prepared local release worktree branch: `release/gitgud-3.0.0`, fast-forwarded to `97f003e` (the Skar 2.0 release-candidate source). No conflicts occurred. This branch is local and has not been pushed.
 - Production Android application ID in `main`: `com.gitgud.app`, version `1.2.4`, version code `7`. This is the repository baseline only; Play/release history was not available, so a higher production version code is unverified. Skar test APKs use other IDs/configuration and are not a production release.
 - The latest test APK signing certificate is Android debug signing. It is not evidence of compatibility with the user's production signing key.
+- GitHub's latest production-named release is `GitGud Android 1.2.4` at tag `android-preview-3d3e6dc`, targeting the `main` base commit; its published asset metadata gives SHA-256 `cc2bf1daa144b357a367c437e74b3502100c0fbd0857fc8243806d72d85cbf5b`. Its release notes warn that 1.2.3 used a different signing certificate and required uninstall before 1.2.4, while 1.2.2 could update in place. This is a strong reason to verify the intended installed baseline, not assume signer continuity. Attempted read-only local inspection of the public APK asset was incomplete/malformed, so no manifest or signer claim is made from that download.
 
 ## Production state: not verified or changed
 
@@ -30,7 +31,7 @@ When production values and the authorized signing route are available, build fro
 | Production DB | No authorized connection or migration history inspection | Blocked |
 | Backup/recovery | No production backup or restore verification | Blocked |
 | Migration compatibility | 12 additive Skar migrations exist; live status unknown | Blocked |
-| Android production signer | Only debug test signer verified | Blocked |
+| Android production signer | GitHub release note documents a signing change at 1.2.4; asset signer not inspected and installed device unavailable | Blocked |
 | Stable production API origin | CI uses `https://gitgud-hq.vercel.app`; live deployment not independently checked | Likely origin; confirmation blocked |
 | Regression baseline | Skar checkpoint: 304 tests passed; lint 0 errors/1 warning; TypeScript passed | Verified at source checkpoint |
 
