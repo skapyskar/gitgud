@@ -53,3 +53,11 @@ The visible dashboard sync badge now reconciles in the background every 60 secon
 ## Evidence and repository preservation
 
 At phase 1, the worktree also contained pre-existing edits to `android/app/build.gradle`, `docs/skar/ANDROID_PHYSICAL_ACCEPTANCE.md`, and a user-edited final paragraph in `docs/skar/PROJECT_HANDOVER.md`, plus local `.env.local`, `.hallmark/`, `output/`, and `docs/skar/REMOTE_ANDROID_TESTING.md`. These are preserved and excluded from this phase checkpoint. No credentials, local artifacts, physical tests, provider requests, deployment, or production data are involved.
+
+## Closure verification
+
+- `npm test`: 278 passed, 0 failed. A stale expected shape for exact track selection was corrected to include the canonical selected title; the implementation already returned it for device-side verification.
+- `npm run lint`: 0 errors, 1 existing warning at `tests/workflow-plan.integration.mjs:211` (`no-unused-expressions`).
+- `npx tsc --noEmit`: passed.
+- `git diff --check`: passed for the reviewed phase files.
+- No physical Android, live-provider, production database, APK installation, push, or deployment checks were performed.
