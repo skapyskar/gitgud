@@ -78,10 +78,13 @@ export default function SyncStatusBadge({ userId, inline = false }: { userId: st
     window.addEventListener("offline", onOffline);
     window.addEventListener("gitgud:sync-updated", onSyncUpdated);
     document.addEventListener("visibilitychange", onVisibility);
+    // Keep cross-device updates reasonably fresh without polling the server twice
+    // per minute on every open dashboard. Reconnect, visibility, mutation and
+    // explicit-sync events still trigger an immediate reconciliation.
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible" && navigator.onLine) void handleSync();
       else void refresh();
-    }, 30_000);
+    }, 60_000);
 
     return () => {
       window.removeEventListener("online", onOnline);
