@@ -33,6 +33,13 @@
 - Added `tasks.recommend-next.offline` to the capability matrix. This behavior is an advisory deterministic ranking over potentially stale local data; it is not intelligent scheduling or proactive notification.
 - A dedicated local checkpoint follows this handover update. Phase 4 proactive suggestions/briefings and Phase 6 broader request/context optimization remain partial; no polling, notifications or live-model calls were introduced. Physical Android acceptance remains deferred and unclaimed.
 
+## Proactive and efficiency scope review — 2026-12-10
+
+- Reconciled the matrix with existing opt-in rules: scheduled day-start/day-end/weekly notifications and Focus start/end triggers already have account-scoped history, quiet hours, expiry, deduplication and per-day limits. Android schedules local notices; web event evaluation requires the app to be open. Rule text is user-authored. No autonomous task writes or periodic model polling were added.
+- The remaining proactive requests are not covered by that rule system: Skar does not yet generate task-aware daily briefings/deadline notices, dynamically recommend schedule changes, or deliver web rules while the app is closed. These require a reliable notification/event source and current local/account data; the present bounded event contract has no deadline/schedule-change trigger. They remain open rather than being represented by static user-authored messages.
+- Provider efficiency was inspected in the existing path: context domains scope data retrieval, relevant history is filtered, history is limited to 9 messages and each message to 5,000 characters, provider rounds to 3, tool calls to 8, and requests have a 50-second turn deadline with per-request timeout/cancellation. Existing operation IDs/receipts provide retry protection. No additional cache or aggressive context truncation was added because follow-up context and pending approvals must remain intact.
+- No live provider calls or hardware tests were performed. These are source-level findings, not latency or battery measurements. Physical acceptance remains intentionally deferred.
+
 ## Android-first hands-free voice lifecycle — 2026-12-08
 
 This addendum continues from checkpoint `6cf1e81` on `dev/skar-2.0-checkpoints`; earlier checkpoints and acceptance artifacts are preserved.
