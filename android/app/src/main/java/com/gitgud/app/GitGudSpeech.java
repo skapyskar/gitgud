@@ -244,6 +244,22 @@ public class GitGudSpeech extends Plugin {
         });
     }
 
+    @PluginMethod
+    public void finishListening(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (pending == null || recognizer == null) {
+                call.reject("Not listening");
+                return;
+            }
+            try {
+                recognizer.stopListening();
+                call.resolve();
+            } catch (RuntimeException error) {
+                call.reject("Could not finish speech recognition");
+            }
+        });
+    }
+
     private void requestCommandMic(PluginCall call) {
         if (pending != call) return;
         if (getPermissionState("mic") != PermissionState.GRANTED) {

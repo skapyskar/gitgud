@@ -14,13 +14,15 @@ test("voice session rejects stale callbacks and duplicate transcript submissions
   assert.equal(session.acceptTranscript(id, "old callback", 1), false);
 });
 
-test("spoken approval requires a confident transcript; ordinary voice commands retain a lower floor", () => {
+test("spoken approval requires a bounded confident transcript; ordinary commands tolerate missing confidence", () => {
   const session = new VoiceSessionController();
   const id = session.startListening();
-  assert.equal(session.acceptTranscript(id, "approve", 0.6), true);
+  assert.equal(session.acceptTranscript(id, "approve"), true, "ordinary speech remains usable even when OS confidence is omitted");
+  assert.equal(session.isConfidentForApproval(undefined), false);
   assert.equal(session.isConfidentForApproval(0.6), false);
   assert.equal(session.isConfidentForApproval(0.8), true);
-  assert.equal(session.minimumTranscriptConfidence, 0.45);
+  assert.equal(session.isConfidentForApproval(1.01), false);
+  assert.equal(session.isConfidentForApproval(Number.NaN), false);
 });
 
 test("session lifecycle permits explicit speaking, follow-up, interruption, cancellation and errors", () => {

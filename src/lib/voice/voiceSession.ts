@@ -17,16 +17,19 @@ export class VoiceSessionController {
     return this.activeId;
   }
 
-  acceptTranscript(id: number, transcript: string, confidence?: number): boolean {
+  acceptTranscript(id: number, transcript: string): boolean {
     if (id !== this.activeId || this.state !== "listening" || this.accepted || !transcript.trim()) return false;
-    if (confidence !== undefined && (!Number.isFinite(confidence) || confidence < this.minimumTranscriptConfidence)) return false;
     this.accepted = true;
     this.state = "processing";
     return true;
   }
 
+  isConfidentForTranscript(confidence?: number): boolean {
+    return confidence === undefined || (Number.isFinite(confidence) && confidence >= this.minimumTranscriptConfidence);
+  }
+
   isConfidentForApproval(confidence?: number): boolean {
-    return confidence !== undefined && Number.isFinite(confidence) && confidence >= this.minimumApprovalConfidence;
+    return confidence !== undefined && Number.isFinite(confidence) && confidence >= this.minimumApprovalConfidence && confidence <= 1;
   }
 
   transition(next: VoiceSessionState, id = this.activeId): boolean {

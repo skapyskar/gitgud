@@ -8,6 +8,7 @@ const speech = registerPlugin<{
   addListener(event: "speechActivity", callback: () => void): Promise<PluginListenerHandle>;
   addListener(event: "speechPartial", callback: (data: { transcript: string }) => void): Promise<PluginListenerHandle>;
   listen(): Promise<{ transcript: string; confidence?: number }>;
+  finishListening(): Promise<void>;
   stop(): Promise<void>;
   speak(options: { text: string }): Promise<void>;
   stopSpeaking(): Promise<void>;
@@ -16,6 +17,21 @@ const speech = registerPlugin<{
   resumeWake(): Promise<void>;
   wakeState(): Promise<{ status: string; enabled: boolean; openedFromWake: boolean; wakeCommand?: string; wakeConfidence?: number }>;
 }>("GitGudSpeech");
+
+function usableConfidence(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+/** Ask Android's active recognizer to finalize the words captured so far. */
+export async function finishCurrentListening(): Promise<boolean> {
+  if (Capacitor.getPlatform() !== "android") return false;
+  try {
+    await speech.finishListening();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking" | "error";
 export const DEFAULT_RECOGNITION_TIMEOUT_MS = 30_000;
@@ -51,7 +67,7 @@ function recognizeSegment(
     void Promise.all([activity, partial]).then(() => {
       if (!stopped) return speech.listen();
     }).then(result => {
-      if (!stopped && result) onResult(result.transcript, result.confidence);
+      if (!stopped && result) onResult(result.transcript, usableConfidence(result.confidence) ? result.confidence : undefined);
     }).catch(error => { if (!stopped) onError(error.message ?? "Recognition failed"); });
     return () => {
       stopped = true;
@@ -102,7 +118,10 @@ function recognizeSegment(
     if (stopped) return;
     const text = e.results?.[0]?.[0]?.transcript ?? "";
     if (text && e.results?.[0]?.[0]?.isFinal === false) onPartial?.(text);
-    else if (text) onResult(text, e.results?.[0]?.[0]?.confidence);
+    else if (text) {
+      const confidence = e.results?.[0]?.[0]?.confidence;
+      onResult(text, usableConfidence(confidence) ? confidence : undefined);
+    }
     else onError("No speech recognized");
   };
   rec.onspeechstart = onActivity;
@@ -170,7 +189,7 @@ export function startListening(onResult: (text: string, confidence?: number) => 
       if (closed) return;
       if (!isFillerOnlyTranscript(text)) {
         segments.push(text.trim());
-        if (typeof confidence === "number" && Number.isFinite(confidence)) confidences.push(confidence);
+        if (usableConfidence(confidence)) confidences.push(confidence);
       }
       lastActivity = Date.now();
       resetEndpoint();

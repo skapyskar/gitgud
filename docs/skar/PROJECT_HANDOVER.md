@@ -7,6 +7,13 @@
 - Updated the capability matrix and machine-readable inventory. Focused schema/context tests pass; disposable PostgreSQL executor assertions were added for selected-Fam and exact-name reads, result lengths, category aggregation, ID omission, and cross-account denial, but could not be run because `GITGUD_TEST_DATABASE_URL` is unavailable in this shell.
 - Verification boundary: no database execution, browser chat journey, or physical-device test was performed for this slice. Physical acceptance remains deferred. Task/habit UI parity, reminder lifecycle commands, reward reads/spending, navigation/settings breadth, and other high-value gaps remain open for later bounded slices.
 
+## Accelerated implementation — phase 3 voice slice, 2026-12-10
+
+- Android recognition can now be explicitly finalized at the selected speech endpoint. If a turn expires after recognition returns, the transcript is preserved for review instead of being discarded. Ordinary commands accept valid non-empty transcripts even when the OS provides no confidence; voice approval still requires a finite `[0,1]` score of at least `0.75`.
+- Wake word plus adjacent command remains on the existing bounded Vosk path. Touch-to-interrupt is retained. Acoustic barge-in is intentionally not implemented: `SpeechRecognizer` does not provide app-controlled PCM for echo cancellation, and running Vosk concurrently would introduce competing mic owners and TTS self-trigger risk. A single-owner AEC/VAD capture path requires separate design and physical validation.
+- Focused voice lifecycle/endpoint/follow-up/speech tests pass (10/10), and focused ESLint plus whitespace checks pass. No physical test, native build or acoustic measurement was performed in this implementation phase.
+- Proactive intelligence, broader application capabilities, optimization, and final full regression/lint/typecheck remain open. Physical acceptance remains deferred.
+
 ## Accelerated remaining implementation — working slice, 2026-12-10
 
 - Corrected `VOICE_READINESS.md`: ordinary non-empty speech is not confidence-gated; spoken approvals still require confidence and the existing approval route.

@@ -15,7 +15,7 @@ import { isPreferenceManagementMutation, localCommandRoute } from "@/lib/assista
 import { parseAudioCommand } from "@/lib/assistant/audioCommands";
 import { parseFocusCommand } from "@/lib/assistant/focusCommands";
 import { parseFocusAudioCommand } from "@/lib/assistant/compoundCommands";
-import { androidWake, isSpeechRecognitionSupported, pauseSpeaking, resumeSpeaking, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
+import { androidWake, finishCurrentListening, isSpeechRecognitionSupported, pauseSpeaking, resumeSpeaking, speakText, startListening, stopSpeaking, type VoiceState } from "@/lib/voice/speech";
 import { isContinueSpeakingRequest, isReminderListRequest, isReminderRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, taskReference, type LocalCommand, type NavigationDestination, type TaskCommand } from "@/lib/assistant/localCommands";
 import { parseAssistantRuleCommand } from "@/lib/assistant/ruleCommands";
 import { parseHabitReminderWorkflow, type HabitReminderWorkflowDraft } from "@/lib/assistant/habitReminderWorkflow";
@@ -852,8 +852,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       }
       followUpExpiry.current = null;
       followUpTimer.current = null;
-      stopListenRef.current?.();
-      stopListenRef.current = null;
+      // A follow-up window limits how long Skar waits between turns. It must
+      // not truncate a recognizer that is already capturing the user's turn.
+      if (stopListenRef.current) return;
       setVoiceState(current => current === "listening" ? "idle" : current);
     };
     followUpTimer.current = window.setTimeout(expireWhenIdle, Math.max(0, expiresAt - Date.now()));
@@ -1949,9 +1950,10 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
   const submitWakeCommand = useEffectEvent((command: string, confidence?: number) => {
     const sessionId = voiceSession.current.startListening();
     if (sessionId === null) return;
-    if (!voiceSession.current.acceptTranscript(sessionId, command, confidence)) {
+    if (!voiceSession.current.acceptTranscript(sessionId, command)) {
       voiceSession.current.transition("idle", sessionId);
-      const reply = "I didn’t catch that clearly. Please try the wake phrase and command again.";
+      setInput(command.trim());
+      const reply = "I heard the wake command, but that listening turn had expired. I put it in the message box so you can review and tap send, or try again.";
       setMessages(previous => [...previous, { role: "assistant", text: reply }]);
       setVoiceState("idle");
       return;
@@ -1989,11 +1991,12 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       (transcript, confidence) => {
         stopListenRef.current = null;
         setLiveTranscript("");
-        if (!voiceSession.current.acceptTranscript(sessionId, transcript, confidence)) {
+        if (!voiceSession.current.acceptTranscript(sessionId, transcript)) {
           voiceSession.current.transition("idle", sessionId);
           endFollowUpSession();
           setVoiceState("idle");
-          setMessages(previous => [...previous, { role: "assistant", text: "I didn’t catch that clearly. Please try again." }]);
+          setInput(transcript.trim());
+          setMessages(previous => [...previous, { role: "assistant", text: "I heard those words, but the listening turn had expired before I could send them. I put them in the message box so you can review and tap send, or try again." }]);
           return;
         }
         if (followUpExpiry.current !== null) refreshFollowUpSession();
@@ -2040,7 +2043,9 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
       return;
     }
     if (stopListenRef.current) {
-      stopVoiceTurn();
+      void finishCurrentListening().then(finalized => {
+        if (!finalized && stopListenRef.current) stopVoiceTurn();
+      });
       return;
     }
     beginFollowUpSession();
