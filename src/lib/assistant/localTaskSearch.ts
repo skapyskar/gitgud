@@ -29,6 +29,53 @@ export type OfflineSearchOptions = {
   referenceDate?: Date;
 };
 
+export type NextTaskRecommendation<T extends OfflineSearchTask> = {
+  task: T;
+  reason: "overdue" | "scheduled-today" | "upcoming" | "backlog";
+};
+
+/** Rank cached open work without network access or side effects. Calendar dates follow the device's local timezone. */
+export function recommendNextOfflineTask<T extends OfflineSearchTask>(tasks: readonly T[], referenceDate = new Date()): NextTaskRecommendation<T> | null {
+  const startOfToday = new Date(referenceDate);
+  startOfToday.setHours(0, 0, 0, 0);
+  const endOfToday = new Date(startOfToday);
+  endOfToday.setDate(endOfToday.getDate() + 1);
+  const priority = (task: T) => ({ S: 0, A: 1, B: 2, C: 3 } as Record<string, number>)[String(task.tier)] ?? 4;
+  const dayOccurrence = (value: unknown) => {
+    const timestampValue = timestamp(value);
+    return Number.isFinite(timestampValue) && timestampValue >= startOfToday.getTime() && timestampValue < endOfToday.getTime();
+  };
+  const recommendation = tasks.flatMap(task => {
+    if (task.isCompleted === true || task.isSkipped === true) return [];
+    const due = Math.min(timestamp(task.deadline), timestamp(task.deadlineTime));
+    const scheduled = timestamp(task.scheduledDate);
+    let reason: NextTaskRecommendation<T>["reason"];
+    let date: number;
+    if (Number.isFinite(due) && due < startOfToday.getTime() ||
+      task.type !== "WEEKLY" && Number.isFinite(scheduled) && scheduled < startOfToday.getTime() && !Number.isFinite(due)) {
+      reason = "overdue";
+      date = Number.isFinite(due) && due < startOfToday.getTime() ? due : scheduled;
+    } else if (task.type === "WEEKLY" && String(task.repeatDays ?? "").split(",").includes(String(referenceDate.getDay())) ||
+      task.type !== "WEEKLY" && dayOccurrence(task.scheduledDate) || dayOccurrence(task.deadline) || dayOccurrence(task.deadlineTime)) {
+      reason = "scheduled-today";
+      date = Number.isFinite(due) ? due : endOfToday.getTime();
+    } else if (task.type !== "BACKLOG" && task.type !== "WEEKLY" && Number.isFinite(scheduled) && scheduled >= endOfToday.getTime()) {
+      reason = "upcoming";
+      date = scheduled;
+    } else if (task.type === "BACKLOG") {
+      reason = "backlog";
+      date = Number.isFinite(due) ? due : Number.isFinite(scheduled) ? scheduled : Number.POSITIVE_INFINITY;
+    } else return [];
+    const timeSlot = timestamp(task.plannedStartTime);
+    return [{ task, reason, date, priority: priority(task), timeSlot }];
+  }).sort((a, b) => {
+    const rank = { overdue: 0, "scheduled-today": 1, upcoming: 2, backlog: 3 };
+    return rank[a.reason] - rank[b.reason] || a.date - b.date || a.timeSlot - b.timeSlot || a.priority - b.priority || a.task.title.localeCompare(b.task.title);
+  });
+  const best = recommendation[0];
+  return best ? { task: best.task, reason: best.reason } : null;
+}
+
 function timestamp(value: unknown) {
   const time = value ? new Date(String(value)).getTime() : Number.NaN;
   return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY;

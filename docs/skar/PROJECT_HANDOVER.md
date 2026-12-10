@@ -25,6 +25,14 @@
 - Focused evidence: local language/routing, offline sync/gamification and assistant context tests pass (55/55); focused ESLint, `tsc --noEmit`, and `git diff --check` pass. These are parser/unit checks, not a full chat-route or physical-device acceptance.
 - Phase 1 checkpoint covers bounded offline query/correction routing, stale entity-context clearing, offline progress summary, tests and inventory. Application capability breadth, acoustic barge-in feasibility, proactive intelligence, conversational quality, optimization and final closure checks remain open. Physical acceptance is intentionally deferred.
 
+## Accelerated implementation — conversational next-task recommendation, 2026-12-10
+
+- Extracted a pure offline recommendation from the chat component into `recommendNextOfflineTask`, operating only on the caller's cached account projection. It ranks overdue work first, then today's schedule, upcoming dated tasks and backlog; within a bucket it considers date, planned start, tier and title. Completed and skipped items are excluded.
+- Updated the response to state why the selected item is recommended and to avoid claiming that there is nothing due when only upcoming work exists. The action is read-only and does not start Focus or change a task.
+- Added deterministic tests for overdue, today's work, time slots, upcoming work, backlog and excluded completed/skipped tasks. The local language and routing suites passed 37/37; focused ESLint and `tsc --noEmit` passed. These checks do not validate recommendation quality against live account data or a model.
+- Added `tasks.recommend-next.offline` to the capability matrix. This behavior is an advisory deterministic ranking over potentially stale local data; it is not intelligent scheduling or proactive notification.
+- A dedicated local checkpoint follows this handover update. Phase 4 proactive suggestions/briefings and Phase 6 broader request/context optimization remain partial; no polling, notifications or live-model calls were introduced. Physical Android acceptance remains deferred and unclaimed.
+
 ## Android-first hands-free voice lifecycle — 2026-12-08
 
 This addendum continues from checkpoint `6cf1e81` on `dev/skar-2.0-checkpoints`; earlier checkpoints and acceptance artifacts are preserved.

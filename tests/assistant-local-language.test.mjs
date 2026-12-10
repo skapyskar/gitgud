@@ -16,7 +16,7 @@ registerHooks({
 
 const { isContinueSpeakingRequest, isReminderListRequest, isRepeatResponseRequest, isStopSpeakingRequest, isWaitRequest, normalizeUtterance, parseAppearanceCommand, parseLocalCommand, parseNavigationCommand, parseThemeCommand, resolveWeekdayDate, taskReference } = await import("../src/lib/assistant/localCommands.ts");
 const { formatPendingSyncSummary } = await import("../src/lib/assistant/syncStatus.ts");
-const { formatOfflineTaskDetails, formatTaskScheduleDetails, searchOfflineTasks } = await import("../src/lib/assistant/localTaskSearch.ts");
+const { formatOfflineTaskDetails, formatTaskScheduleDetails, recommendNextOfflineTask, searchOfflineTasks } = await import("../src/lib/assistant/localTaskSearch.ts");
 const themes = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../src/app/components/themes.json", import.meta.url), "utf8"));
 
 test("offline commands recognize common natural variants without changing their intent", () => {
@@ -39,6 +39,30 @@ test("repeat-answer control recognizes natural variants without catching task re
   for (const phrase of ["repeat the task", "repeat DBMS every Monday", "what did you say about DBMS?"]) {
     assert.equal(isRepeatResponseRequest(phrase), false, phrase);
   }
+});
+
+test("offline next-task recommendation prefers overdue, then today's schedule, upcoming work, and backlog", () => {
+  const now = new Date("2026-12-10T10:00:00");
+  const task = (id, fields = {}) => ({ id, title: id, type: "DAILY", tier: "A", ...fields });
+  const result = recommendNextOfflineTask([
+    task("completed", { isCompleted: true, scheduledDate: "2026-12-10T08:00:00" }),
+    task("backlog", { type: "BACKLOG", tier: "S" }),
+    task("tomorrow", { scheduledDate: "2026-12-11T08:00:00", tier: "S" }),
+    task("today-late", { scheduledDate: "2026-12-10T15:00:00", plannedStartTime: "2026-12-10T15:00:00", tier: "S" }),
+    task("today-now", { scheduledDate: "2026-12-10T09:00:00", plannedStartTime: "2026-12-10T11:00:00", tier: "C" }),
+    task("past", { scheduledDate: "2026-12-09T08:00:00", tier: "C" }),
+  ], now);
+  assert.deepEqual(result && { task: result.task.id, reason: result.reason }, { task: "past", reason: "overdue" });
+  const withoutOverdue = recommendNextOfflineTask([
+    task("backlog", { type: "BACKLOG", tier: "S" }),
+    task("today-late", { scheduledDate: "2026-12-10T15:00:00", plannedStartTime: "2026-12-10T15:00:00", tier: "S" }),
+    task("today-now", { scheduledDate: "2026-12-10T09:00:00", plannedStartTime: "2026-12-10T11:00:00", tier: "C" }),
+    task("tomorrow", { scheduledDate: "2026-12-11T08:00:00", tier: "S" }),
+  ], now);
+  assert.deepEqual(withoutOverdue && { task: withoutOverdue.task.id, reason: withoutOverdue.reason }, { task: "today-now", reason: "scheduled-today" });
+  assert.deepEqual(recommendNextOfflineTask([task("tomorrow", { scheduledDate: "2026-12-11T08:00:00" })], now)?.reason, "upcoming");
+  assert.deepEqual(recommendNextOfflineTask([task("backlog", { type: "BACKLOG" })], now)?.reason, "backlog");
+  assert.equal(recommendNextOfflineTask([task("skipped", { isSkipped: true })], now), null);
 });
 
 test("stop-speaking control recognizes direct phrases without swallowing task commands", () => {

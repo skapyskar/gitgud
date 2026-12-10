@@ -4,7 +4,7 @@ import { COMMAND_HELP, resolveWeekdayDate, taskReference, type LocalCommand, typ
 import { dayKey, dayStart, daysBetween } from "@/lib/dates";
 import { formatProgressSummary } from "@/lib/gamification";
 import { formatPendingSyncSummary } from "@/lib/assistant/syncStatus";
-import { formatOfflineTaskDetails, formatTaskScheduleDetails, searchOfflineTasks } from "@/lib/assistant/localTaskSearch";
+import { formatOfflineTaskDetails, formatTaskScheduleDetails, recommendNextOfflineTask, searchOfflineTasks } from "@/lib/assistant/localTaskSearch";
 import { describeLocalMutation } from "@/lib/assistant/mutationOutcome";
 import { getOfflineSnapshot, getSyncStatus } from "@/lib/offline/syncEngine";
 import { getOutbox } from "@/lib/offline/db";
@@ -67,19 +67,14 @@ export async function runLocalTaskCommand(userId: string, command: LocalCommand,
     }) };
   }
   if (command.kind === "next") {
-    const due = (task: TaskRecord) => Math.min(dueTime(task.deadline), dueTime(task.deadlineTime));
-    const rank = (task: TaskRecord) => ({ S: 0, A: 1, B: 2, C: 3 })[task.tier as "S" | "A" | "B" | "C"] ?? 4;
-    const next = activeTasks.filter(task => task.isCompleted !== true).filter(task => {
-      if (task.type === "WEEKLY") return String(task.repeatDays ?? "").split(",").includes(String(now.getDay()));
-      const scheduled = dateKey(task.scheduledDate);
-      return due(task) < now.getTime() || (scheduled !== null && scheduled <= today);
-    }).sort((a, b) => Number(due(b) < now.getTime()) - Number(due(a) < now.getTime()) ||
-      rank(a) - rank(b) || due(a) - due(b))[0];
-    if (!next) return { text: "Nothing is due today. Want to see what’s in your backlog?",
+    const recommendation = recommendNextOfflineTask(activeTasks, now);
+    if (!recommendation) return { text: "Nothing is scheduled for today or overdue. Want to check upcoming tasks or your backlog?",
       offer: { label: "Show my backlog", command: { kind: "list", list: "backlog" } } };
-    const reason = due(next) < now.getTime() ? "It’s overdue" : `It’s on your list and has tier ${String(next.tier)} priority`;
-    return { text: `I’d start with “${next.title}”. ${reason}.`, taskId: next.id,
-      reason: `I look at overdue work first, then priority and deadlines. “${next.title}” came out on top.` };
+    const { task, reason: reasonCode } = recommendation;
+    const reason = reasonCode === "overdue" ? "It’s overdue" : reasonCode === "scheduled-today" ? "It’s scheduled for today" :
+      reasonCode === "upcoming" ? "It’s your next scheduled task" : "Your next task is in the backlog";
+    return { text: `I’d start with “${task.title}”. ${reason}.`, taskId: task.id,
+      reason: `I considered its schedule, deadline and priority. “${task.title}” came out on top.` };
   }
   if (command.kind === "list") {
     const date = command.list === "tomorrow" ? tomorrow : new Date(now);
