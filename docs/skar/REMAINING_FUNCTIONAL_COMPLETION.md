@@ -66,7 +66,7 @@ The local interpreter accepts bounded compounds composed entirely of exact renam
 
 The local assistant now recognizes explicit “try syncing my changes again”/“retry upload tasks” requests and calls the existing account-scoped `synchronizeNow` path. Offline state is reported without attempting a request. Before syncing, any rejected or conflict-marked outbox item blocks the retry and directs the user to review it in the sync panel; the assistant does not force, delete, or silently rebase conflicts. After the attempt, it checks the queue again and reports synced, still pending, or needs review. The response does not expose transport/server error text. Focused language/routing/offline tests, TypeScript, ESLint, and whitespace checks pass (54 tests). This verifies the assistant route's deterministic policy and existing sync engine integration at software level, not a live server recovery journey.
 
-Checkpoint `8c3bc7d` captures offline compound metadata updates and the capability matrix/phase ledger; `0de3b5c` captures explicit safe sync retry and conflict guidance; `58bc1b5` adds exact/unique target resolution and conflict regression coverage.
+Checkpoint `8c3bc7d` captures offline compound metadata updates and the capability matrix/phase ledger; `0de3b5c` captures explicit safe sync retry and conflict guidance; `58bc1b5` adds exact/unique target resolution and conflict regression coverage. This continuation adds `e8345af` for mixed atomic create/update queueing, `039470c` for natural current-task references, and `d3dc083` for synonym-assisted clarification candidates.
 
 ### Mixed offline create and metadata operations — 2026-12-10
 
@@ -114,3 +114,11 @@ Physical and live-model acceptance are intentionally deferred. When that work re
 - `git diff --check` passed for the phase ledger and implementation checkpoints were checked before commit.
 - No Android sources changed in this continuation, so no native build was run. Physical Android, live-model, OS-notification delivery, and production acceptance remain deferred as requested.
 - Local implementation checkpoints: `8c3bc7d`, `0de3b5c`, and `58bc1b5`; the earlier deadline-briefing implementation is `bec4592`.
+
+### Closure refresh after remaining-functionality increments — 2026-12-10
+
+- `npm test`: 291 passed, 0 failed.
+- `npm run lint`: 0 errors; the existing warning remains at `tests/workflow-plan.integration.mjs:211` (`no-unused-expressions`).
+- `npx tsc --noEmit`: passed. `git diff --check`: passed for implementation and handoff changes.
+- New implementation checkpoints: `e8345af`, `039470c`, `d3dc083`. The worktree retains pre-existing Android/physical-acceptance edits, local environment files, `.hallmark/`, remote-testing notes, `output/`, and the mixed user-edited handover; these were not staged or committed.
+- Physical/device and live-model acceptance remain deferred. Per-task deadline alarms, event-triggered proactive suggestions, acoustic barge-in, several cross-platform notification/device controls, and broader semantic understanding remain limitations. No claim of hardware delivery or live-model accuracy is made.
