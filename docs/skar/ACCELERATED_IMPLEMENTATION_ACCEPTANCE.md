@@ -61,3 +61,11 @@ This checklist consolidates the remaining manual and integration evidence after 
 - [ ] Note app build/package, backend environment (isolated only), account timezone, online/offline state, Android version, permission state and audio route.
 - [ ] Attach sanitized workflow/approval/device receipts and before/after persisted state for mutations. Redact account identifiers, tokens, notification IDs and personal task text where not needed.
 - [ ] Label each result as automated unit/integration, browser effect, simulated device callback, live provider, or physical Android. Never merge these evidence types.
+
+## Latest implementation closure — 2026-12-10
+
+- `npm test`: 304 passed, 0 failed.
+- `npx tsc --noEmit`: passed.
+- `npm run lint`: zero errors; one existing warning remains at `tests/workflow-plan.integration.mjs:211` (`no-unused-expressions`).
+- Focused local-language/routing/capability regression suites passed 74/74 after the final conflicting-destination fix. The earlier deadline, contextual suggestion, schedule, Focus-event and inventory checks passed 62/62.
+- No native Java/Kotlin source changed, so no APK build or install was needed. Physical Android, OS notification delivery, acoustic barge-in and live-model acceptance remain unverified/deferred.
