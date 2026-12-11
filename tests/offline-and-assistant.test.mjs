@@ -349,13 +349,13 @@ test("sync persists the independent shared cursor and invalidates shared views o
   const originalFetch = globalThis.fetch;
   const originalWindow = globalThis.window;
   const events = [];
-  globalThis.window = { dispatchEvent: event => { events.push(event.type); return true; } };
+  globalThis.window = { dispatchEvent: event => { events.push(event); return true; } };
   const requested = [];
   globalThis.fetch = async url => {
     requested.push(new URL(String(url), "http://localhost").searchParams);
     return new Response(JSON.stringify({
       success: true, serverTime: new Date().toISOString(), hasMore: false,
-      nextCursor: "0", sharedCursor: "7", sharedChanged: true, sharedSnapshotIncluded: true,
+      nextCursor: "0", sharedCursor: "7", sharedChanged: true, sharedKinds: ["AssistantMemory"], sharedSnapshotIncluded: true,
       tasks: [], deletedTaskIds: [],
     }), { status: 200 });
   };
@@ -365,7 +365,8 @@ test("sync persists the independent shared cursor and invalidates shared views o
     assert.equal(requested[0].get("sharedAfter"), "0");
     assert.equal(requested[0].get("sharedBootstrap"), "1");
     assert.equal(await dbMod.getMeta(userId, "sharedChangeCursor"), "7");
-    assert.ok(events.includes("gitgud:shared-state-invalidated"));
+    const invalidation = events.find(event => event.type === "gitgud:shared-state-invalidated");
+    assert.deepEqual(invalidation.detail.kinds, ["AssistantMemory"]);
 
     events.length = 0;
     requested.length = 0;
@@ -373,14 +374,14 @@ test("sync persists the independent shared cursor and invalidates shared views o
       requested.push(new URL(String(url), "http://localhost").searchParams);
       return new Response(JSON.stringify({
         success: true, serverTime: new Date().toISOString(), hasMore: false,
-        nextCursor: "0", sharedCursor: "7", sharedChanged: false, sharedSnapshotIncluded: false,
+        nextCursor: "0", sharedCursor: "7", sharedChanged: false, sharedKinds: [], sharedSnapshotIncluded: false,
         tasks: [], deletedTaskIds: [],
       }), { status: 200 });
     };
     await syncMod.synchronizeNow(userId);
     assert.equal(requested[0].get("sharedAfter"), "7");
     assert.equal(requested[0].get("sharedBootstrap"), "0");
-    assert.ok(!events.includes("gitgud:shared-state-invalidated"));
+    assert.ok(!events.some(event => event.type === "gitgud:shared-state-invalidated"));
   } finally {
     globalThis.fetch = originalFetch;
     if (originalWindow === undefined) delete globalThis.window;

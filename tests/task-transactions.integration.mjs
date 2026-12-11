@@ -7,7 +7,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 const url = new URL(process.env.GITGUD_TEST_DATABASE_URL ?? "");
 assert.ok(["127.0.0.1", "localhost"].includes(url.hostname) &&
-  ["/gitgud_test", "/gitgud_test_sync", "/gitgud_test_sync_final"].includes(url.pathname),
+  ["/gitgud_test", "/gitgud_test_sync", "/gitgud_test_sync_final", "/gitgud_test_sync_kinds_acceptance"].includes(url.pathname),
   "Integration tests require the explicitly named disposable local gitgud_test database");
 const jiti = createJiti(import.meta.url, { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } });
 const { PrismaClient } = await jiti.import("../prisma/generated/client.ts");

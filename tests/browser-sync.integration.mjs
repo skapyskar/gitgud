@@ -9,7 +9,8 @@ const url = new URL(process.env.GITGUD_TEST_ORIGIN);
 const database = new URL(process.env.GITGUD_TEST_DATABASE_URL);
 assert.ok(["127.0.0.1", "localhost"].includes(url.hostname));
 assert.ok(["127.0.0.1", "localhost"].includes(database.hostname) &&
-  ["/gitgud_test", "/gitgud_test_sync", "/gitgud_test_sync_final"].includes(database.pathname),
+  ["/gitgud_test", "/gitgud_test_sync", "/gitgud_test_sync_final", "/gitgud_test_sync_kinds_final",
+    "/gitgud_test_sync_kinds_acceptance"].includes(database.pathname),
   "Browser sync integration requires the explicitly named disposable local gitgud_test database");
 const pool = new Pool({ connectionString: database.href });
 const script = await build({ stdin: { contents: `
@@ -55,17 +56,19 @@ try {
   assert.equal(realtimeConfig.status(), 200);
   assert.deepEqual(await realtimeConfig.json(), { enabled: false });
   let startedAt = performance.now();
-  const firstSharedPull = await web.request.get("/api/sync/pull?after=0&sharedAfter=0", { headers });
+  const firstSharedPull = await web.request.get("/api/sync/pull?after=0&sharedAfter=0&sharedBootstrap=1", { headers });
   assert.equal(firstSharedPull.status(), 200);
   const sharedState = await samplePull(firstSharedPull, startedAt);
   assert.ok(BigInt(sharedState.sharedCursor) > 0n);
   assert.equal(sharedState.sharedChanged, true);
+  assert.deepEqual(sharedState.sharedKinds, ["*"]);
   assert.equal(sharedState.sharedSnapshotIncluded, true);
   const settledPullUrl = `/api/sync/pull?after=0&sharedAfter=${sharedState.sharedCursor}`;
   startedAt = performance.now();
   const settledSharedPull = await web.request.get(settledPullUrl, { headers });
   const settledSharedState = await samplePull(settledSharedPull, startedAt);
   assert.equal(settledSharedState.sharedChanged, false);
+  assert.deepEqual(settledSharedState.sharedKinds, []);
   assert.equal(settledSharedState.sharedSnapshotIncluded, false);
   for (let sample = 0; sample < 20; sample++) {
     startedAt = performance.now();
@@ -103,6 +106,18 @@ try {
   } });
   assert.equal(create.status(), 200);
   const id = (await create.json()).task.id;
+  const taskAndProgressPull = await web.request.get(`/api/sync/pull?after=0&sharedAfter=${settledSharedState.sharedCursor}`, { headers });
+  assert.equal(taskAndProgressPull.status(), 200);
+  const taskAndProgressDelta = await taskAndProgressPull.json();
+  assert.ok(taskAndProgressDelta.sharedKinds.includes("Task"));
+  assert.ok(taskAndProgressDelta.sharedKinds.includes("DayLog"));
+  assert.equal(taskAndProgressDelta.sharedSnapshotIncluded, true);
+  assert.equal((await web.request.patch("/api/tasks/update", { data: { taskId: id, title: "Release gate" } })).status(), 200);
+  const taskOnlyPull = await web.request.get(`/api/sync/pull?after=0&sharedAfter=${taskAndProgressDelta.sharedCursor}`, { headers });
+  const taskOnlyDelta = await taskOnlyPull.json();
+  assert.ok(taskOnlyDelta.sharedKinds.includes("Task"));
+  assert.deepEqual(taskOnlyDelta.sharedKinds, ["Task"]);
+  assert.equal(taskOnlyDelta.sharedSnapshotIncluded, false);
   const dashboard = await web.newPage();
   await dashboard.goto("/dashboard");
   const webRow = dashboard.locator(`[data-task-id="${id}"]`).filter({ visible: true });
