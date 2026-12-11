@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "Source and integration review updated 2026-12-10 for local deadline/overdue notifications, bounded event-driven suggestions, soft schedule preferences and structured offline interpretation; see CAPABILITY_MATRIX.md and REMAINING_FUNCTIONAL_COMPLETION.md.",
+  "generatedFrom": "Source and integration review updated 2026-12-11 for account-scoped sync journal, private Supabase Realtime invalidation hints, shared cursor/bootstrap snapshots and bounded reconnect; see CAPABILITY_MATRIX.md and SYNC_ARCHITECTURE_3_0_1.md.",
   "status": "partial-inventory",
   "workflowRuntime": {
     "status": "partial",
@@ -1133,15 +1133,19 @@
         "domain": "synchronization and conflict recovery",
         "ui": [
           "src/app/dashboard/components/SyncStatusBadge.tsx",
-          "src/app/dashboard/components/taskApi.ts"
+          "src/app/dashboard/components/taskApi.ts",
+          "src/app/dashboard/components/DashboardShell.tsx"
         ],
         "api": [
           "/api/sync/push POST",
-          "/api/sync/pull GET"
+          "/api/sync/pull GET",
+          "/api/sync/realtime-token GET"
         ],
         "services": [
           "src/lib/offline/syncEngine.ts",
-          "src/lib/assistant/syncStatus.ts"
+          "src/lib/assistant/syncStatus.ts",
+          "prisma/migrations/20261211090000_private_realtime_invalidations/migration.sql",
+          "src/app/api/sync/realtime-token/route.ts"
         ],
         "assistant": [
           "sync.outbox.inspect local read; no assistant retry/conflict resolution"
@@ -1152,7 +1156,7 @@
         "authorization": "Sync API binds changes to authenticated account and validates versions.",
         "confirmation": "Outbox inspection read-only; retry/conflict actions use UI controls.",
         "reversibility": "Conflict resolution is explicit; assistant cannot retry or roll back arbitrary queue entries.",
-        "verification": "Sync engine and API tests; cross-device conflict journeys remain incomplete."
+        "verification": "Task cursor/outbox APIs and token/trigger mechanics have automated or disposable-PostgreSQL evidence; live Supabase RLS/socket propagation and cross-device acceptance remain unverified."
       },
       {
         "domain": "native bridges and platform actions",
@@ -2220,6 +2224,20 @@
         "operation": "POST /sync/push"
       },
       {
+        "route": "/sync/realtime-token",
+        "method": "GET",
+        "domain": "sync",
+        "assistantCapabilities": [],
+        "status": "partial",
+        "target": "server",
+        "offline": "unavailable; Realtime is optional and authenticated pull remains authoritative",
+        "authorization": "NextAuth account authentication and exact X-GitGud-Account match; returns only a five-minute account-scoped JWT and public anon key",
+        "confirmation": "read-only token issuance",
+        "reversibility": "not applicable",
+        "evidence": "JWT signature/account-scope test and transaction-scoped trigger smoke on disposable PostgreSQL; live Supabase RLS/network acceptance pending",
+        "operation": "GET /sync/realtime-token"
+      },
+      {
         "route": "/tasks/complete",
         "method": "POST",
         "domain": "tasks",
@@ -2302,8 +2320,9 @@
         "operation": "PATCH /tasks/update"
       }
     ],
-    "apiOperationCount": 76,
+    "apiOperationCount": 77,
     "sourceInventoryPaths": [
+      "prisma/migrations/20261211090000_private_realtime_invalidations/migration.sql",
       "src/app/api/assistant/approve/cancel/route.ts",
       "src/app/api/assistant/approve/route.ts",
       "src/app/api/assistant/availability/route.ts",
@@ -2356,11 +2375,13 @@
       "src/app/api/stats/daylogs/route.ts",
       "src/app/api/sync/pull/route.ts",
       "src/app/api/sync/push/route.ts",
+      "src/app/api/sync/realtime-token/route.ts",
       "src/app/api/tasks/complete/route.ts",
       "src/app/api/tasks/create/route.ts",
       "src/app/api/tasks/delete/route.ts",
       "src/app/api/tasks/uncomplete/route.ts",
-      "src/app/api/tasks/update/route.ts"
+      "src/app/api/tasks/update/route.ts",
+      "src/app/dashboard/components/DashboardShell.tsx"
     ],
     "pageRoutes": [
       {
