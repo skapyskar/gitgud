@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { parseHabitReminderWorkflow } from "../src/lib/assistant/habitReminderWorkflow.ts";
 import { validateNotificationIds } from "../src/lib/assistant/reminderDevice.ts";
 
-const now = new Date(2026, 11, 5, 12, 0);
+// Pin test instants instead of relying on the runner's local timezone. The
+// workflow inputs below explicitly use Asia/Kolkata.
+const now = new Date("2026-12-05T06:30:00.000Z");
 
 test("compound habit, recurring reminder, and Sunday exception are parsed into a preview plan", () => {
   const plan = parseHabitReminderWorkflow(
@@ -11,7 +13,7 @@ test("compound habit, recurring reminder, and Sunday exception are parsed into a
   );
   assert.deepEqual(plan, {
     title: "reading", durationMinutes: 20, repeatDays: "0,1,2,3,4,5,6",
-    reminderAt: new Date(2026, 11, 5, 20, 0).toISOString(), reminderTimeZone: "Asia/Kolkata", skipDate: "2026-12-06",
+    reminderAt: "2026-12-05T14:30:00.000Z", reminderTimeZone: "Asia/Kolkata", skipDate: "2026-12-06",
   });
 });
 
@@ -22,16 +24,16 @@ test("compound workflow resolves next Sunday and explicit called names", () => {
   assert.equal(plan?.title, "Reading");
   assert.equal(plan?.durationMinutes, 30);
   assert.equal(plan?.skipDate, "2026-12-06");
-  assert.equal(plan?.reminderAt, new Date(2026, 11, 6, 7, 30).toISOString());
+  assert.equal(plan?.reminderAt, "2026-12-06T02:00:00.000Z");
 });
 
 test("next Sunday said on Sunday means the following week, and reminders use the named timezone", () => {
-  const sunday = new Date(2026, 11, 6, 12, 0);
+  const sunday = new Date("2026-12-06T06:30:00.000Z");
   const plan = parseHabitReminderWorkflow(
     "create a daily reading habit, remind me at 8 PM, and skip it next Sunday", sunday, "Asia/Kolkata",
   );
   assert.equal(plan?.skipDate, "2026-12-13");
-  assert.equal(plan?.reminderAt, new Date(2026, 11, 6, 20, 0).toISOString());
+  assert.equal(plan?.reminderAt, "2026-12-06T14:30:00.000Z");
 });
 
 test("ambiguous or incomplete compound requests produce no executable plan", () => {
