@@ -33,9 +33,9 @@ Set these only in the server environment for the GitGud project; never add them 
 
 - `SUPABASE_URL`: HTTPS project origin ending in `.supabase.co`.
 - `SUPABASE_ANON_KEY`: the public project key; it is returned to the client for the Supabase JS connection.
-- `SUPABASE_JWT_SECRET`: the project JWT signing secret used only by the authenticated token route.
+- `SUPABASE_JWT_SECRET`: the server-only legacy/shared JWT secret accepted by the project for `HS256` verification. The current token signer emits `HS256`; it does not support asymmetric Supabase signing keys. If the project's legacy/shared key has been revoked, Realtime cannot be enabled by environment configuration alone. Supabase documents the legacy secret as a backward-compatibility option and recommends signing keys for new integrations: [JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys).
 
-The route returns `{ enabled: false }` if any required setting is absent or the URL is not an HTTPS Supabase project origin. It never returns the signing secret. The migration conditionally installs RLS policy and triggers only when Supabase's `realtime.messages`, `realtime.topic()`, `auth.jwt()` and `realtime.send(...)` infrastructure is present; ordinary PostgreSQL remains usable with Realtime disabled.
+The route returns `{ enabled: false }` if any required setting is absent or the URL is not an HTTPS Supabase project origin. It never returns the signing secret. It returns only the public anon key and the five-minute scoped token. The migration conditionally installs the private-channel `SELECT` policy and triggers when the Realtime table and send function are present; the policy binds `user:<app_user_id>` to the verified JWT claim. Ordinary PostgreSQL remains usable with Realtime disabled.
 
 Do not deploy the migration until the Supabase JWT signing configuration and required server variables are confirmed in the target environment. This repository does not contain or verify those production settings.
 
