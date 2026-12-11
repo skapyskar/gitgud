@@ -466,6 +466,7 @@ export function synchronizeNow(userId: string, requestFreshAfterCurrent = false)
       let sharedCursor = (await getMeta<string>(userId, "sharedChangeCursor")) ?? "0";
       let sharedBootstrapped = (await getMeta<boolean>(userId, "sharedChangeBootstrapped")) === true;
       let sharedStateChanged = false;
+      const changedSharedKinds = new Set<string>();
       let latestServerTime: string | null = null;
 
       for (;;) {
@@ -493,6 +494,7 @@ export function synchronizeNow(userId: string, requestFreshAfterCurrent = false)
           famMemberships?: Array<Record<string, unknown>>;
           sharedCursor?: string;
           sharedChanged?: boolean;
+          sharedKinds?: string[];
           sharedSnapshotIncluded?: boolean;
         };
         if (pullJson.sharedCursor !== undefined && !/^(0|[1-9]\d{0,18})$/.test(pullJson.sharedCursor)) {
@@ -500,6 +502,11 @@ export function synchronizeNow(userId: string, requestFreshAfterCurrent = false)
         }
         latestServerTime = pullJson.serverTime;
         sharedStateChanged ||= pullJson.sharedChanged === true || pullJson.sharedSnapshotIncluded === true;
+        if (pullJson.sharedChanged === true) {
+          if (Array.isArray(pullJson.sharedKinds) && pullJson.sharedKinds.every(kind => typeof kind === "string")) {
+            for (const kind of pullJson.sharedKinds) changedSharedKinds.add(kind);
+          } else changedSharedKinds.add("*");
+        }
         if (pullJson.hasMore && (!pullJson.nextCursor || pullJson.nextCursor === cursor)) {
           throw new Error("Invalid page cursor");
         }
@@ -535,7 +542,9 @@ export function synchronizeNow(userId: string, requestFreshAfterCurrent = false)
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
-        if (sharedStateChanged) window.dispatchEvent(new Event("gitgud:shared-state-invalidated"));
+        if (sharedStateChanged) window.dispatchEvent(new CustomEvent("gitgud:shared-state-invalidated", {
+          detail: { kinds: [...changedSharedKinds] },
+        }));
       }
       return { ...(await getSyncStatus(userId)), applied };
   };

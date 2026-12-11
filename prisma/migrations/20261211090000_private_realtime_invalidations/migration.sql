@@ -65,8 +65,14 @@ BEGIN
   DELETE FROM public."SyncChange" WHERE "userId" = p_user_id AND revision <= next_revision - 10000;
 
   IF to_regprocedure('realtime.send(jsonb,text,text,boolean)') IS NOT NULL THEN
-    EXECUTE 'SELECT realtime.send($1, $2, $3, $4)'
-      USING jsonb_build_object('kind', 'invalidate'), 'sync-invalidate', 'user:' || p_user_id, true;
+    BEGIN
+      EXECUTE 'SELECT realtime.send($1, $2, $3, $4)'
+        USING jsonb_build_object('kind', 'invalidate'), 'sync-invalidate', 'user:' || p_user_id, true;
+    EXCEPTION WHEN OTHERS THEN
+      -- Realtime is only a hint. A Realtime outage must not roll back the
+      -- authoritative mutation or its durable journal entry.
+      RAISE WARNING 'GitGud Realtime invalidation failed (SQLSTATE %)', SQLSTATE;
+    END;
   END IF;
 END;
 $$;
@@ -280,7 +286,7 @@ BEGIN
   FOREACH table_name IN ARRAY ARRAY[
     'Task', 'DayLog', 'Reminder', 'InventoryItem', 'AssistantConnection', 'AssistantSettings',
     'AssistantSession', 'AssistantMemory', 'AssistantRoutine', 'AssistantRoutineRun', 'AssistantRule',
-    'AssistantActionLog', 'AssistantWorkflow', 'SyncMutation'
+    'AssistantActionLog', 'AssistantWorkflow'
   ] LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS gitgud_sync_change ON public.%I', table_name);
     EXECUTE format(

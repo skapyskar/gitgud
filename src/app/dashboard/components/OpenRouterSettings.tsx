@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { DEFAULT_OPENROUTER_MODEL, OPENROUTER_MODEL_MAX_LENGTH, isOpenRouterModel } from "@/lib/assistant/openRouterModels";
 import AssistantRoutineSettings from "./AssistantRoutineSettings";
 import AssistantAvailabilitySettings from "./AssistantAvailabilitySettings";
@@ -30,7 +30,7 @@ export default function OpenRouterSettings({ userId, onChange }: { userId: strin
   const inFlight = useRef(false);
   const modelHelp = useId();
 
-  async function loadMemories() {
+  const loadMemories = useCallback(async () => {
     try {
       const response = await fetch("/api/assistant/memory", { headers: { "X-GitGud-Account": userId }, cache: "no-store" });
       const data = await response.json();
@@ -41,7 +41,18 @@ export default function OpenRouterSettings({ userId, onChange }: { userId: strin
     } catch (error) {
       setMemoryFeedback(error instanceof Error ? error.message : "Could not load saved preferences.");
     }
-  }
+  }, [userId]);
+
+  const loadConnection = useCallback(async () => {
+    const response = await fetch("/api/assistant/connection", { headers: { "X-GitGud-Account": userId }, cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error ?? "Could not load assistant settings.");
+    const selected = isOpenRouterModel(data.model) ? data.model : null;
+    const enabled = data.enabled === true;
+    setModel(selected ?? DEFAULT_OPENROUTER_MODEL);
+    setStatus({ connected: data.connected === true, model: selected, enabled });
+    onChange(enabled);
+  }, [onChange, userId]);
 
   async function updateMemorySetting(enabled: boolean) {
     setMemoryEnabled(enabled);
@@ -125,23 +136,21 @@ export default function OpenRouterSettings({ userId, onChange }: { userId: strin
 
   useEffect(() => {
     let active = true;
-    void (async () => {
-      try {
-        const response = await fetch("/api/assistant/connection", { headers: { "X-GitGud-Account": userId }, cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error ?? "Could not load assistant settings.");
-        if (!active) return;
-        const selected = isOpenRouterModel(data.model) ? data.model : null;
-        const enabled = data.enabled === true;
-        setModel(selected ?? DEFAULT_OPENROUTER_MODEL);
-        setStatus({ connected: data.connected === true, model: selected, enabled });
-        onChange(enabled);
-      } catch {
-        if (active) setFeedback("Could not load saved assistant settings. Online AI stays off until they can be checked.");
-      }
-    })();
-    return () => { active = false; };
-  }, [onChange, userId]);
+    const refresh = (event?: Event) => {
+      const kinds = (event as CustomEvent<{ kinds?: string[] }> | undefined)?.detail?.kinds ?? ["*"];
+      const assistantKinds = kinds.filter(kind => kind === "*" || ["AssistantConnection", "AssistantSettings", "AssistantMemory"].includes(kind));
+      if (event && assistantKinds.length === 0) return;
+      const refreshes: Promise<void>[] = [];
+      if (assistantKinds.some(kind => kind === "*" || kind === "AssistantConnection" || kind === "AssistantSettings")) refreshes.push(loadConnection());
+      if (dialog.current?.open && assistantKinds.some(kind => kind === "*" || kind === "AssistantMemory" || kind === "AssistantSettings")) refreshes.push(loadMemories());
+      void Promise.all(refreshes).catch(() => {
+        if (active) setFeedback("Could not refresh saved assistant settings. Online AI stays off until they can be checked.");
+      });
+    };
+    refresh();
+    window.addEventListener("gitgud:shared-state-invalidated", refresh);
+    return () => { active = false; window.removeEventListener("gitgud:shared-state-invalidated", refresh); };
+  }, [loadConnection, loadMemories]);
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

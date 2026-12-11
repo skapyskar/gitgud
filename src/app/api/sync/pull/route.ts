@@ -38,6 +38,28 @@ export async function GET(req: NextRequest) {
     });
     const sharedClock = await tx.syncChangeClock.findUnique({ where: { userId }, select: { revision: true } });
     const sharedRevision = sharedClock?.revision ?? BigInt(0);
+    const sharedChanged = BigInt(sharedAfter) !== sharedRevision;
+    let sharedKinds: string[] = [];
+    if (sharedChanged) {
+      if (!hasSharedCursor || sharedBootstrap) {
+        sharedKinds = ["*"];
+      } else {
+        const firstRetained = await tx.syncChange.findFirst({
+          where: { userId }, orderBy: { revision: "asc" }, select: { revision: true },
+        });
+        if (!firstRetained || BigInt(sharedAfter) < firstRetained.revision - BigInt(1)) {
+          sharedKinds = ["*"];
+        } else {
+          const changedKinds = await tx.syncChange.findMany({
+            where: { userId, revision: { gt: BigInt(sharedAfter), lte: sharedRevision } },
+            select: { entityType: true }, distinct: ["entityType"],
+          });
+          sharedKinds = changedKinds.length ? changedKinds.map(change => change.entityType) : ["*"];
+        }
+      }
+    }
+    const includeSharedSnapshot = !hasSharedCursor || sharedBootstrap || sharedKinds.some(kind =>
+      kind === "User" || kind === "DayLog" || kind === "*" || kind.startsWith("Fam"));
     const rows = changes.slice(0, limit);
     const ids = [...new Set(rows.map(row => row.taskId))];
     const tasks = await tx.task.findMany({ where: { userId, id: { in: ids } } });
@@ -48,8 +70,9 @@ export async function GET(req: NextRequest) {
       hasMore: changes.length > limit,
       nextCursor: rows.at(-1)?.revision.toString() ?? after,
       sharedCursor: sharedRevision.toString(),
-      sharedChanged: BigInt(sharedAfter) !== sharedRevision,
-      includeSharedSnapshot: !hasSharedCursor || sharedBootstrap || BigInt(sharedAfter) !== sharedRevision,
+      sharedChanged,
+      sharedKinds,
+      includeSharedSnapshot,
     };
   }, { isolationLevel: "RepeatableRead" });
 

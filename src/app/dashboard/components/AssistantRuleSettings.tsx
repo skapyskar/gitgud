@@ -43,7 +43,16 @@ export default function AssistantRuleSettings({ userId }: { userId: string }) {
     setRules(Array.isArray(data.rules) ? data.rules : []);
   }, [request]);
 
-  useEffect(() => { void reload().catch(error => setFeedback(error instanceof Error ? error.message : "Could not load rules.")); }, [reload]);
+  useEffect(() => {
+    const refresh = (event?: Event) => {
+      const kinds = (event as CustomEvent<{ kinds?: string[] }> | undefined)?.detail?.kinds ?? ["*"];
+      if (event && !kinds.some(kind => kind === "*" || kind.startsWith("AssistantRule"))) return;
+      void reload().catch(error => setFeedback(error instanceof Error ? error.message : "Could not refresh rules."));
+    };
+    refresh();
+    window.addEventListener("gitgud:shared-state-invalidated", refresh);
+    return () => window.removeEventListener("gitgud:shared-state-invalidated", refresh);
+  }, [reload]);
   useEffect(() => {
     const receive = (event: Event) => {
       const detail = (event as CustomEvent<{ ok: boolean; message: string }>).detail;

@@ -71,7 +71,9 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
     };
     let serverRefresh: number | undefined;
     const refresh = () => { void update().catch(() => {}); };
-    const refreshSharedServerState = () => {
+    const refreshSharedServerState = (event: Event) => {
+      const kinds = (event as CustomEvent<{ kinds?: string[] }>).detail?.kinds ?? ["*"];
+      if (!kinds.some(kind => kind === "*" || kind === "User" || kind === "DayLog" || kind.startsWith("Fam"))) return;
       if (serverRefresh !== undefined) window.clearTimeout(serverRefresh);
       serverRefresh = window.setTimeout(() => {
         serverRefresh = undefined;
