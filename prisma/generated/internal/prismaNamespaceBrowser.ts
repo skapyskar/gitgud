@@ -53,6 +53,8 @@ export const AnyNull = runtime.AnyNull
 export const ModelName = {
   TaskChangeClock: 'TaskChangeClock',
   TaskChange: 'TaskChange',
+  SyncChangeClock: 'SyncChangeClock',
+  SyncChange: 'SyncChange',
   User: 'User',
   TaskReward: 'TaskReward',
   Task: 'Task',
@@ -121,6 +123,27 @@ export const TaskChangeScalarFieldEnum = {
 } as const
 
 export type TaskChangeScalarFieldEnum = (typeof TaskChangeScalarFieldEnum)[keyof typeof TaskChangeScalarFieldEnum]
+
+
+export const SyncChangeClockScalarFieldEnum = {
+  userId: 'userId',
+  revision: 'revision'
+} as const
+
+export type SyncChangeClockScalarFieldEnum = (typeof SyncChangeClockScalarFieldEnum)[keyof typeof SyncChangeClockScalarFieldEnum]
+
+
+export const SyncChangeScalarFieldEnum = {
+  userId: 'userId',
+  revision: 'revision',
+  entityType: 'entityType',
+  entityId: 'entityId',
+  operation: 'operation',
+  entityVersion: 'entityVersion',
+  createdAt: 'createdAt'
+} as const
+
+export type SyncChangeScalarFieldEnum = (typeof SyncChangeScalarFieldEnum)[keyof typeof SyncChangeScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {
