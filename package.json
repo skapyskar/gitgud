@@ -24,6 +24,7 @@
     "@prisma/adapter-pg": "^7.2.0",
     "@prisma/client": "^7.2.0",
     "@prisma/config": "^7.2.0",
+    "@supabase/supabase-js": "^2.120.0",
     "@types/pg": "^8.16.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.2.3",

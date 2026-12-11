@@ -69,8 +69,19 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
       setHydratedWeekly(tasks.filter(task => task.type === "WEEKLY"));
       setHydratedBacklog(tasks.filter(task => task.type === "BACKLOG"));
     };
+    let serverRefresh: number | undefined;
     const refresh = () => { void update().catch(() => {}); };
+    const refreshSharedServerState = (event: Event) => {
+      const kinds = (event as CustomEvent<{ kinds?: string[] }>).detail?.kinds ?? ["*"];
+      if (!kinds.some(kind => kind === "*" || kind === "User" || kind === "DayLog" || kind.startsWith("Fam"))) return;
+      if (serverRefresh !== undefined) window.clearTimeout(serverRefresh);
+      serverRefresh = window.setTimeout(() => {
+        serverRefresh = undefined;
+        router.refresh();
+      }, 150);
+    };
     window.addEventListener("gitgud:sync-updated", refresh);
+    window.addEventListener("gitgud:shared-state-invalidated", refreshSharedServerState);
     (async () => {
       try {
         if (cacheServerProps) await hydrateLocalSnapshot(user.id, {
@@ -86,9 +97,11 @@ export default function DashboardShell({ user, dayLogs, backlogTasks, weeklyTemp
     })();
     return () => {
       cancelled = true;
+      if (serverRefresh !== undefined) window.clearTimeout(serverRefresh);
       window.removeEventListener("gitgud:sync-updated", refresh);
+      window.removeEventListener("gitgud:shared-state-invalidated", refreshSharedServerState);
     };
-  }, [user, dailyTasks, backlogTasks, weeklyTemplates, dayLogs, famSummary, cacheServerProps]);
+  }, [user, dailyTasks, backlogTasks, weeklyTemplates, dayLogs, famSummary, cacheServerProps, router]);
 
   const dashRef = useRef<HTMLDivElement>(null);
   const grindRef = useRef<HTMLDivElement>(null);

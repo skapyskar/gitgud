@@ -95,9 +95,31 @@ model TaskChange {
   @@id([userId, revision])
 }
 
+model SyncChangeClock {
+  userId   String @id
+  revision BigInt
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SyncChange {
+  userId        String
+  revision      BigInt
+  entityType    String   @db.VarChar(64)
+  entityId      String   @db.VarChar(128)
+  operation     String   @db.VarChar(16)
+  entityVersion BigInt?
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, revision])
+  @@index([userId, entityType, revision])
+}
+
 model User {
   taskChangeClock TaskChangeClock?
   taskChanges     TaskChange[]
+  syncChangeClock SyncChangeClock?
+  syncChanges     SyncChange[]
   id              String           @id @default(cuid())
   name            String?
   email           String           @unique
@@ -615,27 +637,27 @@ model AssistantRoutineRun {
 }
 
 model AssistantRule {
-  id               String               @id @default(cuid())
-  userId           String
-  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name             String               @db.VarChar(80)
-  triggerType      String               @db.VarChar(32)
-  actionType       String               @default("NOTIFY") @db.VarChar(24)
-  notificationTitle String              @db.VarChar(80)
-  notificationBody String               @db.VarChar(240)
-  timeZone         String               @db.VarChar(80)
-  triggerTime      String?              @db.VarChar(5)
-  weekdays         String?              @db.VarChar(13)
-  quietHoursStart  String?              @db.VarChar(5)
-  quietHoursEnd    String?              @db.VarChar(5)
-  maxPerDay        Int                  @default(1)
-  enabled          Boolean              @default(true)
-  expiresAt        DateTime?
-  deletedAt        DateTime?
-  version          Int                  @default(1)
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @updatedAt
-  events           AssistantRuleEvent[]
+  id                String               @id @default(cuid())
+  userId            String
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String               @db.VarChar(80)
+  triggerType       String               @db.VarChar(32)
+  actionType        String               @default("NOTIFY") @db.VarChar(24)
+  notificationTitle String               @db.VarChar(80)
+  notificationBody  String               @db.VarChar(240)
+  timeZone          String               @db.VarChar(80)
+  triggerTime       String?              @db.VarChar(5)
+  weekdays          String?              @db.VarChar(13)
+  quietHoursStart   String?              @db.VarChar(5)
+  quietHoursEnd     String?              @db.VarChar(5)
+  maxPerDay         Int                  @default(1)
+  enabled           Boolean              @default(true)
+  expiresAt         DateTime?
+  deletedAt         DateTime?
+  version           Int                  @default(1)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  events            AssistantRuleEvent[]
 
   @@index([userId, enabled, triggerType, deletedAt])
   @@index([userId, expiresAt, deletedAt])
@@ -644,7 +666,7 @@ model AssistantRule {
 model AssistantRuleEvent {
   id          String        @id @default(cuid())
   ruleId      String
-  rule         AssistantRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  rule        AssistantRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
   eventKey    String        @db.VarChar(120)
   triggerType String        @db.VarChar(32)
   state       String        @default("CLAIMED") @db.VarChar(32)
@@ -666,13 +688,13 @@ model AssistantConnection {
 }
 
 model AssistantSettings {
-  userId        String   @id
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  onlineEnabled Boolean  @default(false)
-  memoryEnabled Boolean  @default(false)
-  sessionSyncEnabled Boolean @default(false)
+  userId              String   @id
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  onlineEnabled       Boolean  @default(false)
+  memoryEnabled       Boolean  @default(false)
+  sessionSyncEnabled  Boolean  @default(false)
   availabilityProfile Json?
-  updatedAt     DateTime @updatedAt
+  updatedAt           DateTime @updatedAt
 }
 
 model AssistantSession {

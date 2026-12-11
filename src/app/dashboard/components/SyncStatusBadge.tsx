@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Cloud, CloudOff, RefreshCw, AlertTriangle, X } from "lucide-react";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   canReapplyConflict,
   getSyncStatus,
@@ -29,17 +30,19 @@ export default function SyncStatusBadge({ userId, inline = false }: { userId: st
     }
   };
 
-  const handleSync = async () => {
-    if (syncing) return;
+  const handleSync = async (requestFreshAfterCurrent = false) => {
+    if (syncing && !requestFreshAfterCurrent) return;
     setSyncing(true);
     try {
-      const s = await synchronizeNow(userId);
+      const s = await synchronizeNow(userId, requestFreshAfterCurrent);
       setStatus(s);
       setSyncError(null);
       if (s.conflicts.some(conflict => !announced.current.has(conflict.clientMutationId))) setShowConflicts(true);
       announced.current = new Set(s.conflicts.map(conflict => conflict.clientMutationId));
+      return true;
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : "Synchronization failed");
+      return false;
     } finally {
       setSyncing(false);
     }
@@ -64,13 +67,106 @@ export default function SyncStatusBadge({ userId, inline = false }: { userId: st
     setActiveOfflineUserId(userId);
     void refresh();
     void handleSync();
+    let realtime: SupabaseClient | null = null;
+    let realtimeChannel: ReturnType<SupabaseClient["channel"]> | null = null;
+    let tokenRefresh: number | undefined;
+    let reconnectTimer: number | undefined;
+    let fallbackTimer: number | undefined;
+    let coalesceTimer: number | undefined;
+    let realtimeReady = false;
+    let disposed = false;
+    let connectingRealtime = false;
+    let reconnectAttempt = 0;
 
-    const onOnline = () => void handleSync();
+    const scheduleRealtimeReconnect = () => {
+      if (disposed || reconnectTimer !== undefined) return;
+      const delay = Math.min(60_000, 1000 * (2 ** Math.min(reconnectAttempt++, 6)));
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined;
+        if (realtimeChannel && realtime) {
+          const oldChannel = realtimeChannel;
+          realtimeChannel = null;
+          void realtime.removeChannel(oldChannel);
+        }
+        void connectRealtime();
+      }, delay);
+    };
+
+    const queueAuthoritativeSync = () => {
+      if (disposed || coalesceTimer !== undefined) return;
+      coalesceTimer = window.setTimeout(() => {
+        coalesceTimer = undefined;
+        void handleSync(true);
+      }, 125);
+    };
+
+    const setRealtimeReady = (ready: boolean) => {
+      if (realtimeReady === ready || disposed) return;
+      realtimeReady = ready;
+      if (fallbackTimer !== undefined) window.clearInterval(fallbackTimer);
+      // Retain a slow reconciliation fallback for missed events and SDK outages.
+      // A connected private channel reduces that safety poll to once every five minutes.
+      fallbackTimer = window.setInterval(() => {
+        if (document.visibilityState === "visible" && navigator.onLine) void handleSync();
+        else void refresh();
+      }, realtimeReady ? 5 * 60_000 : 60_000);
+    };
+
+    const connectRealtime = async () => {
+      if (disposed || connectingRealtime) return;
+      connectingRealtime = true;
+      try {
+        const response = await fetch("/api/sync/realtime-token", {
+          headers: { "X-GitGud-Account": userId }, cache: "no-store",
+        });
+        if (!response.ok) { scheduleRealtimeReconnect(); return; }
+        const config = await response.json() as { enabled?: boolean; url?: string; anonKey?: string; token?: string; expiresAt?: number };
+        if (disposed || !config.enabled || !config.url || !config.anonKey || !config.token || !config.expiresAt) return;
+        if (!realtime) realtime = createClient(config.url, config.anonKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        await realtime.realtime.setAuth(config.token);
+        if (disposed) return;
+        if (!realtimeChannel) {
+          realtimeChannel = realtime.channel(`user:${userId}`, {
+            config: { private: true, broadcast: { ack: false, self: false } },
+          }).on("broadcast", { event: "sync-invalidate" }, queueAuthoritativeSync);
+          realtimeChannel.subscribe((status) => {
+            if (status === "SUBSCRIBED") {
+              if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+              reconnectTimer = undefined;
+              reconnectAttempt = 0;
+              setRealtimeReady(true);
+              // Catch changes committed between the first pull and subscription.
+              queueAuthoritativeSync();
+            } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+              setRealtimeReady(false);
+              scheduleRealtimeReconnect();
+            }
+          });
+        }
+        if (tokenRefresh !== undefined) window.clearTimeout(tokenRefresh);
+        tokenRefresh = window.setTimeout(() => { void connectRealtime(); }, Math.max(15_000, config.expiresAt - Date.now() - 60_000));
+      } catch {
+        // Realtime is an optimization. Existing authenticated pull/reconnect paths remain authoritative.
+        scheduleRealtimeReconnect();
+      } finally {
+        connectingRealtime = false;
+      }
+    };
+    void connectRealtime();
+    fallbackTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) void handleSync();
+      else void refresh();
+    }, 60_000);
+
+    const onOnline = () => { void handleSync(); if (!realtimeReady) void connectRealtime(); };
     const onOffline = () => void refresh();
     const onSyncUpdated = () => void refresh();
     const onVisibility = () => {
       if (document.visibilityState === "visible" && navigator.onLine) {
         void handleSync();
+        if (!realtimeReady) void connectRealtime();
       }
     };
 
@@ -78,20 +174,19 @@ export default function SyncStatusBadge({ userId, inline = false }: { userId: st
     window.addEventListener("offline", onOffline);
     window.addEventListener("gitgud:sync-updated", onSyncUpdated);
     document.addEventListener("visibilitychange", onVisibility);
-    // Keep cross-device updates reasonably fresh without polling the server twice
-    // per minute on every open dashboard. Reconnect, visibility, mutation and
-    // explicit-sync events still trigger an immediate reconciliation.
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) void handleSync();
-      else void refresh();
-    }, 60_000);
-
+    // One bounded polling fallback remains for missed events and disabled Realtime.
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("gitgud:sync-updated", onSyncUpdated);
       document.removeEventListener("visibilitychange", onVisibility);
-      window.clearInterval(timer);
+      disposed = true;
+      if (tokenRefresh !== undefined) window.clearTimeout(tokenRefresh);
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      if (fallbackTimer !== undefined) window.clearInterval(fallbackTimer);
+      if (coalesceTimer !== undefined) window.clearTimeout(coalesceTimer);
+      if (realtimeChannel && realtime) void realtime.removeChannel(realtimeChannel);
+      if (realtime) void realtime.removeAllChannels();
       setActiveOfflineUserId(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

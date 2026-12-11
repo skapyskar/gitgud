@@ -33,6 +33,7 @@ export interface SyncStatusSnapshot {
 
 const DEFAULT_WARNING_MINUTES = 10;
 const inFlightSyncs = new Map<string, Promise<SyncStatusSnapshot>>();
+const syncRequestedAgain = new Set<string>();
 
 export function getOfflineWarningMs(): number {
   const mins = Number(process.env.NEXT_PUBLIC_OFFLINE_WARNING_MINUTES ?? DEFAULT_WARNING_MINUTES);
@@ -443,11 +444,14 @@ async function pushNextBatch(userId: string, applied: Record<string, unknown>) {
   return true;
 }
 
-export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
+export function synchronizeNow(userId: string, requestFreshAfterCurrent = false): Promise<SyncStatusSnapshot> {
   const existing = inFlightSyncs.get(userId);
-  if (existing) return existing;
+  if (existing) {
+    if (requestFreshAfterCurrent) syncRequestedAgain.add(userId);
+    return existing;
+  }
 
-  const synchronize = async () => {
+  const synchronizePass = async () => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         return getSyncStatus(userId);
       }
@@ -459,10 +463,15 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
 
       // Paginated incremental delta pull + tombstones
       let cursor = (await getMeta<string>(userId, "taskChangeCursor")) ?? "0";
+      let sharedCursor = (await getMeta<string>(userId, "sharedChangeCursor")) ?? "0";
+      let sharedBootstrapped = (await getMeta<boolean>(userId, "sharedChangeBootstrapped")) === true;
+      let sharedStateChanged = false;
+      const changedSharedKinds = new Set<string>();
       let latestServerTime: string | null = null;
 
       for (;;) {
-        const params = new URLSearchParams({ after: cursor });
+        const params = new URLSearchParams({ after: cursor, sharedAfter: sharedCursor,
+          sharedBootstrap: sharedBootstrapped ? "0" : "1" });
         const pullRes = await fetch(`/api/sync/pull?${params.toString()}`, { headers: { "X-GitGud-Account": userId } });
         if (pullRes.status === 409 && cursor !== "0" && (await pullRes.json()).code === "CURSOR_RESET") {
           await localTransaction(userId, ["tasks", "meta"], "readwrite", tx => {
@@ -483,8 +492,21 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
           dayLogs?: Array<Record<string, unknown>>;
           user?: Record<string, unknown>;
           famMemberships?: Array<Record<string, unknown>>;
+          sharedCursor?: string;
+          sharedChanged?: boolean;
+          sharedKinds?: string[];
+          sharedSnapshotIncluded?: boolean;
         };
+        if (pullJson.sharedCursor !== undefined && !/^(0|[1-9]\d{0,18})$/.test(pullJson.sharedCursor)) {
+          throw new Error("Invalid shared cursor");
+        }
         latestServerTime = pullJson.serverTime;
+        sharedStateChanged ||= pullJson.sharedChanged === true || pullJson.sharedSnapshotIncluded === true;
+        if (pullJson.sharedChanged === true) {
+          if (Array.isArray(pullJson.sharedKinds) && pullJson.sharedKinds.every(kind => typeof kind === "string")) {
+            for (const kind of pullJson.sharedKinds) changedSharedKinds.add(kind);
+          } else changedSharedKinds.add("*");
+        }
         if (pullJson.hasMore && (!pullJson.nextCursor || pullJson.nextCursor === cursor)) {
           throw new Error("Invalid page cursor");
         }
@@ -503,9 +525,13 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
           if (pullJson.user) meta.put({ key: "userProfile", value: pullJson.user });
           if (pullJson.famMemberships) meta.put({ key: "famMemberships", value: pullJson.famMemberships });
           if (pullJson.nextCursor) meta.put({ key: "taskChangeCursor", value: pullJson.nextCursor });
+          if (pullJson.sharedCursor !== undefined) meta.put({ key: "sharedChangeCursor", value: pullJson.sharedCursor });
+          if (pullJson.sharedSnapshotIncluded) meta.put({ key: "sharedChangeBootstrapped", value: true });
           return () => undefined;
         });
         cursor = pullJson.nextCursor ?? cursor;
+        sharedCursor = pullJson.sharedCursor ?? sharedCursor;
+        sharedBootstrapped ||= pullJson.sharedSnapshotIncluded === true;
         if (!pullJson.hasMore) break;
       }
 
@@ -516,13 +542,27 @@ export function synchronizeNow(userId: string): Promise<SyncStatusSnapshot> {
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("gitgud:sync-updated"));
+        if (sharedStateChanged) window.dispatchEvent(new CustomEvent("gitgud:shared-state-invalidated", {
+          detail: { kinds: [...changedSharedKinds] },
+        }));
       }
       return { ...(await getSyncStatus(userId)), applied };
+  };
+  const synchronize = async () => {
+    let result: SyncStatusSnapshot;
+    do {
+      syncRequestedAgain.delete(userId);
+      result = await synchronizePass();
+    } while (syncRequestedAgain.delete(userId) && !(typeof navigator !== "undefined" && navigator.onLine === false));
+    return result;
   };
   const locked = typeof navigator !== "undefined" && navigator.locks
     ? navigator.locks.request("gitgud-sync-" + userId, synchronize)
     : synchronize();
-  const run = Promise.resolve(locked).then(result => result).finally(() => inFlightSyncs.delete(userId));
+  const run = Promise.resolve(locked).then(result => result).finally(() => {
+    syncRequestedAgain.delete(userId);
+    inFlightSyncs.delete(userId);
+  });
 
   inFlightSyncs.set(userId, run);
   return run;

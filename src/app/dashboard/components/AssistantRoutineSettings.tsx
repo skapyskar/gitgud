@@ -44,7 +44,16 @@ export default function AssistantRoutineSettings({ userId }: { userId: string })
     setCapabilities(Array.isArray(data.availableCapabilities) ? data.availableCapabilities : []);
   }, [request]);
 
-  useEffect(() => { void reload().catch(error => setFeedback(error instanceof Error ? error.message : "Could not load routines.")); }, [reload]);
+  useEffect(() => {
+    const refresh = (event?: Event) => {
+      const kinds = (event as CustomEvent<{ kinds?: string[] }> | undefined)?.detail?.kinds ?? ["*"];
+      if (event && !kinds.some(kind => kind === "*" || kind.startsWith("AssistantRoutine"))) return;
+      void reload().catch(error => setFeedback(error instanceof Error ? error.message : "Could not refresh routines."));
+    };
+    refresh();
+    window.addEventListener("gitgud:shared-state-invalidated", refresh);
+    return () => window.removeEventListener("gitgud:shared-state-invalidated", refresh);
+  }, [reload]);
 
   function chooseCapability(id: string) {
     setCapabilityId(id);

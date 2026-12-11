@@ -10,8 +10,6 @@ import { DayLogLike } from "./efficiency";
 import { levelProgress, rankForLevel, nextStreakMilestone, streakMultiplier } from "@/lib/gamification";
 import { dayKey } from "@/lib/dates";
 
-const AUTO_REFRESH_INTERVAL = 15 * 60 * 1000;
-
 interface StatsPanelProps {
   user: {
     xp: number;
@@ -46,8 +44,12 @@ export default function StatsPanel({ user, dayLogs, isGitHubLinked }: StatsPanel
   }, []);
 
   useEffect(() => {
-    const id = setInterval(handleRefresh, AUTO_REFRESH_INTERVAL);
-    return () => clearInterval(id);
+    const refresh = (event: Event) => {
+      const kinds = (event as CustomEvent<{ kinds?: string[] }>).detail?.kinds ?? ["*"];
+      if (kinds.some(kind => kind === "*" || kind === "User" || kind === "DayLog")) void handleRefresh();
+    };
+    window.addEventListener("gitgud:shared-state-invalidated", refresh);
+    return () => window.removeEventListener("gitgud:shared-state-invalidated", refresh);
   }, [handleRefresh]);
 
   const progress = levelProgress(user.xp);

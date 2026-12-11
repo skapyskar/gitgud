@@ -50,6 +50,16 @@ export type TaskChangeClock = Prisma.TaskChangeClockModel
  */
 export type TaskChange = Prisma.TaskChangeModel
 /**
+ * Model SyncChangeClock
+ *
+ */
+export type SyncChangeClock = Prisma.SyncChangeClockModel
+/**
+ * Model SyncChange
+ *
+ */
+export type SyncChange = Prisma.SyncChangeModel
+/**
  * Model User
  * 
  */
