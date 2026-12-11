@@ -8,7 +8,9 @@ import { Pool } from "pg";
 const url = new URL(process.env.GITGUD_TEST_ORIGIN);
 const database = new URL(process.env.GITGUD_TEST_DATABASE_URL);
 assert.ok(["127.0.0.1", "localhost"].includes(url.hostname));
-assert.ok(["127.0.0.1", "localhost"].includes(database.hostname) && database.pathname === "/gitgud_test");
+assert.ok(["127.0.0.1", "localhost"].includes(database.hostname) &&
+  ["/gitgud_test", "/gitgud_test_sync", "/gitgud_test_sync_final"].includes(database.pathname),
+  "Browser sync integration requires the explicitly named disposable local gitgud_test database");
 const pool = new Pool({ connectionString: database.href });
 const script = await build({ stdin: { contents: `
   import * as api from "./src/app/dashboard/components/taskApi";
@@ -20,8 +22,15 @@ const script = await build({ stdin: { contents: `
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium" });
 const web = await browser.newContext({ baseURL: url.origin });
 const phone = await browser.newContext({ baseURL: url.origin });
+const otherAccount = await browser.newContext({ baseURL: url.origin });
 const username = "qa" + randomUUID().replaceAll("-", "").slice(0, 12);
 const password = randomUUID() + "1aZ!";
+const pullSamples = [];
+async function samplePull(response, startedAt) {
+  const body = await response.body();
+  pullSamples.push({ durationMs: performance.now() - startedAt, bytes: body.byteLength });
+  return JSON.parse(body.toString("utf8"));
+}
 try {
   const readiness = await web.request.get("/api/mobile/health");
   assert.equal(readiness.status(), 200);
@@ -41,6 +50,40 @@ try {
   assert.equal(login.status(), 200);
   const { userId } = await login.json();
   const verifier = randomBytes(32).toString("base64url");
+  const headers = { "X-GitGud-Account": userId };
+  const realtimeConfig = await web.request.get("/api/sync/realtime-token", { headers });
+  assert.equal(realtimeConfig.status(), 200);
+  assert.deepEqual(await realtimeConfig.json(), { enabled: false });
+  let startedAt = performance.now();
+  const firstSharedPull = await web.request.get("/api/sync/pull?after=0&sharedAfter=0", { headers });
+  assert.equal(firstSharedPull.status(), 200);
+  const sharedState = await samplePull(firstSharedPull, startedAt);
+  assert.ok(BigInt(sharedState.sharedCursor) > 0n);
+  assert.equal(sharedState.sharedChanged, true);
+  assert.equal(sharedState.sharedSnapshotIncluded, true);
+  const settledPullUrl = `/api/sync/pull?after=0&sharedAfter=${sharedState.sharedCursor}`;
+  startedAt = performance.now();
+  const settledSharedPull = await web.request.get(settledPullUrl, { headers });
+  const settledSharedState = await samplePull(settledSharedPull, startedAt);
+  assert.equal(settledSharedState.sharedChanged, false);
+  assert.equal(settledSharedState.sharedSnapshotIncluded, false);
+  for (let sample = 0; sample < 20; sample++) {
+    startedAt = performance.now();
+    const response = await web.request.get(settledPullUrl, { headers });
+    assert.equal(response.status(), 200);
+    assert.equal((await samplePull(response, startedAt)).sharedSnapshotIncluded, false);
+  }
+  const secondSignup = await otherAccount.request.post("/api/auth/signup", { data: { username: username + "b", password } });
+  assert.equal(secondSignup.status(), 200);
+  const secondLogin = await otherAccount.request.post("/api/auth/credentials-login", { data: { username: username + "b", password } });
+  assert.equal(secondLogin.status(), 200);
+  const secondUserId = (await secondLogin.json()).userId;
+  assert.notEqual(secondUserId, userId);
+  const journalOwners = await pool.query('SELECT DISTINCT "userId" FROM "SyncChange" WHERE "userId" = ANY($1::text[])', [[userId, secondUserId]]);
+  assert.deepEqual(new Set(journalOwners.rows.map(row => row.userId)), new Set([userId, secondUserId]));
+  const secondHeaders = { "X-GitGud-Account": secondUserId };
+  const otherSharedPull = await otherAccount.request.get("/api/sync/pull?after=0&sharedAfter=0", { headers: secondHeaders });
+  assert.equal((await otherSharedPull.json()).sharedChanged, true);
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const finish = await web.request.get(`/mobile-auth/finish?challenge=${challenge}`);
   assert.equal(finish.status(), 200);
@@ -49,7 +92,6 @@ try {
   assert.equal(exchange.status(), 200);
   assert.equal((await exchange.json()).userId, userId);
   assert.equal((await phone.request.post("/api/auth/mobile-exchange", { data: { code, verifier } })).status(), 401);
-  const headers = { "X-GitGud-Account": userId };
   const connectionPath = "/api/assistant/connection";
   assert.equal((await web.request.get(connectionPath)).status(), 403);
   assert.deepEqual(await (await web.request.get(connectionPath, { headers })).json(), {
@@ -111,6 +153,7 @@ try {
   await dashboard.getByRole("button", { name: "Synced", exact: true }).click();
   await webRow.getByText("1/2", { exact: true }).waitFor();
   const xpToday = dashboard.getByText("XP TODAY", { exact: true }).locator("..");
+  await dashboard.locator(".field-dash-metrics").getByText("+30", { exact: true }).waitFor();
   assert.match(await xpToday.textContent(), /XP TODAY\+30$/);
   await dashboard.setViewportSize({ width: 360, height: 740 });
   const navigation = dashboard.getByRole("navigation", { name: "GitGud tabs" });
@@ -204,7 +247,7 @@ try {
   await assert.rejects(sync(), /401/);
   assert.equal((await snapshot()).tasks.find(t => t.id === first).title, "Retained after logout");
   const otherUsername = username + "b";
-  const signInOther = await phone.request.post("/api/auth/signup", { data: { username: otherUsername, password } });
+  const signInOther = await phone.request.post("/api/auth/credentials-login", { data: { username: otherUsername, password } });
   assert.equal(signInOther.status(), 200);
   await assert.rejects(sync(), /403/);
   const other = await (await phone.request.get("/api/sync/pull", {
@@ -431,7 +474,10 @@ try {
   assert.equal(await overview.getByText(/join a Fam|no Fam yet|rankings/i).count(), 0);
   await desktopNav.getByRole("button", { name: "Fam" }).click();
   await layoutPage.getByRole("button", { name: "Rankings", exact: true }).waitFor();
-  console.log("Chromium and authenticated HTTP verified sync recovery, rewards, conflicts, reauthentication and offline assistant commands");
+  const durations = pullSamples.map(sample => sample.durationMs).sort((a, b) => a - b);
+  const p95 = durations[Math.ceil(durations.length * 0.95) - 1];
+  const meanBytes = Math.round(pullSamples.reduce((sum, sample) => sum + sample.bytes, 0) / pullSamples.length);
+  console.log(`Local sync pull sample (no Supabase Realtime): ${pullSamples.length} requests, p95 ${p95.toFixed(1)} ms, mean response ${meanBytes} bytes; browser sync recovery and account isolation passed`);
 } finally {
   await browser.close();
   await pool.query('DELETE FROM "User" WHERE username IN ($1, $2)', [username, username + "b"]);

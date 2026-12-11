@@ -343,6 +343,89 @@ test("synchronizeNow coalesces concurrent calls, handles conflicts, and applies 
   }
 });
 
+test("sync persists the independent shared cursor and invalidates shared views only on server changes", async () => {
+  const userId = "shared_cursor_user";
+  await dbMod.clearAccountData(userId);
+  const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  const events = [];
+  globalThis.window = { dispatchEvent: event => { events.push(event.type); return true; } };
+  const requested = [];
+  globalThis.fetch = async url => {
+    requested.push(new URL(String(url), "http://localhost").searchParams);
+    return new Response(JSON.stringify({
+      success: true, serverTime: new Date().toISOString(), hasMore: false,
+      nextCursor: "0", sharedCursor: "7", sharedChanged: true, sharedSnapshotIncluded: true,
+      tasks: [], deletedTaskIds: [],
+    }), { status: 200 });
+  };
+  try {
+    await syncMod.synchronizeNow(userId);
+    assert.equal(requested[0].get("after"), "0");
+    assert.equal(requested[0].get("sharedAfter"), "0");
+    assert.equal(requested[0].get("sharedBootstrap"), "1");
+    assert.equal(await dbMod.getMeta(userId, "sharedChangeCursor"), "7");
+    assert.ok(events.includes("gitgud:shared-state-invalidated"));
+
+    events.length = 0;
+    requested.length = 0;
+    globalThis.fetch = async url => {
+      requested.push(new URL(String(url), "http://localhost").searchParams);
+      return new Response(JSON.stringify({
+        success: true, serverTime: new Date().toISOString(), hasMore: false,
+        nextCursor: "0", sharedCursor: "7", sharedChanged: false, sharedSnapshotIncluded: false,
+        tasks: [], deletedTaskIds: [],
+      }), { status: 200 });
+    };
+    await syncMod.synchronizeNow(userId);
+    assert.equal(requested[0].get("sharedAfter"), "7");
+    assert.equal(requested[0].get("sharedBootstrap"), "0");
+    assert.ok(!events.includes("gitgud:shared-state-invalidated"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
+
+test("Realtime invalidation during a single-flight pull schedules one authoritative catch-up pull", async () => {
+  const userId = "shared_cursor_race_user";
+  await dbMod.clearAccountData(userId);
+  const originalFetch = globalThis.fetch;
+  let releaseFirstPull;
+  let markFirstPullStarted;
+  const firstPullStarted = new Promise(resolve => { markFirstPullStarted = resolve; });
+  const firstPullGate = new Promise(resolve => { releaseFirstPull = resolve; });
+  const queries = [];
+  globalThis.fetch = async url => {
+    const params = new URL(String(url), "http://localhost").searchParams;
+    queries.push(params);
+    if (queries.length === 1) {
+      markFirstPullStarted();
+      await firstPullGate;
+      return new Response(JSON.stringify({ success: true, serverTime: new Date().toISOString(), hasMore: false,
+        nextCursor: "0", sharedCursor: "1", sharedChanged: false, sharedSnapshotIncluded: true,
+        tasks: [], deletedTaskIds: [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ success: true, serverTime: new Date().toISOString(), hasMore: false,
+      nextCursor: "0", sharedCursor: "2", sharedChanged: true, sharedSnapshotIncluded: false,
+      tasks: [], deletedTaskIds: [] }), { status: 200 });
+  };
+  try {
+    const first = syncMod.synchronizeNow(userId);
+    await firstPullStarted;
+    const invalidation = syncMod.synchronizeNow(userId, true);
+    assert.equal(invalidation, first);
+    releaseFirstPull();
+    await Promise.all([first, invalidation]);
+    assert.equal(queries.length, 2);
+    assert.equal(queries[1].get("sharedAfter"), "1");
+    assert.equal(await dbMod.getMeta(userId, "sharedChangeCursor"), "2");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("computeBackoffMs increases with retries", () => {
   const b0 = syncMod.computeBackoffMs(0);
   const b4 = syncMod.computeBackoffMs(4);
