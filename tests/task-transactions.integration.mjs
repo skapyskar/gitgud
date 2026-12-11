@@ -19,6 +19,7 @@ const { possibleXPForTask } = await jiti.import("../src/lib/gamification.ts");
 const { processTaskMutation } = await jiti.import("../src/lib/services/taskMutation.ts");
 const { withFamContributionReceipt } = await jiti.import("../src/lib/famContributionReceipt.ts");
 const user = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+let testFailure;
 try {
   const famContributionOperationId = randomUUID();
   const famContribution = await withFamContributionReceipt({ userId: user.id, operationId: famContributionOperationId,
@@ -649,33 +650,53 @@ try {
   assert.equal((await executeAssistantTool(user.id, "create_task", { title: "Invalid habit", type: "WEEKLY" }, scene)).ok, false);
   const productivity = await executeAssistantTool(user.id, "get_productivity", { days: 7 }, scene);
   assert.ok(productivity.ok && productivity.result.activity.length);
-  const analyticsFam = await db.fam.create({ data: { name: "Analytics fixture", ownerId: user.id,
-    memberships: { create: { userId: user.id } } } });
-  await db.task.create({ data: { userId: user.id, title: "Completed analytics fixture", plannedDate: new Date(),
-    isCompleted: true, completedAt: new Date(), category: "ACADEMICS" } });
-  const analyticsScene = { screen: "fam", selectedFamId: analyticsFam.id, contextDomains: ["fam"] };
-  const analytics = await executeAssistantTool(user.id, "get_fam_analytics", {}, analyticsScene);
-  assert.equal(analytics.ok, true, JSON.stringify(analytics.result));
-  assert.equal(analytics.result.famName, "Analytics fixture");
-  assert.equal(analytics.result.weeklyMomentum.length, 7);
-  assert.equal(analytics.result.monthlyMomentum.length, 30);
-  assert.equal(analytics.result.habitDistribution.find(row => row.category === "ACADEMICS")?.count, 1);
-  assert.ok(!JSON.stringify(analytics.result).includes(user.id));
-  const nameScopedAnalytics = await executeAssistantTool(user.id, "get_fam_analytics", { famName: "analytics fixture" },
-    { screen: "assistant", contextDomains: ["fam"] });
-  assert.equal(nameScopedAnalytics.ok, true);
-  const observer = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+  const analyticsUser = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+  let analyticsFailure;
   try {
-    const otherFamAnalytics = await executeAssistantTool(observer.id, "get_fam_analytics", { famName: "Analytics fixture" },
+    const analyticsFam = await db.fam.create({ data: { name: "Analytics fixture", ownerId: analyticsUser.id,
+      memberships: { create: { userId: analyticsUser.id } } } });
+    await db.task.create({ data: { userId: analyticsUser.id, title: "Completed analytics fixture", plannedDate: new Date(),
+      isCompleted: true, completedAt: new Date(), category: "ACADEMICS" } });
+    const analyticsScene = { screen: "fam", selectedFamId: analyticsFam.id, contextDomains: ["fam"] };
+    const analytics = await executeAssistantTool(analyticsUser.id, "get_fam_analytics", {}, analyticsScene);
+    assert.equal(analytics.ok, true, JSON.stringify(analytics.result));
+    assert.equal(analytics.result.famName, "Analytics fixture");
+    assert.equal(analytics.result.weeklyMomentum.length, 7);
+    assert.equal(analytics.result.monthlyMomentum.length, 30);
+    assert.equal(analytics.result.habitDistribution.find(row => row.category === "ACADEMICS")?.count, 1);
+    assert.ok(!JSON.stringify(analytics.result).includes(analyticsUser.id));
+    const nameScopedAnalytics = await executeAssistantTool(analyticsUser.id, "get_fam_analytics", { famName: "analytics fixture" },
       { screen: "assistant", contextDomains: ["fam"] });
-    assert.equal(otherFamAnalytics.ok, true);
-    assert.match(otherFamAnalytics.result.error, /No Fam with that exact name/);
-    const otherProductivity = await executeAssistantTool(observer.id, "get_productivity", { days: 7 }, scene);
-    assert.equal(otherProductivity.result.xp, 0);
-    const otherScene = await executeAssistantTool(observer.id, "get_scene", {}, { ...scene, contextDomains: ["tasks"], selectedTaskId: quest.result.id });
-    assert.equal(otherScene.result.selectedTask, null);
+    assert.equal(nameScopedAnalytics.ok, true);
+    const observer = await db.user.create({ data: { email: randomUUID() + "@example.invalid" } });
+    try {
+      const otherFamAnalytics = await executeAssistantTool(observer.id, "get_fam_analytics", { famName: "Analytics fixture" },
+        { screen: "assistant", contextDomains: ["fam"] });
+      assert.equal(otherFamAnalytics.ok, true);
+      assert.match(otherFamAnalytics.result.error, /No Fam with that exact name/);
+      const otherProductivity = await executeAssistantTool(observer.id, "get_productivity", { days: 7 }, scene);
+      assert.equal(otherProductivity.result.xp, 0);
+      const otherScene = await executeAssistantTool(observer.id, "get_scene", {}, { ...scene, contextDomains: ["tasks"], selectedTaskId: quest.result.id });
+      assert.equal(otherScene.result.selectedTask, null);
+    } finally {
+      await db.user.delete({ where: { id: observer.id } });
+    }
+  } catch (error) {
+    analyticsFailure = error;
+    throw error;
   } finally {
-    await db.user.delete({ where: { id: observer.id } });
+    const cleanupErrors = [];
+    for (const [label, cleanup] of [
+      ["analytics Fam", () => db.fam.deleteMany({ where: { ownerId: analyticsUser.id } })],
+      ["analytics tasks", () => db.task.deleteMany({ where: { userId: analyticsUser.id } })],
+      ["analytics owner", () => db.user.delete({ where: { id: analyticsUser.id } })],
+    ]) {
+      try { await cleanup(); } catch (error) { cleanupErrors.push(new Error(`Failed to clean ${label}`, { cause: error })); }
+    }
+    if (cleanupErrors.length) {
+      if (analyticsFailure) console.error(new AggregateError(cleanupErrors, "Analytics fixture cleanup failed after test failure"));
+      else throw new AggregateError(cleanupErrors, "Analytics fixture cleanup failed");
+    }
   }
   const ask = args => executeAssistantTool(user.id, "delete_task", args, scene);
   const denied = await ask({ taskId: candidate.entityId, confirmed: true });
@@ -846,8 +867,20 @@ try {
   console.log("Verified assistant deletion approval, expiry, wrong user and single consumption");
   console.log("Verified receipt contention, replay, payload mismatch, ownership and rollback");
   console.log("Concurrent task, weekly instance, partial reward and undo checks passed");
+} catch (error) {
+  testFailure = error;
+  throw error;
 } finally {
-  await db.user.delete({ where: { id: user.id } });
-  await db.$disconnect();
-  await pool.end();
+  const cleanupErrors = [];
+  for (const [label, cleanup] of [
+    ["integration test user", () => db.user.delete({ where: { id: user.id } })],
+    ["Prisma client", () => db.$disconnect()],
+    ["PostgreSQL pool", () => pool.end()],
+  ]) {
+    try { await cleanup(); } catch (error) { cleanupErrors.push(new Error(`Failed to close ${label}`, { cause: error })); }
+  }
+  if (cleanupErrors.length) {
+    if (testFailure) console.error(new AggregateError(cleanupErrors, "Test cleanup failed after assertion/error"));
+    else throw new AggregateError(cleanupErrors, "Test cleanup failed");
+  }
 }

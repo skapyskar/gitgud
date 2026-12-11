@@ -1698,7 +1698,7 @@ export default function VoiceAssistantDock({ activeScreen, userId, embedded = fa
           // A contextual task reference is valid only when this reply itself
           // identifies one task. Never let an old entity leak across a newer
           // list, status, or unrelated answer.
-          taskId: reply.taskId,
+          taskId: reply.taskId ?? (moveTarget && taskReference(moveTarget) === "current" ? context.taskId : undefined),
           recentList: command?.kind === "list",
           request: reply.command,
           choices: reply.choices,
